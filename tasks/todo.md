@@ -205,23 +205,23 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 - `viper_course_tmp` มี Template ทดสอบ "T0b …" ค้างอยู่ โดยไฟล์ปกอยู่ในโฟลเดอร์ชั่วคราว ปกของแถวเหล่านี้จะ 404 ในการตรวจครั้งหน้า
 
 
-### [ ] T1 ★ Backend: ไฟล์ของบท
+### [x] T1 ★ Backend: ไฟล์ของบท
 - เกณฑ์รับ
-  - [ ] model `LessonAsset` ตาม plan (kind, source, deleted_at) เก็บไฟล์ด้วย `store_bytes` ใน `storage/lesson_assets/<lesson_id>/` (plan ข้อ 24) โดย DB เก็บเฉพาะ key
-  - [ ] endpoints:
+  - [x] model `LessonAsset` ตาม plan (kind, source, deleted_at) เก็บไฟล์ด้วย `store_bytes` ใน `storage/lesson_assets/<lesson_id>/` (plan ข้อ 24) โดย DB เก็บเฉพาะ key
+  - [x] endpoints:
     - `POST /api/lessons/{id}/assets` (อัปโหลด เฉพาะผู้จัดการ)
     - `POST /api/lessons/{id}/assets/link`
     - `GET /api/lessons/{id}/assets` (ผู้จัดการ + ผู้ลงทะเบียน active)
     - `GET /api/lesson-assets/{asset_id}/file` (ตรวจสิทธิ์ก่อนส่งไฟล์ ส่ง `X-Content-Type-Options: nosniff` และ `Content-Disposition` ให้ PDF/docx/pptx/zip)
     - `DELETE /api/lesson-assets/{asset_id}` (soft delete)
-  - [ ] ตรวจชนิดไฟล์จากเนื้อไฟล์แบบ `checked_upload_extension` ไม่เชื่อนามสกุล:
+  - [x] ตรวจชนิดไฟล์จากเนื้อไฟล์แบบ `checked_upload_extension` ไม่เชื่อนามสกุล:
     - ภาพ jpg/png/webp และ PDF ไม่เกิน 20 MB
     - zip ไม่เกิน 200 MB ตรวจว่าเป็น zip จริงและไม่มี path หนีโฟลเดอร์ (zip slip)
     - docx/pptx ไม่เกิน 20 MB
     - **`.pt` ต้องถูกปฏิเสธเสมอ (422)**
     - ลิงก์ต้องเป็น http/https เท่านั้น
-  - [ ] audit `lesson_asset.create` และ `lesson_asset.delete`
-  - [ ] เทสต์:
+  - [x] audit `lesson_asset.create` และ `lesson_asset.delete`
+  - [x] เทสต์:
     - ผู้เรียนที่ไม่ได้ลงทะเบียน, ผู้เยี่ยมชม และผู้สอนคนอื่นเปิดไฟล์ไม่ได้ (404)
     - ผู้ลงทะเบียน active เปิดได้ ผู้ที่ยกเลิกแล้วเปิดไม่ได้
     - ไฟล์ไม่อยู่ใต้ `/static` (ขอผ่าน `/static/...` แล้วได้ 404)
@@ -231,6 +231,41 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
     - ลบแล้วหายจากรายการ
 - ไฟล์: `server/models.py`, `server/schemas.py`, `server/routers/courses.py` (หรือ `lesson_assets.py` ใหม่), `server/utils_io.py`, `tests/test_lesson_assets.py`
 - ขึ้นกับ: T0 · ขนาด: M
+
+#### ผลตรวจ T1 (29 พ.ย. 2569, branch `lesson-lab`, commit `2acc29f6` และ `658d8292`)
+
+**ต้นงาน: แก้ 3 ข้อจาก T0b** (`2acc29f6`)
+- `BLOCKED_STATIC_PREFIXES = ("/static/private", "/static/backups")` ใช้ normpath + casefold เดิม มีเทสต์ที่สร้างไฟล์จริงใต้ `outputs/backups/` แล้วลบเฉพาะที่เทสต์สร้าง
+- `cover_url` เป็น `/api/templates/{id}/cover?v=<สุ่ม 8 ตัว>` ทั้งตอนอัปโหลดและในสคริปต์ย้าย (`new_cover_url`) endpoint ไม่อ่าน `v` · **คง `max-age=300`** ไม่ได้ยืด เพื่อให้ cache ของคนที่ถูกถอนสิทธิ์ (เปลี่ยนเป็น Private หรือลบ) หมดอายุเร็ว
+- แก้ผลตรวจ T0b เรื่อง dump (ย้ายไป `~/viper-backups/` แล้ว)
+
+**T1** (`658d8292`)
+- ตาราง `lesson_assets` (`LessonAsset`, CheckConstraint ของ `kind`) สร้างด้วย create_all
+- `server/utils_io.py`: `checked_lesson_asset`, `lesson_asset_limit` และค่าคงที่ขนาด · `store_bytes` ลบ `.part` เมื่อเขียนไม่สำเร็จ · `/api/upload` และ `checked_upload_extension` ไม่เปลี่ยน (เทียบกับ `41f522e1`)
+- endpoint (`server/routers/lesson_assets.py`): `POST /api/lessons/{id}/assets`, `POST /api/lessons/{id}/assets/link`, `GET /api/lessons/{id}/assets`, `GET /api/lesson-assets/{id}/file`, `DELETE /api/lesson-assets/{id}`
+- กติกาที่เพิ่มจากสเปก:
+  - ปฏิเสธนามสกุล `.pt/.pth/.pkl/.pickle/.ckpt` ทั้งชื่อไฟล์ที่อัปโหลดและชื่อใน zip เพราะ checkpoint ของ torch เป็น zip เอง ถ้าเช็กแค่ magic จะกลายเป็น dataset
+  - ปฏิเสธ zip ว่าง, zip เสีย และชื่อแบบ `C:`
+  - ชื่อไฟล์ตอนดาวน์โหลดลงท้ายด้วยนามสกุลที่ server เลือกจากเนื้อไฟล์
+  - บันทึกลง DB ไม่สำเร็จ ให้ลบไฟล์ที่คำขอนั้นเพิ่งเขียน
+
+**ผลตรวจ**
+- `test_lesson_assets.py` 82, `test_storage.py` 23, `test_templates_api.py` 23, `test_courses_api.py` 55 รวมผ่าน 183/183
+- `check.sh` CHECK PASS (BE ผ่าน 541 = 458 + 83, SURF ล้ม 15, node --test 12) · `npx tsc -b` ไม่มี error · `ui_checks.py` 19/19 (ข้าม A4e/A4f), `ui_checks_phase3.py` 23/23, `ui_checks_touch.py` 19/19
+- uvicorn จริง :8000 บน `viper_course_tmp` (บัญชี 102, 104, 105 และผู้เยี่ยมชม ตรวจ `/api/auth/me` ก่อน) 15/15: ผู้สอนอัปโหลด PDF (3 MB ชื่อไทย), zip และใส่ลิงก์ · ผู้ลงทะเบียนเปิด PDF ได้และเนื้อไฟล์ตรง · ผู้ไม่ลงทะเบียนและผู้เยี่ยมชมได้ 404 · PDF เกิน 20 MB ได้ 413 · `.pt` ได้ 422 · `/static/backups...` และ `/static/private...` ได้ 404 · ไม่มี `.part` ค้าง
+- Browser pane 1440 ธีมมืด (บัญชี 102 ที่ `http://[::1]:5173` เพื่อไม่แตะ session ของผู้ใช้ที่ `localhost`): เปลี่ยนปกผ่านหน้าต่างแก้ไข การ์ดแสดงปกใหม่ทันที `v` เปลี่ยน หน้าไม่ได้ reload และ console ไม่มี log (ใส่ไฟล์เข้า input ด้วย JavaScript เพราะ pane เลือกไฟล์ไม่ได้)
+- ภาพ: `outputs/lesson-lab/T1__cover-before__teacher__1440__dark.png`, `T1__cover-after-no-reload__teacher__1440__dark.png` (ย่อเป็น 800×500 ตามขนาด pane)
+- ปิด :8000 แล้ว · เพิ่มรายการชั่วคราวใน `.claude/launch.json` แล้วคืนเหมือนเดิม · `viper_db` ไม่มีตาราง `lesson_assets` และคอลัมน์ `cover_key` · ไม่มี `storage/` จริง
+
+**ข้อจำกัดและสิ่งที่ยังไม่ได้ตรวจ**
+- FastAPI รับ multipart ครบก่อนเรียก endpoint (ส่วนที่เกิน 1 MB ลงไฟล์ชั่วคราวบนดิสก์ ไม่ค้างในหน่วยความจำ) การจำกัดขนาดและการตรวจสิทธิ์จึงเกิดหลังรับ body แล้ว เหมือน `/api/upload` เดิม ถ้าจะกันตั้งแต่ต้นต้องจำกัดที่ reverse proxy หรือตรวจ `Content-Length`
+- docx/pptx เป็น zip จึงรู้ชนิดหลังอ่านครบ ไฟล์ที่ขึ้นต้นด้วย zip ถูกอ่านได้ถึง 200 MB ก่อนจะตอบ 413 ที่เพดาน 20 MB
+- ขนาดหลังแตก zip คิดจากค่าที่ zip ประกาศไว้ **ผู้ที่แตก zip (T7) ต้องหยุดที่ค่านั้นและตรวจเพดานซ้ำ** (มี comment `shortcut:` ในโค้ด)
+- ไฟล์ภาพและ PDF เก็บตามไบต์เดิม ไม่ได้เข้ารหัสใหม่
+- ยังไม่ได้ลองอัปโหลด dataset ขนาดใกล้ 200 MB, การอัปโหลดหรือลบพร้อมกันบน PostgreSQL และการเปิดไฟล์ในเบราว์เซอร์จริงแบบคลิกลิงก์ (UI อยู่ใน T2)
+- ป้ายและหมวดของ `lesson_asset.create` / `lesson_asset.delete` ในหน้า audit log ยังไม่ได้เพิ่ม (อยู่ใน T13)
+- `viper_course_tmp` มีคอร์ส "T1 files", Template "T1 cover check …" และ asset ทดสอบค้างอยู่ โดยไฟล์อยู่ในโฟลเดอร์ชั่วคราว
+
 
 ### [ ] T2 UI: ไฟล์ของบท
 - เกณฑ์รับ
