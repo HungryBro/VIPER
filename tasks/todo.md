@@ -124,9 +124,38 @@ Path อ้างจาก `my-react-flow-app/src/lib/` โดย `result` ค�
 
 ## ระยะ 1: ไฟล์ของบท
 
+### [ ] T0b ★ ที่เก็บไฟล์ถาวร `storage/`, ย้ายปก Template และสคริปต์สำรอง/ย้ายเครื่อง (plan ข้อ 24, 25)
+- เกณฑ์รับ
+  - [ ] `utils_io.py` เพิ่ม `STORAGE_DIR` (env `VIPER_STORAGE_DIR` ค่าเริ่มต้น `<repo>/storage`) และ `PRIVATE_CACHE_DIR = OUT/private` แล้วเพิ่ม `storage/` ใน `.gitignore`
+    - helper `store_bytes(subdir, data, ext)` คืน key แบบ relative (uuid) ห้ามเก็บ path เต็มใน DB
+    - helper `materialize(key)` คัดลอกไฟล์จาก storage ไป `outputs/private/<uuid>/` ถ้ายังไม่มี แล้วคืน path ที่ handler เดิมอ่านได้
+    - ทั้งสอง helper ต้องกัน path หนีโฟลเดอร์แบบเดียวกับ `_inside_out`
+  - [ ] middleware ใน `server/main.py:112` ตอบ 404 ให้ทุกคำขอที่ขึ้นต้นด้วย `/static/private/` และมีเทสต์
+  - [ ] ภาพปก Template:
+    - `upload_template_cover` (`templates.py:484`) บันทึกลง `storage/template_covers/`
+    - `cover_url` ใหม่เป็น `/api/templates/{id}/cover` ซึ่งส่งไฟล์เมื่อผู้ขอมองเห็น Template นั้น (ใช้ `_get_visible_template`) ไม่งั้นตอบ 404 และส่ง `nosniff` กับ `Cache-Control: private`
+    - ปกของ Official (`/static/samples/covers/...` ที่อยู่ใน git) คงเดิม
+  - [ ] สคริปต์ `scripts/migrate_covers_to_storage.py` ย้ายไฟล์เดิมใน `outputs/template_covers/` (ตอนนี้ 2 ไฟล์) แล้วแก้ `cover_url` ในตาราง templates:
+    - มีโหมด `--dry-run`
+    - รันซ้ำแล้วไม่พัง
+    - เก็บไฟล์เดิมไว้จนกว่าผู้ใช้สั่งลบ
+    - ให้รันกับฐานชั่วคราวเท่านั้น ส่วนฐานจริงรันตอน merge ตามคำสั่งผู้ใช้
+  - [ ] `scripts/backup.sh <ไฟล์ปลายทาง.tar.gz>` รวม pg_dump (ผ่าน `docker exec viper_postgres`) กับโฟลเดอร์ `storage/` และ `scripts/restore.sh <ไฟล์>` คืนลงฐานและโฟลเดอร์ที่ระบุ:
+    - restore ต้องถามยืนยันก่อนทับ
+    - มีโหมด `--target-db` เพื่อลองคืนลงฐานอื่น
+    - ห้ามทับ `viper_db` ระหว่างทดสอบ
+  - [ ] เทสต์:
+    - ปกของ Template แบบ Private เปิดได้เฉพาะเจ้าของและ admin
+    - ปกของ Template ที่ถูกลบได้ 404
+    - `/static/private/...` ได้ 404
+    - `materialize` ด้วย key ที่มี `..` ได้ ValueError
+    - ลองรัน backup แล้ว restore ลงฐานชั่วคราวอีกตัวแล้วข้อมูลครบ (ตรวจในเครื่อง ไม่ต้องอยู่ใน check.sh)
+- ไฟล์: `server/utils_io.py`, `server/main.py`, `server/routers/templates.py`, `scripts/migrate_covers_to_storage.py`, `scripts/backup.sh`, `scripts/restore.sh`, `tests/test_storage.py`, `.gitignore`
+- ขึ้นกับ: T0 · ขนาด: L (ถ้าเกิน 5 ไฟล์ต่อ commit ให้แยกเป็น T0b-1 storage + ปก และ T0b-2 สคริปต์ backup/restore)
+
 ### [ ] T1 ★ Backend: ไฟล์ของบท
 - เกณฑ์รับ
-  - [ ] model `LessonAsset` ตาม plan (kind, source, deleted_at) เก็บไฟล์ในโฟลเดอร์ที่ไม่ได้ mount เป็น `/static` เช่น `OUT/../private/lesson_assets/<lesson_id>/` หรือค่าคงที่ใหม่ใน `utils_io.py`
+  - [ ] model `LessonAsset` ตาม plan (kind, source, deleted_at) เก็บไฟล์ด้วย `store_bytes` ใน `storage/lesson_assets/<lesson_id>/` (plan ข้อ 24) โดย DB เก็บเฉพาะ key
   - [ ] endpoints:
     - `POST /api/lessons/{id}/assets` (อัปโหลด เฉพาะผู้จัดการ)
     - `POST /api/lessons/{id}/assets/link`
@@ -208,7 +237,7 @@ Path อ้างจาก `my-react-flow-app/src/lib/` โดย `result` ค�
     - คลิกโหนดแล้วสลับ ซ่อน / แสดงแบบล็อก / แสดงแบบแก้ได้
     - มีป้ายสีบอกสถานะ และปุ่ม "ซ่อนทั้งหมด" กับ "แสดงทั้งหมด (ล็อก)"
   - [ ] เลือกชนิดโหนดในคลังเป็น checkbox ตามกลุ่ม ค่าเริ่มต้นไม่ติ๊กเลย ถ้ามีชนิดของโหนดที่ซ่อนแต่ไม่อยู่ในคลัง ให้เตือนสีเหลือง "ผู้เรียนจะเพิ่มโหนด X ไม่ได้"
-  - [ ] ช่องโจทย์ (Markdown พร้อมพรีวิว), รายการคำใบ้ (เพิ่ม ลบ เรียง), น้ำหนักโครงสร้างและผลลัพธ์ (รวม 100), ช่วงคลาดเคลื่อนรายโหนด (ค่าเริ่มต้น 10 และโหนดเทรน 15), ช่วงคะแนน (แสดงค่าเริ่มต้นของระบบไว้เป็น placeholder) และเวลาตรวจ (ว่าง = ใช้ค่าของ admin)
+  - [ ] ช่องโจทย์ (Markdown พร้อมพรีวิว), รายการคำใบ้ (เพิ่ม ลบ เรียง), น้ำหนักโครงสร้างและผลลัพธ์ (รวม 100), ช่วงคลาดเคลื่อนรายโหนด (ค่าเริ่มต้น 10, โหนดเทรน 15 และ flannmatcher 25 ตาม plan ข้อ 26), ช่วงคะแนน (แสดงค่าเริ่มต้นของระบบไว้เป็น placeholder) และเวลาตรวจ (ว่าง = ใช้ค่าของ admin)
   - [ ] ปุ่ม "เอา Lab ออกจากบท" พร้อมกล่องยืนยันที่บอกจำนวนงานที่ส่งแล้ว (Q32)
   - [ ] ถ้าออกจากหน้าโดยยังไม่บันทึก ให้ถามก่อนเหมือน LessonEditor
 - ตรวจ: ผู้สอนเลือกเฉลย → ตั้งโหนด 2 ตัวเป็นล็อก → เลือกคลัง → เขียนโจทย์และคำใบ้ 2 ข้อ → บันทึก → reload แล้วค่าต้องคงอยู่ ผู้สอนอีกคนเปิดหน้านี้ไม่ได้
@@ -271,8 +300,14 @@ Path อ้างจาก `my-react-flow-app/src/lib/` โดย `result` ค�
   - [ ] input อ่านจากไฟล์ของบทเท่านั้นเมื่อรันในบริบทของบท
   - [ ] YOLO Train ไม่เทรน ใช้ model จาก `training_jobs` ที่ตรวจเจ้าของและบทแล้ว
   - [ ] รองรับ timeout (หยุดแล้วคืนเหตุผล "เกินเวลา")
-  - [ ] ผลภาพเก็บในโฟลเดอร์ที่ไม่ได้ mount เป็น `/static`
-  - [ ] เทสต์: ORB → BFMatcher → Homography และ Image → YOLO Detect ได้ผลตรงกับ spike รวมถึงกรณีโหนดผิดพลาด, เกินเวลา, model ของคนอื่น และกราฟวน (cycle)
+  - [ ] ผลภาพเขียนลง `outputs/private/` (out_root ของ adapter หรือ handler) แล้วผลที่ต้องเก็บถาวร (ผลอ้างอิงของเฉลย) ย้ายเข้า `storage/` ด้วย `store_bytes`
+  - [ ] input จากไฟล์ของบทใช้ `materialize(key)` ก่อนส่งให้ handler
+  - [ ] กัน cache ของ feature ข้ามคน: ปิด cache ระหว่างตรวจ หรือใส่ path เต็มเข้า key และมีเทสต์ภาพชื่อซ้ำต่างโฟลเดอร์
+  - [ ] ย้ายกติกาที่อยู่ใน TypeScript มาเป็น Python พร้อมเทสต์ (การแปลงพารามิเตอร์ FLANN และการเลือก model ของ YOLO Detect/Grad-CAM ตามผลตรวจ T0)
+  - [ ] เทสต์:
+    - ORB → BFMatcher → Homography และ Image → YOLO Detect ได้ผลตรงกับ spike
+    - กรณีโหนดผิดพลาด, เกินเวลา, model ของคนอื่น และกราฟวน (cycle)
+    - กราฟที่ลำดับตามชนิดโหนด (แบบหน้าเว็บ) ต่างจากลำดับ topological ต้องรันตามเส้นเชื่อม
 - ไฟล์: `server/workflow_runner.py`, `server/routers/*` (ถ้าต้องแยกฟังก์ชันออกจาก handler ห้ามเปลี่ยน API เดิม), `tests/test_workflow_runner.py`
 - ขึ้นกับ: T6 · ขนาด: L (เสี่ยงสูงสุด ถ้าต้องแก้ router เกิน 3 ไฟล์ ให้หยุดถาม)
 
@@ -298,7 +333,7 @@ Path อ้างจาก `my-react-flow-app/src/lib/` โดย `result` ค�
     - `GET /api/submissions/{id}` คืนสถานะและ `queue_ahead_rounds = ceil(ลำดับที่รอ / N)`
     - ตอน server เริ่ม ให้คืนงานที่ค้าง running เป็น queued
   - [ ] คิดคะแนน:
-    - % โครงสร้าง, % ผลลัพธ์ (ช่วงคลาดเคลื่อนรายโหนด และภาพเทียบด้วย SSIM) และ % รวมตามน้ำหนัก
+    - % โครงสร้าง (เทียบชนิดโหนดและเส้นเชื่อมตามคู่ชนิด plan ข้อ 28), % ผลลัพธ์ (ช่วงคลาดเคลื่อนรายโหนด, matcher ดู inliers ก่อน good matches และใช้ SSIM เฉพาะโหนดใน plan ข้อ 27) และ % รวมตามน้ำหนัก
     - คะแนนจากช่วงที่ผู้สอนตั้ง หรือค่าเริ่มต้น 85→10, 70→8, 50→5
     - ผลตอบกลับให้ผู้เรียนเป็นคำแนะนำทั่วไปเท่านั้น (ข้อ 15)
   - [ ] ตรวจไม่สำเร็จ: สถานะ `failed` พร้อม failure_reason ตามข้อ 13 และคะแนนโครงสร้างยังอยู่
