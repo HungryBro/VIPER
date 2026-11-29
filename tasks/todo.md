@@ -124,27 +124,27 @@ Path อ้างจาก `my-react-flow-app/src/lib/` โดย `result` ค�
 
 ## ระยะ 1: ไฟล์ของบท
 
-### [ ] T0b ★ ที่เก็บไฟล์ถาวร `storage/`, ย้ายปก Template และสคริปต์สำรอง/ย้ายเครื่อง (plan ข้อ 24, 25)
+### [x] T0b ★ ที่เก็บไฟล์ถาวร `storage/`, ย้ายปก Template และสคริปต์สำรอง/ย้ายเครื่อง (plan ข้อ 24, 25)
 - เกณฑ์รับ
-  - [ ] `utils_io.py` เพิ่ม `STORAGE_DIR` (env `VIPER_STORAGE_DIR` ค่าเริ่มต้น `<repo>/storage`) และ `PRIVATE_CACHE_DIR = OUT/private` แล้วเพิ่ม `storage/` ใน `.gitignore`
+  - [x] `utils_io.py` เพิ่ม `STORAGE_DIR` (env `VIPER_STORAGE_DIR` ค่าเริ่มต้น `<repo>/storage`) และ `PRIVATE_CACHE_DIR = OUT/private` แล้วเพิ่ม `storage/` ใน `.gitignore`
     - helper `store_bytes(subdir, data, ext)` คืน key แบบ relative (uuid) ห้ามเก็บ path เต็มใน DB
     - helper `materialize(key)` คัดลอกไฟล์จาก storage ไป `outputs/private/<uuid>/` ถ้ายังไม่มี แล้วคืน path ที่ handler เดิมอ่านได้
     - ทั้งสอง helper ต้องกัน path หนีโฟลเดอร์แบบเดียวกับ `_inside_out`
-  - [ ] middleware ใน `server/main.py:112` ตอบ 404 ให้ทุกคำขอที่ขึ้นต้นด้วย `/static/private/` และมีเทสต์
-  - [ ] ภาพปก Template:
+  - [x] middleware ใน `server/main.py:112` ตอบ 404 ให้ทุกคำขอที่ขึ้นต้นด้วย `/static/private/` และมีเทสต์
+  - [x] ภาพปก Template:
     - `upload_template_cover` (`templates.py:484`) บันทึกลง `storage/template_covers/`
     - `cover_url` ใหม่เป็น `/api/templates/{id}/cover` ซึ่งส่งไฟล์เมื่อผู้ขอมองเห็น Template นั้น (ใช้ `_get_visible_template`) ไม่งั้นตอบ 404 และส่ง `nosniff` กับ `Cache-Control: private`
     - ปกของ Official (`/static/samples/covers/...` ที่อยู่ใน git) คงเดิม
-  - [ ] สคริปต์ `scripts/migrate_covers_to_storage.py` ย้ายไฟล์เดิมใน `outputs/template_covers/` (ตอนนี้ 2 ไฟล์) แล้วแก้ `cover_url` ในตาราง templates:
+  - [x] สคริปต์ `scripts/migrate_covers_to_storage.py` ย้ายไฟล์เดิมใน `outputs/template_covers/` (ตอนนี้ 2 ไฟล์) แล้วแก้ `cover_url` ในตาราง templates:
     - มีโหมด `--dry-run`
     - รันซ้ำแล้วไม่พัง
     - เก็บไฟล์เดิมไว้จนกว่าผู้ใช้สั่งลบ
     - ให้รันกับฐานชั่วคราวเท่านั้น ส่วนฐานจริงรันตอน merge ตามคำสั่งผู้ใช้
-  - [ ] `scripts/backup.sh <ไฟล์ปลายทาง.tar.gz>` รวม pg_dump (ผ่าน `docker exec viper_postgres`) กับโฟลเดอร์ `storage/` และ `scripts/restore.sh <ไฟล์>` คืนลงฐานและโฟลเดอร์ที่ระบุ:
+  - [x] `scripts/backup.sh <ไฟล์ปลายทาง.tar.gz>` รวม pg_dump (ผ่าน `docker exec viper_postgres`) กับโฟลเดอร์ `storage/` และ `scripts/restore.sh <ไฟล์>` คืนลงฐานและโฟลเดอร์ที่ระบุ:
     - restore ต้องถามยืนยันก่อนทับ
     - มีโหมด `--target-db` เพื่อลองคืนลงฐานอื่น
     - ห้ามทับ `viper_db` ระหว่างทดสอบ
-  - [ ] เทสต์:
+  - [x] เทสต์:
     - ปกของ Template แบบ Private เปิดได้เฉพาะเจ้าของและ admin
     - ปกของ Template ที่ถูกลบได้ 404
     - `/static/private/...` ได้ 404
@@ -152,6 +152,57 @@ Path อ้างจาก `my-react-flow-app/src/lib/` โดย `result` ค�
     - ลองรัน backup แล้ว restore ลงฐานชั่วคราวอีกตัวแล้วข้อมูลครบ (ตรวจในเครื่อง ไม่ต้องอยู่ใน check.sh)
 - ไฟล์: `server/utils_io.py`, `server/main.py`, `server/routers/templates.py`, `scripts/migrate_covers_to_storage.py`, `scripts/backup.sh`, `scripts/restore.sh`, `tests/test_storage.py`, `.gitignore`
 - ขึ้นกับ: T0 · ขนาด: L (ถ้าเกิน 5 ไฟล์ต่อ commit ให้แยกเป็น T0b-1 storage + ปก และ T0b-2 สคริปต์ backup/restore)
+
+#### ผลตรวจ T0b (29 พ.ย. 2569, branch `lesson-lab`, commit `ff9f7bae` และ `378b6c81`)
+
+**เปลี่ยน**
+- `server/utils_io.py`: `STORAGE_DIR`, `PRIVATE_CACHE_DIR`, `storage_path`, `store_bytes`, `materialize` (ปลายทางคือ `outputs/private/<key>`) และ `reencode_cover` (คืน bytes) ส่วน `save_reencoded_cover` ทำงานเหมือนเดิม
+- `server/main.py`: ALTER เพิ่ม `templates.cover_key` และ middleware ตอบ 404 ให้ `/static/private/`
+  - middleware เทียบ `scope["path"]` หลังตัด `//`, `.`, `..` และไม่สนตัวพิมพ์ เพราะทดลองแล้วว่าการเช็ก prefix กับ `url.path` ตรง ๆ รั่วทาง `/static//private`, `%2F..%2F`, `%3F` และ `/static/Private` (ดิสก์ macOS ไม่แยกตัวพิมพ์)
+- `server/routers/templates.py`: `POST /api/templates/{id}/cover` เก็บใน `storage/template_covers/` และ endpoint ใหม่ `GET /api/templates/{id}/cover` ส่วน `TEMPLATE_COVERS_DIR` คงไว้เป็นตำแหน่งเดิมของปกก่อนย้าย
+- `server/models.py` (`cover_key`), `.gitignore` (`/storage/`), `tests/conftest.py` (`VIPER_STORAGE_DIR` ของเทสต์เป็นโฟลเดอร์ชั่วคราว)
+- เทสต์เดิมแก้เฉพาะค่าที่คาด: `test_templates_api.py` (รูปแบบ `cover_url` และตรวจชนิดภาพจาก `content-type` แทนนามสกุลใน URL), `test_schema_columns.py` (รายการคอลัมน์มี `cover_key`)
+- สคริปต์ใหม่: `scripts/migrate_covers_to_storage.py`, `scripts/backup.sh`, `scripts/restore.sh`
+  - `backup.sh` ใช้ชื่อฐานจาก `DATABASE_URL` (env หรือ `.env`) ไม่ใช่ `$POSTGRES_DB` จึงทดลองกับฐานชั่วคราวได้ และปฏิเสธปลายทางใต้ `outputs/`
+  - `restore.sh` ไม่ทับฐานหรือโฟลเดอร์ที่มีข้อมูลในทุกกรณี (เข้มกว่า "ถามยืนยันก่อนทับ") และให้พิมพ์ชื่อฐานยืนยันเมื่อปลายทางคือ `viper_db`
+
+**ผลตรวจ**
+- `test_storage.py` + `test_templates_api.py` ผ่าน 45/45 (เทสต์ใหม่ 22) · `check.sh` CHECK PASS (BE ผ่าน 458 = 436 + 22, SURF ล้ม 15, node --test 12) · `npx tsc -b` ไม่มี error · `ui_checks.py` 19/19 (ข้าม A4e/A4f), `ui_checks_phase3.py` 23/23, `ui_checks_touch.py` 19/19
+- migrate กับ `viper_course_tmp` (เพิ่มแถวปกแบบเดิม 2 แถว ตอนนั้นฐานยังไม่มี `cover_key`): dry-run บอกว่าจะย้าย 2 แถวและไม่เขียนอะไร · รันจริงย้าย 2 แถว `updated_at` คงเดิม · รันซ้ำ 0 แถว · ไฟล์ใน `outputs/template_covers/` checksum เดิม · รันกับ `viper_db` โดยไม่ใส่ `--yes-real-db` แล้วหยุด
+- backup `viper_course_tmp` ได้ `manifest.txt`, `db.sql`, `storage/` (2 ไฟล์) สิทธิ์ 0600 · restore ลง `viper_restore_test` กับโฟลเดอร์ชั่วคราว:
+
+| ตาราง | users | templates | courses | lessons | enrollments |
+|---|---|---|---|---|---|
+| ต้นทาง | 6 | 11 | 1 | 2 | 1 |
+| หลัง restore | 6 | 11 | 1 | 2 | 1 |
+
+  - storage ตรงกับต้นทาง (`diff -r`) · ปกจากโฟลเดอร์ที่ restore เปิดได้ตามสิทธิ์ (Private: เจ้าของและ admin 200, คนอื่นและผู้เยี่ยมชม 404 · Public: ทุกคน 200)
+  - ปฏิเสธถูกต้อง: ไฟล์ backup ซ้ำ, storage ไม่ว่าง, ฐานไม่ว่าง, ไฟล์สำรองที่มี `../`
+  - **ลบฐาน `viper_restore_test` แล้ว**
+- เบราว์เซอร์ 24/24: บัญชี 101, 102, 104 และผู้เยี่ยมชม ตรวจ `/api/auth/me` ทุกครั้ง · เจ้าของอัปโหลดใน `/templates` แล้วเห็นปก · คนอื่นเปิด URL ปก Private ได้ 404 · ปก Official ขึ้นครบ 9 · 1440/375 มืด/สว่าง ทุกแท็บ ทุก `img.template-cover` มี `naturalWidth > 0` และ console ไม่มี error (ยกเว้น 401 ของผู้เยี่ยมชม)
+  - ใช้ uvicorn จริง (ในโปรเซสของสคริปต์ตรวจ, `current_database()` = `viper_course_tmp`) กับ vite :5173 แทน `context.route` เพราะ `context.route` ไม่ส่งเนื้อไฟล์ของ multipart และปิดแล้วหลังตรวจ
+- ภาพ 34 ภาพ: `outputs/lesson-lab/T0b__*`
+- ฐานจริง `viper_db` ยังไม่มีคอลัมน์ `cover_key` และไม่ได้สร้าง `storage/` จริง
+
+**คำสั่งสำหรับฐานจริง (รันตอน merge เมื่อผู้ใช้สั่ง ปิด backend ก่อน)**
+```bash
+scripts/backup.sh ~/viper-before-storage.tar.gz
+```
+```bash
+.venv/bin/python scripts/migrate_covers_to_storage.py --dry-run --yes-real-db
+```
+```bash
+.venv/bin/python scripts/migrate_covers_to_storage.py --yes-real-db
+```
+
+**พบเพิ่ม / ยังเปิดอยู่**
+- **ปกเดิมยังเปิดได้โดยไม่ต้อง login** ที่ `/static/template_covers/<ชื่อไฟล์>` จนกว่าจะลบไฟล์เดิมใน `outputs/template_covers/` (งานนี้ห้ามลบ ต้องรอผู้ใช้สั่งหลังย้ายฐานจริงและตรวจแล้ว)
+- **(มีมาก่อนงานนี้) dump ของฐานจริงอยู่ใน `outputs/backups/`** (`viper_db_before_courses*.sql`) ซึ่ง `/static` เสิร์ฟโดยไม่ต้อง login ควรย้ายออกจาก `outputs/`
+- เปลี่ยนปกแล้ว หน้าเว็บยังแสดงภาพเก่าจนกว่าจะ reload เพราะ `cover_url` เป็นค่าเดิม (ตรวจแล้ว: หลังบันทึกยังเป็นภาพเก่า หลัง reload เป็นภาพใหม่) ส่วนการเปลี่ยนหน้าภายในแอปภายใน `max-age=300` ยังไม่ได้ทดสอบ
+- `materialize` ยังไม่มีผู้เรียกจนกว่าจะถึง T1/T7 และไฟล์ใน `outputs/private/` ยังส่งเข้า handler ประมวลผลได้ถ้ารู้ path (ชื่อเป็น uuid) T7 ต้องตรวจสิทธิ์ก่อนบอก path ใด ๆ
+- ยังไม่ได้ทดสอบ: ช่องยืนยันของ `restore.sh` เมื่อปลายทางคือ `viper_db` (ไม่ได้รัน restore กับชื่อฐานจริง), restore บนเครื่องอื่น, backup ฐานจริง
+- `viper_course_tmp` มี Template ทดสอบ "T0b …" ค้างอยู่ โดยไฟล์ปกอยู่ในโฟลเดอร์ชั่วคราว ปกของแถวเหล่านี้จะ 404 ในการตรวจครั้งหน้า
+
 
 ### [ ] T1 ★ Backend: ไฟล์ของบท
 - เกณฑ์รับ
@@ -384,6 +435,7 @@ Path อ้างจาก `my-react-flow-app/src/lib/` โดย `result` ค�
 
 ### [ ] T12 ★ ถังขยะและการลบถาวร
 - เกณฑ์รับ
+  - [ ] (จาก T0b) ไฟล์ปกใน `storage/template_covers/` ที่ไม่มีแถว `templates.cover_key` อ้างถึงแล้ว (เกิดจากการเปลี่ยนปก) ให้ลบถาวรตามอายุเดียวกับถังขยะ ใน T0b คงไว้ทุกไฟล์
   - [ ] `GET /api/admin/trash` แสดงคอร์ส บท และ Lab ที่ลบ พร้อมผู้ลบ เหตุผล วันที่ลบ และ `days_left` (รวมคอร์สที่ลบจากระบบเดิม)
   - [ ] `POST /api/admin/trash/{kind}/{id}/restore` กู้คืนพร้อมของที่ลบไปพร้อมกัน เช่น กู้คอร์สแล้วได้บท Lab ไฟล์และงานที่ส่งคืน
     - ถ้ารหัสคอร์สชนกับคอร์สที่ใช้งานอยู่ ตอบ 409 พร้อมข้อความ
