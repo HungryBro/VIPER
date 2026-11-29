@@ -67,9 +67,17 @@ def _ensure_template_columns(bind: Engine | None = None) -> None:
             connection.execute(text("ALTER TABLE templates ADD COLUMN deleted_at TIMESTAMP WITH TIME ZONE"))
         if "cover_key" not in columns:
             connection.execute(text("ALTER TABLE templates ADD COLUMN cover_key VARCHAR(200)"))
+        if "kind" not in columns:
+            connection.execute(text("ALTER TABLE templates ADD COLUMN kind VARCHAR(20) NOT NULL DEFAULT 'regular'"))
+        if "lesson_id" not in columns:
+            connection.execute(text("ALTER TABLE templates ADD COLUMN lesson_id INTEGER REFERENCES lessons(id) ON DELETE SET NULL"))
         connection.execute(text(
             "CREATE UNIQUE INDEX IF NOT EXISTS ix_templates_official_key "
             "ON templates (official_key)"
+        ))
+        connection.execute(text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_templates_lesson_answer "
+            "ON templates (lesson_id) WHERE kind = 'lesson_answer' AND deleted_at IS NULL"
         ))
 
 
@@ -177,6 +185,7 @@ app.include_router(courses.router)
 app.include_router(courses.lessons_router)
 app.include_router(lesson_assets.router)
 app.include_router(lesson_activities.router)
+app.include_router(lesson_activities.answer_template_router)
 processing_audit_required = [Depends(audit_processing_activity)]
 app.include_router(features.router,       prefix="/api/feature", dependencies=processing_audit_required)
 app.include_router(matching.router,       prefix="/api/match", dependencies=processing_audit_required)

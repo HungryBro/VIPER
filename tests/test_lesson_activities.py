@@ -7,6 +7,7 @@ os.environ["AUTO_CREATE_TABLES"] = "false"
 
 import pytest
 from sqlalchemy import select, text
+from sqlalchemy import update as sa_update
 from sqlalchemy.orm import Session
 
 from server.database import Base
@@ -71,13 +72,30 @@ def env():
         app.dependency_overrides.clear()
 
 
-def make_template(env, who: str = "a", workflow: dict | None = None, visibility: str = "private") -> int:
+def make_template(
+    env, who: str = "a", workflow: dict | None = None, visibility: str = "private",
+    kind: str = "lesson_answer", lesson_id: int | None = "self",
+) -> int:
+    """A Template; by default the one lesson_answer Template of env['lesson'] (T3b), replacing
+    (not deleting) any earlier one this test made, so only one is ever live per lesson."""
     response = env["login"](who).post(
         "/api/templates",
         json={"name": "Answer", "visibility": visibility, "workflow": workflow or answer_workflow()},
     )
     assert response.status_code == 201, response.text
-    return response.json()["id"]
+    template_id = response.json()["id"]
+    if kind == "lesson_answer":
+        target_lesson = env["lesson"] if lesson_id == "self" else lesson_id
+        with Session(env["engine"]) as db:
+            db.execute(
+                sa_update(Template)
+                .where(Template.kind == "lesson_answer", Template.lesson_id == target_lesson)
+                .values(kind="regular", lesson_id=None)
+            )
+            row = db.get(Template, template_id)
+            row.kind, row.lesson_id = kind, target_lesson
+            db.commit()
+    return template_id
 
 
 def base(env) -> str:
@@ -703,3 +721,23 @@ def test_the_copy_never_shares_objects_with_the_source():
     answer["nodes"][0]["position"]["x"] = -1
 
     assert source == original
+
+
+def test_a_regular_template_cannot_be_an_answer(env):
+    template = make_template(env, kind="regular")
+
+    response = set_answer(env, template)
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["message"] == "ใช้ได้เฉพาะเฉลยที่สร้างจากบทนี้"
+    assert stored(env) == []
+
+
+def test_a_lesson_answer_template_of_another_lesson_cannot_be_used_here(env):
+    other_lesson = env["login"]("a").post(f"/api/courses/{env['course']}/lessons").json()["id"]
+    template = make_template(env, lesson_id=other_lesson)
+
+    response = set_answer(env, template)
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["message"] == "ใช้ได้เฉพาะเฉลยที่สร้างจากบทนี้"

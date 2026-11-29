@@ -89,7 +89,20 @@ class Template(Base):
             "visibility IN ('private', 'public')",
             name="ck_templates_visibility",
         ),
+        CheckConstraint(
+            "kind IN ('regular', 'lesson_answer')",
+            name="ck_templates_kind",
+        ),
         Index("ix_templates_visibility_created_at", "visibility", "created_at"),
+        # One live lesson_answer Template per lesson (todo T3b). A regular template's
+        # lesson_id is always NULL, so it never competes for this index.
+        Index(
+            "ix_templates_lesson_answer",
+            "lesson_id",
+            unique=True,
+            postgresql_where=text("kind = 'lesson_answer' AND deleted_at IS NULL"),
+            sqlite_where=text("kind = 'lesson_answer' AND deleted_at IS NULL"),
+        ),
     )
 
     id = Column(Integer, primary_key=True)
@@ -111,6 +124,10 @@ class Template(Base):
     cover_url = Column(String(500), nullable=True)
     # storage/ key of an uploaded cover; cover_url then points at /api/templates/{id}/cover.
     cover_key = Column(String(200), nullable=True)
+    # 'lesson_answer': the one Template that is a lesson's answer (todo T3b). Always private,
+    # never Official; lesson_id names which lesson, SET NULL if that lesson is deleted.
+    kind = Column(String(20), nullable=False, default="regular", server_default="regular")
+    lesson_id = Column(Integer, ForeignKey("lessons.id", ondelete="SET NULL"), nullable=True)
     comments_enabled = Column(Boolean, nullable=False, default=True, server_default=true())
     # Built-in VIPER workflows are public resources but not owned by a learner.
     # These fields give them a stable database record for covers and comments.
@@ -281,6 +298,9 @@ class LessonActivity(Base):
     id = Column(Integer, primary_key=True)
     lesson_id = Column(Integer, ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False, index=True)
     source_template_id = Column(Integer, ForeignKey("templates.id", ondelete="SET NULL"), nullable=True)
+    # When the answer was last copied from source_template_id (todo T3b): lets T4 tell whether
+    # the answer Template has changed since.
+    answer_copied_at = Column(DateTime(timezone=True), nullable=True)
     answer_workflow = Column(JSON_DOCUMENT, nullable=False)
     # [{node_id, key, url}]: the input files the answer points at (todo T8 copies them).
     input_refs = Column(JSON_DOCUMENT, nullable=False)

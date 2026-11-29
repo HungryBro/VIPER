@@ -8,16 +8,18 @@ from sqlalchemy.orm import Session, joinedload
 
 from ..auth import optional_active_user, require_active_user, utc_now
 from ..database import get_db
-from ..models import AuditLog, Comment, Template, User
+from ..models import AuditLog, Comment, Lesson, Template, User
 from ..official_templates import ensure_official_template_records
 from ..schemas import (
     CommentCreate,
     CommentPublic,
     TemplateCreate,
     TemplateDetail,
+    TemplateLessonSummary,
     TemplateSummary,
     TemplateUpdate,
 )
+from .courses import _lesson_query
 from ..utils_io import OUT, UploadRejected, reencode_cover, storage_path, store_bytes
 
 
@@ -34,6 +36,25 @@ def new_cover_url(template_id: int) -> str:
     # `v` changes with every saved cover, so a browser does not keep showing the cached old
     # picture. The endpoint ignores it.
     return f"/api/templates/{template_id}/cover?v={secrets.token_hex(4)}"
+
+
+def _template_lesson_summary(db: Session, template: Template) -> TemplateLessonSummary | None:
+    """Which lesson a kind='lesson_answer' Template belongs to; None for a regular Template."""
+    if template.kind != "lesson_answer":
+        return None
+    lesson = db.scalar(_lesson_query().where(Lesson.id == template.lesson_id)) if template.lesson_id else None
+    if lesson is None:
+        return TemplateLessonSummary(lesson_id=None, lesson_title=None, course_id=None, course_title=None, deleted=True)
+    return TemplateLessonSummary(
+        lesson_id=lesson.id, lesson_title=lesson.title,
+        course_id=lesson.course_id, course_title=lesson.course.title, deleted=False,
+    )
+
+
+def _with_lesson_summary(db: Session, template: Template) -> TemplateSummary:
+    return TemplateSummary.model_validate(template).model_copy(
+        update={"lesson": _template_lesson_summary(db, template)}
+    )
 
 
 def _template_query():
@@ -114,7 +135,7 @@ def list_public_templates(
 ):
     return db.scalars(
         _template_query()
-        .where(Template.visibility == "public", Template.is_official.is_(False))
+        .where(Template.visibility == "public", Template.is_official.is_(False), Template.kind != "lesson_answer")
         .order_by(Template.updated_at.desc(), Template.id.desc())
     ).all()
 
@@ -127,7 +148,7 @@ def list_official_templates(
     ensure_official_template_records(db)
     return db.scalars(
         _template_query()
-        .where(Template.is_official.is_(True))
+        .where(Template.is_official.is_(True), Template.kind != "lesson_answer")
         .order_by(Template.name.asc())
     ).all()
 
@@ -137,11 +158,12 @@ def list_my_templates(
     user: User = Depends(require_active_user),
     db: Session = Depends(get_db),
 ):
-    return db.scalars(
+    templates = db.scalars(
         _template_query()
         .where(Template.owner_id == user.id)
         .order_by(Template.updated_at.desc(), Template.id.desc())
     ).all()
+    return [_with_lesson_summary(db, template) for template in templates]
 
 
 @router.post("", response_model=TemplateDetail, status_code=status.HTTP_201_CREATED)
@@ -394,6 +416,11 @@ def update_template(
     # Someone else's private template is 404 as in GET and DELETE, so its id
     # cannot be probed; one the caller can see but not edit is 403 below.
     template = _get_visible_template(db, template_id, user)
+    if template.kind == "lesson_answer" and ("visibility" in payload.model_fields_set or payload.is_official):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Lesson answer templates stay private",
+        )
     values = payload.model_dump(exclude_unset=True)
     becomes_official = False
     if template.is_official:

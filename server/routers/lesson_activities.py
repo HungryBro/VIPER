@@ -5,6 +5,7 @@ view is built field by field (_learner_view) and never by removing fields from t
 manager view.
 """
 import copy
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
@@ -12,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import optional_active_user, require_active_user, utc_now
 from ..database import get_db
-from ..models import Course, Lesson, LessonActivity, Template, User
+from ..models import Course, Lesson, LessonActivity, LessonAsset, Template, User
 from ..node_catalog import LESSON_NODE_TYPES, TRAINING_NODE_TYPES
 from ..schemas import (
     ActivityAnswerUpdate,
@@ -22,12 +23,31 @@ from ..schemas import (
     ActivityLearnerView,
     ActivityManagerView,
     ActivityUpdate,
+    AnswerTemplateSaveResult,
+    AnswerTemplateUpdate,
+    AnswerTemplateView,
 )
-from .courses import _active_enrollment, _add_audit, _can_manage, _get_visible_lesson, _lock_managed_lesson, _touch
+from .courses import (
+    _active_enrollment,
+    _add_audit,
+    _can_manage,
+    _get_visible_lesson,
+    _lock_managed_lesson,
+    _require_managed_course,
+    _touch,
+)
 from .templates import _template_query
 
 
 router = APIRouter(prefix="/api/lessons/{lesson_id}/activity", tags=["lesson-activities"])
+# A sibling of the router above: the Template that is a lesson's answer (todo T3b), not the
+# activity record itself. Kept in this file because it shares answer_from_workflow and the
+# same manager-only access rule.
+answer_template_router = APIRouter(prefix="/api/lessons/{lesson_id}/answer-template", tags=["lesson-activities"])
+
+# An input file of a lesson answer must be one of that lesson's own files, never a path the
+# client can point anywhere: only this shape is accepted.
+_ASSET_FILE_URL = re.compile(r"^/api/lesson-assets/(\d+)/file$")
 
 # Used while the instructor has set nothing (plan items 7, 9 and 26).
 DEFAULT_SCORE_BANDS = [[85, 10], [70, 8], [50, 5]]
@@ -58,6 +78,13 @@ def _unsupported(message: str, types: list[str] | None = None) -> HTTPException:
     if types is not None:
         detail["unsupported_types"] = types
     return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=detail)
+
+
+def _invalid_input_refs(message: str, refs: list[dict]) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        detail={"message": message, "invalid_refs": refs},
+    )
 
 
 def _answer_node(node: dict) -> dict:
@@ -128,6 +155,30 @@ def input_refs_of(answer: dict) -> list[dict]:
         elif node["type"] == "classification-evaluation" and payload.get("evaluation_input") is not None:
             add("evaluation_input", None)
     return refs
+
+
+def _check_asset_refs(db: Session, lesson_id: int, answer: dict) -> list[dict]:
+    """[{node_id, key}] of every input reference that is not a live file of this lesson (T3b)."""
+    live_ids = set(
+        db.scalars(select(LessonAsset.id).where(LessonAsset.lesson_id == lesson_id, LessonAsset.deleted_at.is_(None)))
+    )
+
+    def is_live(url: str | None) -> bool:
+        match = _ASSET_FILE_URL.fullmatch(url or "")
+        return bool(match) and int(match.group(1)) in live_ids
+
+    invalid = [
+        {"node_id": ref["node_id"], "key": ref["key"]}
+        for ref in input_refs_of(answer)
+        if ref["url"] is not None and not is_live(ref["url"])  # classification-evaluation: data is inline
+    ]
+    for node in answer["nodes"]:
+        if node["type"] != "yolo-dataset":
+            continue
+        for key in node["data"]["payload"].get("annotations_by_image") or {}:
+            if not is_live(key):
+                invalid.append({"node_id": node["id"], "key": f"annotations_by_image[{key}]"})
+    return invalid
 
 
 def _tolerance(node_type: str) -> float:
@@ -211,6 +262,7 @@ def _manager_view(activity: LessonActivity) -> ActivityManagerView:
         lesson_id=activity.lesson_id,
         version=activity.version,
         source_template_id=activity.source_template_id,
+        answer_copied_at=activity.answer_copied_at,
         answer_workflow=activity.answer_workflow,
         input_refs=activity.input_refs,
         node_states=activity.node_states,
@@ -301,6 +353,8 @@ def set_answer(
     ):
         # One answer for every reason, so nothing is learned about other people's templates.
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template not found")
+    if template.kind != "lesson_answer" or template.lesson_id != lesson.id:
+        raise _unsupported("ใช้ได้เฉพาะเฉลยที่สร้างจากบทนี้")
     answer = answer_from_workflow(template.workflow)
 
     activity = _live_activity(db, lesson.id)
@@ -331,6 +385,7 @@ def set_answer(
         activity.version += 1
         activity.updated_at = utc_now()
     activity.source_template_id = template.id
+    activity.answer_copied_at = utc_now()
     activity.answer_workflow = answer
     activity.input_refs = input_refs_of(answer)
     activity.reference_status = "pending"  # todo T8 runs the answer
@@ -416,3 +471,89 @@ def next_hint(
     # Todo T5 moves the count into the learner's draft.
     index = min(payload.opened, total - 1)
     return ActivityHint(index=index, hint=activity.hints[index], opened=min(payload.opened + 1, total), total=total)
+
+
+# ---- Template เฉลยของบท (T3b): the one Template a lesson owns, with its own files as input ----
+
+def _managed_lesson(db: Session, lesson_id: int, user: User) -> tuple[Lesson, Course]:
+    lesson, course = _get_visible_lesson(db, lesson_id, user)
+    _require_managed_course(db, course.id, user)
+    return lesson, course
+
+
+def _answer_template_of(db: Session, lesson_id: int) -> Template | None:
+    return db.scalar(
+        _template_query().where(Template.kind == "lesson_answer", Template.lesson_id == lesson_id)
+    )
+
+
+def _answer_template_view(db: Session, lesson_id: int, template: Template) -> AnswerTemplateView:
+    activity = _live_activity(db, lesson_id)
+    in_use_version = activity.version if activity and activity.source_template_id == template.id else None
+    return AnswerTemplateView(
+        id=template.id, name=template.name, workflow=template.workflow,
+        updated_at=template.updated_at, in_use_version=in_use_version,
+    )
+
+
+@answer_template_router.get("", response_model=AnswerTemplateView)
+def get_answer_template(
+    lesson_id: int,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    lesson, _ = _managed_lesson(db, lesson_id, user)
+    template = _answer_template_of(db, lesson.id)
+    if template is None:
+        # No Template yet: rebuild one from the activity's own copy of the answer, if any.
+        activity = _live_activity(db, lesson.id)
+        if activity is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Answer template not found")
+        template = Template(
+            owner_id=user.id, name=f"เฉลย: {lesson.title}", description="", visibility="private",
+            workflow=activity.answer_workflow, kind="lesson_answer", lesson_id=lesson.id,
+        )
+        db.add(template)
+        db.commit()
+        db.refresh(template)
+    return _answer_template_view(db, lesson.id, template)
+
+
+@answer_template_router.put("", response_model=AnswerTemplateSaveResult)
+def put_answer_template(
+    lesson_id: int,
+    payload: AnswerTemplateUpdate,
+    request: Request,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    lesson, course = _managed_lesson(db, lesson_id, user)
+    cleaned = answer_from_workflow(payload.workflow)  # same trim and node-type check as T3's answer copy
+    invalid = _check_asset_refs(db, lesson.id, cleaned)
+    if invalid:
+        raise _invalid_input_refs("ไฟล์ input ต้องเป็นไฟล์ของบทนี้เท่านั้น", invalid)
+
+    template = _answer_template_of(db, lesson.id)
+    created = template is None
+    name = payload.name or (template.name if template else f"เฉลย: {lesson.title}")
+    if template is None:
+        template = Template(
+            owner_id=user.id, name=name, description="", visibility="private",
+            workflow=cleaned, kind="lesson_answer", lesson_id=lesson.id,
+        )
+        db.add(template)
+    else:
+        template.name = name
+        template.workflow = cleaned
+        template.updated_at = utc_now()
+    db.flush()
+    _touch(course)
+    _add_audit(
+        db, actor_id=user.id, action="answer_template.save", target_type="template", target_id=template.id,
+        request=request, details={"template_id": template.id, "created": created},
+    )
+    db.commit()
+    db.refresh(template)
+    view = _answer_template_view(db, lesson.id, template)
+    # There is no submissions table yet: todo T9 counts the real submissions here.
+    return AnswerTemplateSaveResult(template=view, in_use_version=view.in_use_version, submission_count=0)

@@ -137,6 +137,16 @@ class TemplateUpdate(BaseModel):
         return self
 
 
+class TemplateLessonSummary(BaseModel):
+    """Which lesson a kind='lesson_answer' Template belongs to (todo T3b)."""
+
+    lesson_id: int | None
+    lesson_title: str | None
+    course_id: int | None
+    course_title: str | None
+    deleted: bool
+
+
 class TemplateSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -150,6 +160,8 @@ class TemplateSummary(BaseModel):
     comments_enabled: bool
     is_official: bool = False
     official_key: str | None = None
+    kind: Literal["regular", "lesson_answer"] = "regular"
+    lesson: TemplateLessonSummary | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -534,6 +546,7 @@ class ActivityManagerView(BaseModel):
     lesson_id: int
     version: int
     source_template_id: int | None
+    answer_copied_at: datetime | None
     answer_workflow: dict[str, Any]
     input_refs: list[dict[str, Any]]
     node_states: dict[str, NodeState]
@@ -570,4 +583,36 @@ class ActivityHint(BaseModel):
     hint: str
     opened: int
     total: int
+
+
+# ---- Template เฉลยของบท (T3b) ----
+class AnswerTemplateUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    workflow: dict[str, Any]
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Template name cannot be blank")
+        return cleaned
+
+
+class AnswerTemplateView(BaseModel):
+    id: int
+    name: str
+    workflow: dict[str, Any]
+    updated_at: datetime
+    in_use_version: int | None
+
+
+class AnswerTemplateSaveResult(BaseModel):
+    template: AnswerTemplateView
+    in_use_version: int | None
+    submission_count: int
 
