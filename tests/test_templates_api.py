@@ -2,6 +2,7 @@ from base64 import b64encode
 from datetime import datetime, timedelta, timezone
 import json
 import os
+import re
 import shutil
 
 os.environ["AUTO_CREATE_TABLES"] = "false"
@@ -291,7 +292,7 @@ def test_owner_can_edit_template_details_and_upload_cover():
         assert edited.json()["description"] == "An updated description"
         assert edited.json()["visibility"] == "public"
         assert uploaded.status_code == 200
-        assert uploaded.json()["cover_url"] == f"/api/templates/{template_id}/cover"
+        assert re.fullmatch(rf"/api/templates/{template_id}/cover\?v=\w+", uploaded.json()["cover_url"])
         assert served_cover.status_code == 200
         # B1: ปกถูก re-encode โดย server จึงเทียบว่าเป็น PNG ที่เปิดได้ ไม่เทียบไบต์ตรงกับที่ส่ง
         assert image_format(served_cover.content) == "PNG"
@@ -367,7 +368,7 @@ def test_official_templates_support_comments_and_admin_managed_cover():
         assert edited.json()["description"] == "Admin-maintained description"
         assert edited.json()["visibility"] == "public"
         assert admin_cover.status_code == 200
-        assert admin_cover.json()["cover_url"] == f"/api/templates/{official_id}/cover"
+        assert re.fullmatch(rf"/api/templates/{official_id}/cover\?v=\w+", admin_cover.json()["cover_url"])
         assert closed.status_code == 200
         assert closed.json()["comments_enabled"] is False
         assert comments.status_code == 200
@@ -465,7 +466,7 @@ def test_instructor_can_create_official_and_edit_official_details_workflow_and_c
         assert edited.json()["visibility"] == "public"
         assert edited.json()["is_official"] is True
         assert cover.status_code == 200
-        assert cover.json()["cover_url"] == f"/api/templates/{seeded_id}/cover"
+        assert re.fullmatch(rf"/api/templates/{seeded_id}/cover\?v=\w+", cover.json()["cover_url"])
         assert edited_own_official.status_code == 200
         assert edited_own_official.json()["workflow"]["nodes"][0]["data"]["label"] == "Edited lesson"
         official_ids = [item["id"] for item in official_list.json()]
@@ -1231,7 +1232,7 @@ def test_b1_cover_rejects_non_images_and_stores_a_reencoded_image_with_a_server_
             response, served = accepted[fmt]
             assert response.status_code == 200, fmt
             url = response.json()["cover_url"]
-            assert url == f"/api/templates/{template_id}/cover", url
+            assert re.fullmatch(rf"/api/templates/{template_id}/cover\?v=\w+", url), url
             assert served.headers["content-type"] == f"image/{'jpeg' if ext == '.jpg' else ext[1:]}"
             assert "photo" not in url and "cover.exe" not in url
             assert served.status_code == 200

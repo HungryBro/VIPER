@@ -1,4 +1,5 @@
 import os
+import secrets
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
@@ -27,6 +28,12 @@ TEMPLATE_COVERS_DIR = os.path.join(OUT, "template_covers")
 COVER_MEDIA_TYPES = {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
 MAX_TEMPLATE_COVER_BYTES = 5 * 1024 * 1024
 ALLOWED_TEMPLATE_COVER_TYPES = {"image/jpeg", "image/png", "image/webp"}
+
+
+def new_cover_url(template_id: int) -> str:
+    # `v` changes with every saved cover, so a browser does not keep showing the cached old
+    # picture. The endpoint ignores it.
+    return f"/api/templates/{template_id}/cover?v={secrets.token_hex(4)}"
 
 
 def _template_query():
@@ -554,7 +561,7 @@ async def upload_template_cover(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     # A replaced cover's file stays in storage (todo T12 purges unreferenced files).
     template.cover_key = store_bytes("template_covers", data, ext)
-    template.cover_url = f"/api/templates/{template.id}/cover"
+    template.cover_url = new_cover_url(template.id)
     _add_audit(
         db,
         actor_id=user.id,

@@ -20,6 +20,7 @@ from server import utils_io  # noqa: E402
 from server.database import engine  # noqa: E402
 from server.main import _ensure_template_columns  # noqa: E402
 from server.models import Template  # noqa: E402
+from server.routers.templates import new_cover_url  # noqa: E402
 
 OLD_PREFIX = "/static/template_covers/"
 REAL_DB = "viper_db"
@@ -59,7 +60,7 @@ def migrate(bind, *, dry_run: bool) -> tuple[int, int]:
                 update(Template)
                 .where(Template.id == template_id, Template.cover_url == url)
                 # updated_at คงเดิม: การย้ายที่เก็บไม่ใช่การแก้ Template
-                .values(cover_key=key, cover_url=f"/api/templates/{template_id}/cover",
+                .values(cover_key=key, cover_url=new_cover_url(template_id),
                         updated_at=Template.updated_at)
             )
             db.commit()

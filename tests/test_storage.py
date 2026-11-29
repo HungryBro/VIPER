@@ -1,5 +1,6 @@
 """storage/: permanent files outside outputs/, the private cache, and template covers."""
 import os
+import re
 import shutil
 import sys
 import uuid
@@ -116,6 +117,26 @@ def test_static_never_serves_the_private_cache():
         shutil.rmtree(folder)
 
 
+def test_static_never_serves_a_backups_folder():
+    folder = os.path.join(utils_io.OUT, "backups")
+    created_folder = not os.path.isdir(folder)
+    os.makedirs(folder, exist_ok=True)
+    name = f"test-{uuid.uuid4().hex}.sql"
+    path = os.path.join(folder, name)
+    with open(path, "w") as handle:
+        handle.write("-- dump")
+    try:
+        with TestClient(app) as client:
+            for url in (f"/static/backups/{name}", f"/static//Backups/{name}", "/static/backups"):
+                response = client.get(url, follow_redirects=False)
+                assert response.status_code == 404, url
+                assert response.json() == {"detail": "Not Found"}, url
+    finally:
+        os.remove(path)
+        if created_folder:
+            os.rmdir(folder)
+
+
 # ---- template covers ----
 
 @pytest.fixture
@@ -159,7 +180,7 @@ def test_uploaded_cover_is_kept_in_storage_and_served_by_the_endpoint(storage, p
         template_id, body = _template_with_cover(client, users["owner"], "private")
         served = client.get(body["cover_url"])
 
-    assert body["cover_url"] == f"/api/templates/{template_id}/cover"
+    assert re.fullmatch(rf"/api/templates/{template_id}/cover\?v=\w+", body["cover_url"])
     assert "cover_key" not in body
     assert served.status_code == 200
     assert served.headers["content-type"] == "image/png"
@@ -204,6 +225,7 @@ def test_replacing_a_cover_keeps_the_old_file_and_a_rejected_one_stores_nothing(
         rejected = client.post(url, files={"file": ("cover.png", b"not an image", "image/png")})
 
     assert replaced.status_code == 200 and rejected.status_code == 422
+    assert replaced.json()["cover_url"] != url  # a new picture gets a new address
     assert len(os.listdir(os.path.join(storage, "template_covers"))) == 2
 
 
@@ -253,7 +275,7 @@ def test_cover_migration_copies_old_covers_once_and_keeps_the_originals(storage,
     assert migrate(engine, dry_run=False) == (1, 1)
     after = rows()
     url, key, updated_at = after[0]
-    assert url.startswith("/api/templates/") and url.endswith("/cover")
+    assert re.fullmatch(r"/api/templates/\d+/cover\?v=\w+", url)
     with open(utils_io.storage_path(key), "rb") as handle:
         assert handle.read() == png_bytes()
     assert updated_at == before[0][2]

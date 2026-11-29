@@ -122,14 +122,20 @@ async def static_nosniff(request: Request, call_next):
     return response
 
 
+# /static never answers under these. private/ holds copies of files that need a permission
+# check. Dumps of the real database once sat in backups/ and could be downloaded without
+# signing in; they are in ~/viper-backups now, and the path stays closed.
+BLOCKED_STATIC_PREFIXES = ("/static/private", "/static/backups")
+
+
 @app.middleware("http")
 async def hide_private_cache(request: Request, call_next):
-    # outputs/private holds copies of files that need a permission check. The path is
+    # The path is
     # compared the way StaticFiles resolves it (scope path with "//", "." and ".."
     # removed; url.path would stop at a decoded "?") and without case, because the
     # macOS disk also opens /static/Private/.
     path = posixpath.normpath("/" + request.scope["path"].lstrip("/")).casefold()
-    if path == "/static/private" or path.startswith("/static/private/"):
+    if any(path == prefix or path.startswith(prefix + "/") for prefix in BLOCKED_STATIC_PREFIXES):
         return JSONResponse({"detail": "Not Found"}, status_code=404)
     return await call_next(request)
 
