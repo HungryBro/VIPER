@@ -1,6 +1,7 @@
 """storage/: permanent files outside outputs/, the private cache, and template covers."""
 import os
 import shutil
+import sys
 import uuid
 
 import pytest
@@ -220,3 +221,45 @@ def test_template_without_an_uploaded_cover_or_with_a_lost_file_is_404(storage, 
         none = client.get(body["cover_url"])
 
     assert (lost.status_code, none.status_code) == (404, 404)
+
+
+def test_cover_migration_copies_old_covers_once_and_keeps_the_originals(storage, people, monkeypatch, tmp_path):
+    from sqlalchemy import select
+
+    sys.path.insert(0, os.path.join(utils_io.PROJECT_ROOT, "scripts"))
+    from migrate_covers_to_storage import migrate
+
+    engine, users = people
+    monkeypatch.setattr(utils_io, "OUT", str(tmp_path / "out"))
+    covers = tmp_path / "out" / "template_covers"
+    covers.mkdir(parents=True)
+    (covers / "good.png").write_bytes(png_bytes())
+    official = "/static/samples/covers/sift.jpg"
+    with Session(engine) as db:
+        for name, url in (("old", "/static/template_covers/good.png"),
+                          ("lost", "/static/template_covers/gone.png"), ("official", official)):
+            db.add(Template(owner_id=users["owner"], name=name, workflow=workflow(), cover_url=url))
+        db.commit()
+
+    def rows():
+        with Session(engine) as db:
+            return db.execute(select(Template.cover_url, Template.cover_key, Template.updated_at)
+                              .order_by(Template.id)).all()
+
+    before = rows()
+    assert migrate(engine, dry_run=True) == (1, 1)
+    assert rows() == before and not os.path.exists(storage)
+
+    assert migrate(engine, dry_run=False) == (1, 1)
+    after = rows()
+    url, key, updated_at = after[0]
+    assert url.startswith("/api/templates/") and url.endswith("/cover")
+    with open(utils_io.storage_path(key), "rb") as handle:
+        assert handle.read() == png_bytes()
+    assert updated_at == before[0][2]
+    assert after[1:] == before[1:]
+    assert (covers / "good.png").exists()
+
+    assert migrate(engine, dry_run=False) == (0, 1)
+    assert rows() == after
+    assert len(os.listdir(os.path.join(storage, "template_covers"))) == 1
