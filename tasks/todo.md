@@ -399,10 +399,49 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 - ป้ายและหมวด audit ของ `activity.*` (T13)
 
 
+### [ ] T3b ★ Template เฉลยของบทและโหมดเฉลยใน Lab (plan ข้อ 29–37)
+- เกณฑ์รับ
+  - [ ] Template มีคอลัมน์ใหม่ `lesson_id` (nullable, FK lessons SET NULL) และ `kind` (`regular|lesson_answer` ค่าเริ่มต้น regular) เพิ่มด้วย ALTER แบบ `_ensure_template_columns` แล้วสร้าง unique index สำหรับ (lesson_id) ที่ kind=lesson_answer และ deleted_at IS NULL
+  - [ ] endpoint ของผู้จัดการคอร์ส:
+    - `GET /api/lessons/{id}/answer-template`: คืน Template เฉลยของบท (workflow เต็ม) ถ้าไม่มีหรือถูกลบ ให้สร้างจากสำเนาเฉลยที่ใช้อยู่ (ถ้ามี) หรือคืน 404
+    - `PUT /api/lessons/{id}/answer-template` รับ workflow เต็ม:
+      - server ตัดผลรัน, status และ job id ออกด้วยรายชื่อ key ชุดเดียวกับ T3
+      - ทุก url/path ของ input ต้องชี้ไฟล์ของบทนั้นเท่านั้น (`/api/lesson-assets/{id}/file` หรือ key ของ asset) ไม่งั้นตอบ 422
+      - สร้างหรือทับ Template เฉลย (owner = ผู้เรียกใช้ visibility = private) แล้ว audit `answer_template.save`
+  - [ ] Template ชนิด lesson_answer:
+    - เปลี่ยน visibility หรือตั้งเป็น Official ไม่ได้ (ทุกทาง รวม admin ตอบ 422)
+    - ไม่อยู่ใน `/api/templates` สาธารณะ, `/official` และคลัง Template ของ Lab
+    - `/api/templates/mine` ส่ง `kind` และ `lesson` สรุป {course_title, lesson_title, lesson_id, course_id, deleted}
+  - [ ] T3 `POST /activity/answer` รับเฉพาะ Template เฉลยของบทนั้น (Template ปกติได้ 422) และเทสต์เดิมที่ใช้ Template แบบ Private ปกติให้แก้ค่าที่คาด ห้ามลบเทสต์
+  - [ ] ไฟล์ของบทเป็น input ของ handler ได้: ฟังก์ชันใหม่ฝั่ง server แปลง `/api/lesson-assets/{id}/file` เป็น path จาก `materialize` หลังตรวจสิทธิ์ผู้เรียก (ผู้จัดการ หรือผู้ลงทะเบียน active) แล้วใช้ใน `resolve_image_path` หรือ wrapper ของ route ประมวลผลที่โหนด input ใช้ ห้ามเปิดให้คนอื่นใช้ path ใน `outputs/private/`
+  - [ ] **โหมด Lab ของบท** (ใช้ซ้ำใน T6):
+    - `labBridge` เปิด `/lab` พร้อม context `{mode: 'answer' | 'lesson', lessonId}` เป็นแท็บแยก ชื่อ "เฉลย: {ชื่อบท}"
+    - โหนด input เลือกได้จากไฟล์ของบท (รายการจาก `listLessonAssets`) และปุ่มอัปโหลดในโหมดนี้เรียก `uploadLessonAsset` แทน `/api/upload`
+    - ปุ่ม "เก็บ Template" ถูกแทนด้วย "เก็บเฉลย" ที่เรียก PUT ข้างบน แล้วถาม "ใช้เป็นเฉลยของบทนี้เลยไหม?" (ถ้ามีงานที่ส่งแล้ว ให้บอกเรื่อง version)
+    - Lab อิสระเหมือนเดิมทุกอย่าง
+  - [ ] หน้า Template ของฉัน: แสดงป้าย "เฉลย · {คอร์ส} / {บท}" (ลิงก์ไปหน้าออกแบบ) หรือ "เฉลย · บทถูกลบแล้ว" ซ่อนตัวเลือก visibility และ "เปิดใน Lab" เปิดโหมดเฉลย
+  - [ ] เทสต์:
+    - Template เฉลยเก็บภาพ input และกรอบ annotation ครบ แต่ไม่เก็บผลรัน
+    - input ที่ชี้ `/static/uploads/...` หรือไฟล์ของบทอื่นได้ 422
+    - เปลี่ยน visibility ของ Template เฉลยได้ 422 ทุกทาง
+    - Template เฉลยไม่อยู่ในรายการสาธารณะ
+    - ผู้สอนคนอื่นเปิดไม่ได้
+    - 1 บทมีได้ตัวเดียว
+    - ลบแล้วเปิดใหม่ได้ Template จากสำเนาเฉลย
+    - ผู้เรียนที่ไม่ได้ลงทะเบียนใช้ไฟล์ของบทเป็น input ของ handler ไม่ได้
+    - Lab อิสระยังบันทึก Template ปกติแบบเดิม (payload มีแค่ params)
+- ตรวจ (uvicorn + เบราว์เซอร์บน viper_course_tmp):
+  - ผู้สอนเปิด "สร้างเฉลยใน Lab" → อัปโหลดภาพ 2 ไฟล์ในโหนด input → ต่อ SIFT → FLANN → Homography → รัน → เก็บเฉลย → ตอบ "ใช้เลย"
+  - activity มี `input_refs` 2 ไฟล์ที่เป็นไฟล์ของบท และภาพทั้งสองขึ้นใน "ไฟล์สำหรับ Lab" ของบท
+  - Template เฉลยมีป้ายในรายการ Private
+- ไฟล์: `server/models.py`, `server/main.py`, `server/routers/templates.py`, `server/routers/lesson_activities.py`, `server/utils_io.py`, `src/platform/labBridge.ts`, `src/pages/LabPage.tsx` (เฉพาะการแยกโหมด), โหนด input, `src/platform/pages/TemplatesPage.tsx`, เทสต์
+- ขึ้นกับ: T3 · ขนาด: XL → **ให้แยกเป็น T3b-1 backend (Template ชนิดเฉลย + ไฟล์ของบทเป็น input) และ T3b-2 UI (โหมด Lab ของบท + ป้าย)**
+
 ### [ ] T4 UI: ผู้สอนออกแบบ Lab ของบท
 - เกณฑ์รับ
   - [ ] ปุ่ม "ออกแบบ Lab" ใน `/teach/:id` (ทั้งระดับบทและระดับคอร์ส ที่ตอนนี้ปิดด้วย `LAB_DESIGNER_LATER`) เปิดหน้าหรือ modal ออกแบบของบท
-  - [ ] เลือกเฉลยจากรายการ Template แบบ Private ของตัวเอง ถ้ามีเฉลยแล้ว ให้แสดงปุ่ม "อัปเดตเฉลยจาก Template" พร้อมหน้ายืนยัน "เฉลยจะเปลี่ยนเป็น version N+1 งานที่ส่งแล้วยังคงคะแนนเดิม"
+  - [ ] ปุ่ม "สร้างเฉลยใน Lab" หรือ "แก้เฉลยใน Lab" (ใช้โหมดเฉลยจาก T3b) ถ้า Template เฉลยใหม่กว่าสำเนาที่ใช้อยู่ ให้แสดงปุ่ม "อัปเดตเฉลยจาก Template" พร้อมหน้ายืนยัน "เฉลยจะเปลี่ยนเป็น version N+1 งานที่ส่งแล้วยังคงคะแนนเดิม" (ไม่มีรายการให้เลือก Template แบบ Private ปกติแล้ว)
+  - [ ] ถ้าเฉลยมีโหนด input แต่ `input_refs` ว่าง ให้เตือน "เฉลยนี้ไม่มีภาพ input กรุณาแก้เฉลยใน Lab แล้วเลือกไฟล์ของบท"
   - [ ] พรีวิวเฉลยแบบอ่านอย่างเดียว ใช้ React Flow ที่มีอยู่และไม่ต้องรัน:
     - คลิกโหนดแล้วสลับ ซ่อน / แสดงแบบล็อก / แสดงแบบแก้ได้
     - มีป้ายสีบอกสถานะ และปุ่ม "ซ่อนทั้งหมด" กับ "แสดงทั้งหมด (ล็อก)"
@@ -438,6 +477,7 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 
 ### [ ] T6 UI: Lab ของบท (ฝั่งผู้เรียน)
 - เกณฑ์รับ
+  - [ ] ใช้กลไก "โหมด Lab ของบท" จาก T3b (mode=lesson) ห้ามสร้างกลไกเปิด Lab แยกใหม่ โหนด input ของผู้เรียนเลือกได้เฉพาะไฟล์ของบท ซึ่งรวมไฟล์ที่ผู้สอนใช้ในเฉลย ผู้เรียนจึงใช้ input ชุดเดียวกับผู้สอน (plan ข้อ 34)
   - [ ] ปุ่ม "เปิด Lab ของบทนี้" ใน `/lessons/:id` (ตอนนี้ปิดด้วย `LAB_DESIGNER_LATER`) เปิดใช้ได้เมื่อบทมี activity และผู้เปิดเป็นผู้ลงทะเบียน active หรือผู้จัดการ แล้วเปิด `/lab` ใน **โหมดบทเรียน** ผ่าน `labBridge`:
     - แท็บ workflow แยกของบท ชื่อ "บท: {ชื่อบท}"
     - โหลด draft จาก server ถ้าไม่มี ให้โหลด workflow เริ่มต้น
@@ -485,7 +525,7 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 
 ### [ ] T8 รันเฉลยและเก็บไฟล์จากผลรัน
 - เกณฑ์รับ
-  - [ ] (จาก T3) คัดลอกไฟล์ input ของเฉลยเข้า lesson_assets (storage) แล้วแทน url ในเฉลยด้วยไฟล์ของบท เพื่อให้เฉลยย้ายเครื่องได้และไม่พึ่ง /static/uploads · ใช้ `lesson_activities.input_refs` และต้องแก้ key ของ `annotations_by_image` (เป็น path ของภาพ) ให้ตรงกับ url ใหม่ด้วย
+  - [ ] ~~(จาก T3) คัดลอกไฟล์ input ของเฉลยเข้า lesson_assets~~ ตัดออกตาม plan ข้อ 34: input ของเฉลยเป็นไฟล์ของบทตั้งแต่ T3b แล้ว ให้ตรวจแค่ว่าทุก input_refs ชี้ไฟล์ของบทที่ยังไม่ถูกลบก่อนรันเฉลย ถ้าไม่ใช่ ให้ reference_status = failed พร้อมเหตุผล
   - [ ] เมื่อกำหนดหรืออัปเดตเฉลย ระบบเข้าคิวรันเฉลยด้วยตัวรันจาก T7 ถ้าเฉลยมี YOLO Train ให้เทรนจริงครั้งเดียว แล้วเก็บ `reference_results` ตาม version
   - [ ] สถานะ `pending/running/done/failed` แสดงในหน้าออกแบบเป็น "กำลังตรวจ" พร้อมไอคอนหมุน และ poll ทุก 3 วินาที
   - [ ] ปุ่ม "เก็บเป็นไฟล์ของบท" ใช้กับผลรันเฉลยที่เป็น model หรือภาพ แล้วสร้าง `LessonAsset` (source=`answer_run`) ได้ทั้งผู้สอนและ admin ส่วน model `.pt` ถูกโหลดด้วย `weights_only=True` เสมอ
