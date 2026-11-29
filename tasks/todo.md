@@ -269,6 +269,7 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 
 ### [ ] T2 UI: ไฟล์ของบท
 - เกณฑ์รับ
+  - [ ] (จากผลตรวจ T1) กันคนที่ไม่มีสิทธิ์ส่งไฟล์ใหญ่มากินดิสก์: middleware ตอบ 413 ทันทีเมื่อ `Content-Length` ของ `POST /api/lessons/*/assets` เกิน 200 MB + ส่วนหัว multipart ก่อน FastAPI อ่าน body และมีเทสต์ (ไม่แก้ `/api/upload` เดิม)
   - [ ] `learningApi.ts` เพิ่ม `listLessonAssets`, `uploadLessonAsset`, `addLessonLink` และ `deleteLessonAsset` (เพิ่ม stub ใน FAKE ของ `ui_checks_phase3.py`)
   - [ ] ใน LessonEditor (`TeachPage.tsx`) เพิ่มส่วน "ไฟล์ของบท":
     - แยก "ไฟล์สำหรับ Lab" (ภาพ, dataset, model) และ "เอกสารอ่าน" (PDF, docx, pptx, ลิงก์)
@@ -389,6 +390,7 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
   - [ ] รองรับ timeout (หยุดแล้วคืนเหตุผล "เกินเวลา")
   - [ ] ผลภาพเขียนลง `outputs/private/` (out_root ของ adapter หรือ handler) แล้วผลที่ต้องเก็บถาวร (ผลอ้างอิงของเฉลย) ย้ายเข้า `storage/` ด้วย `store_bytes`
   - [ ] input จากไฟล์ของบทใช้ `materialize(key)` ก่อนส่งให้ handler
+  - [ ] (จากผลตรวจ T1) แตก dataset zip ด้วยเพดานจริงระหว่างแตก (นับไบต์ที่เขียนจริง ไม่เชื่อขนาดที่ zip ระบุ) ไม่เกิน 2 GB และ 20,000 ไฟล์ แล้วหยุดพร้อมลบไฟล์ที่แตกไปแล้วเมื่อเกิน
   - [ ] กัน cache ของ feature ข้ามคน: ปิด cache ระหว่างตรวจ หรือใส่ path เต็มเข้า key และมีเทสต์ภาพชื่อซ้ำต่างโฟลเดอร์
   - [ ] ย้ายกติกาที่อยู่ใน TypeScript มาเป็น Python พร้อมเทสต์ (การแปลงพารามิเตอร์ FLANN และการเลือก model ของ YOLO Detect/Grad-CAM ตามผลตรวจ T0)
   - [ ] เทสต์:
