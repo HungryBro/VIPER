@@ -267,24 +267,61 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 - `viper_course_tmp` มีคอร์ส "T1 files", Template "T1 cover check …" และ asset ทดสอบค้างอยู่ โดยไฟล์อยู่ในโฟลเดอร์ชั่วคราว
 
 
-### [ ] T2 UI: ไฟล์ของบท
+### [x] T2 UI: ไฟล์ของบท
 - เกณฑ์รับ
-  - [ ] (จากผลตรวจ T1) กันคนที่ไม่มีสิทธิ์ส่งไฟล์ใหญ่มากินดิสก์: middleware ตอบ 413 ทันทีเมื่อ `Content-Length` ของ `POST /api/lessons/*/assets` เกิน 200 MB + ส่วนหัว multipart ก่อน FastAPI อ่าน body และมีเทสต์ (ไม่แก้ `/api/upload` เดิม)
-  - [ ] `learningApi.ts` เพิ่ม `listLessonAssets`, `uploadLessonAsset`, `addLessonLink` และ `deleteLessonAsset` (เพิ่ม stub ใน FAKE ของ `ui_checks_phase3.py`)
-  - [ ] ใน LessonEditor (`TeachPage.tsx`) เพิ่มส่วน "ไฟล์ของบท":
+  - [x] (จากผลตรวจ T1) กันคนที่ไม่มีสิทธิ์ส่งไฟล์ใหญ่มากินดิสก์: middleware ตอบ 413 ทันทีเมื่อ `Content-Length` ของ `POST /api/lessons/*/assets` เกิน 200 MB + ส่วนหัว multipart ก่อน FastAPI อ่าน body และมีเทสต์ (ไม่แก้ `/api/upload` เดิม)
+  - [x] `learningApi.ts` เพิ่ม `listLessonAssets`, `uploadLessonAsset`, `addLessonLink` และ `deleteLessonAsset` (เพิ่ม stub ใน FAKE ของ `ui_checks_phase3.py`)
+  - [x] ใน LessonEditor (`TeachPage.tsx`) เพิ่มส่วน "ไฟล์ของบท":
     - แยก "ไฟล์สำหรับ Lab" (ภาพ, dataset, model) และ "เอกสารอ่าน" (PDF, docx, pptx, ลิงก์)
     - มีปุ่มอัปโหลด ช่องใส่ลิงก์ และปุ่มลบ (confirm)
     - แสดงขนาดและชนิดไฟล์ ถ้าอัปโหลดไม่ผ่าน ให้ toast ข้อความไทย
-  - [ ] หน้า `/lessons/:id` สำหรับผู้ลงทะเบียนและผู้จัดการ แสดง "เอกสารประกอบ" เป็นลิงก์ดาวน์โหลดหรือเปิด PDF และลิงก์ภายนอกเปิดแท็บใหม่ด้วย `rel="noopener noreferrer"` ส่วนผู้ที่ยังล็อกอยู่ไม่เห็นรายการนี้
+  - [x] หน้า `/lessons/:id` สำหรับผู้ลงทะเบียนและผู้จัดการ แสดง "เอกสารประกอบ" เป็นลิงก์ดาวน์โหลดหรือเปิด PDF และลิงก์ภายนอกเปิดแท็บใหม่ด้วย `rel="noopener noreferrer"` ส่วนผู้ที่ยังล็อกอยู่ไม่เห็นรายการนี้
 - ตรวจ:
   - ผู้สอนอัปโหลดภาพ, PDF และ zip แล้วใส่ลิงก์ ผู้เรียนที่ลงทะเบียนเปิด PDF ได้ ส่วนผู้เรียนที่ยกเลิกแล้วกดลิงก์เดิมได้ 404
   - ที่จอ 375 ไม่มี scroll แนวนอน
 - ไฟล์: `src/lib/learningApi.ts`, `src/platform/types.ts`, `src/platform/pages/TeachPage.tsx`, `src/platform/pages/CoursesPage.tsx`, `scripts/ui_checks_phase3.py`
 - ขึ้นกับ: T1 · ขนาด: M
 
+#### ผลตรวจ T2 (29 พ.ย. 2569, branch `lesson-lab`, commit `d35e726e` และ `8cd6ed3a`)
+
+**ต้นงาน: จำกัด Content-Length** (`d35e726e`)
+- middleware `limit_lesson_upload` ตอบ 413 ให้ `POST /api/lessons/{id}/assets` ที่ประกาศเกิน 200 MB + 1 MB โดยไม่อ่าน body · วางไว้ชั้นในของ CORS เบราว์เซอร์จึงอ่าน 413 ได้ · `/api/upload` และ path อื่นไม่ถูกแตะ
+- รูปแบบ path ใช้ `[^/]+` แทน "ตัวเลข" เพราะ route รับค่าอย่าง `+1` ได้ ถ้าจับเฉพาะตัวเลขจะเลี่ยงได้
+- คำขอแบบ chunked (ไม่มี Content-Length) ยังผ่าน มีคอมเมนต์ว่า reverse proxy ต้องจำกัดอีกชั้น
+- กับ server จริง: ส่งแค่ header ไป uvicorn ได้ 413 ทันที · ผ่าน vite proxy ได้ 413 เมื่อมี body ก้อนแรก (64 KB) เพราะ proxy ยังไม่ส่ง header ต่อจนกว่าจะมี body (เป็นเฉพาะ dev proxy)
+
+**T2** (`8cd6ed3a`)
+- `platform/LessonAssets.tsx` (ใหม่): `LessonAssetsSection` ใน LessonEditor และ `LessonDocuments` ในหน้าบทเรียน (mount เฉพาะเมื่อไม่ล็อก) · `types.ts`, `learningApi.ts` 4 ฟังก์ชัน และ stub 4 ตัวใน FAKE
+- ที่เลือกเองเกินสเปก:
+  - กลุ่ม "ไฟล์สำหรับ Lab" ฝั่งผู้อ่านแสดงชื่อและขนาดเท่านั้น ไม่มีลิงก์เปิดหรือดาวน์โหลด (ตีความจาก "อ่านอย่างเดียว") server ยังให้ผู้ลงทะเบียนเปิดไฟล์ได้
+  - ปุ่ม "บันทึกบทเรียน" ปิดระหว่างอัปโหลด เพราะบันทึกแล้วหน้าต่างปิด ซึ่งจะยกเลิกคิวโดยไม่ถาม
+  - ไฟล์ที่ล้มเหลวหลายไฟล์ในชุดเดียวรวมอยู่ใน toast เดียว เพราะ toast แสดงได้ทีละข้อความ
+  - ช่องลิงก์ไม่ใช้ `<form>` ซ้อน กด Enter คือเพิ่มลิงก์ ไม่ใช่บันทึกบทเรียน
+  - URL ของลิงก์แสดงไม่เกิน 2 บรรทัด (ดูเต็มได้จาก tooltip หรือเปิดลิงก์)
+- ปิดหน้าต่างระหว่างอัปโหลด: ไฟล์ที่กำลังส่งอยู่ยังส่งจนจบ ไฟล์ที่ยังไม่ส่งถูกยกเลิก
+
+**ผลตรวจ**
+- `test_lesson_assets.py` 95/95 (82 เดิม + 13) · `check.sh` CHECK PASS (BE ผ่าน 554 = 541 + 13, SURF ล้ม 15, node --test 12) · `npx tsc -b` ไม่มี error · `ui_checks.py` 19/19 (ข้าม A4e/A4f), `ui_checks_phase3.py` 23/23, `ui_checks_touch.py` 19/19
+- เบราว์เซอร์ 48/48: Playwright + uvicorn จริง :8000 (`current_database()` = `viper_course_tmp`) + vite ที่ `http://[::1]:5173` บัญชี 102, 104, 105 และผู้เยี่ยมชม ตรวจ `/api/auth/me` ทุกครั้ง
+  - a–d: อัปโหลด 4 ไฟล์พร้อมกัน สถานะ 1/4 ถึง 4/4 และเข้ากลุ่มถูก · `.png` ปลอมได้ toast ไทยและไฟล์ถัดไปยังอัปโหลด · ไฟล์เกิน 20 MB ถูกกันก่อนส่ง · `javascript:` ไม่มีคำขอ · ยกเลิก/ยืนยันการลบถูกต้อง
+  - ระหว่างอัปโหลด (ชะลอ network): ปิดต้อง confirm และไฟล์ที่ยังไม่ส่งไม่ถูกส่ง
+  - e: PDF เปิดแท็บใหม่ 200 `application/pdf` inline · docx ดาวน์โหลด (`attachment`) เนื้อไฟล์ตรง หน้าไม่เปลี่ยน · บทไม่มีไฟล์ไม่แสดง section · ยกเลิกลงทะเบียนแล้วลิงก์เดิมได้ 404
+  - f, g: หน้าล็อกและผู้เยี่ยมชมไม่มีคำขอ `/assets`
+  - h: 1440 และ 375 มืด/สว่าง ทั้ง editor (5 รายการ) และหน้าบทเรียน: ที่ 375 `scrollWidth` 375, modal 16–359, ปุ่มไม่ซ้อนชื่อ · console ไม่มี error นอกจากที่ตั้งใจ
+- ภาพ 18 ภาพ: `outputs/lesson-lab/T2__*`
+- ปิด :8000 แล้ว ไม่ได้แก้ไฟล์ชั่วคราวใน repo · `ui.tsx` ไม่เปลี่ยน · `LESSON_LAB_LATER` ยังอยู่
+
+**ยังไม่ได้ตรวจ**
+- Safari, Firefox และมือถือจริง · การเปิด PDF ตรวจจาก status และ header ใน Chromium แบบ headless ไม่ได้ดูตัวแสดง PDF
+- อัปโหลด zip ใกล้ 200 MB จากหน้าเว็บ และข้อความเมื่อ server ตอบ 413 กลางการส่งในเบราว์เซอร์ (ถ้า proxy ตัดการเชื่อมต่อก่อน หน้าเว็บจะแสดง "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง") ปกติหน้าเว็บกันขนาดเกินก่อนส่งแล้ว
+- ไฟล์ที่ `source=answer_run` (ป้าย "จากเฉลย") ยังไม่มีทางสร้างจนกว่าจะถึง T8
+- toast ใช้ไอคอนเครื่องหมายถูกแม้เป็นข้อความผิดพลาด (คำถามเปิดเดิมใน plan)
+- `viper_course_tmp` มีคอร์ส "T2 ไฟล์ของบท" หลายชุดจากการรันตรวจ โดยไฟล์อยู่ในโฟลเดอร์ชั่วคราว
+
+
 ### จุดตรวจ 1
-- [ ] `CHECK PASS`, tsc และสคริปต์ UI ผ่าน
-- [ ] ทดสอบผ่าน uvicorn และ vite จริงบนฐานชั่วคราวอย่างน้อย 1 รอบ
+- [x] `CHECK PASS`, tsc และสคริปต์ UI ผ่าน
+- [x] ทดสอบผ่าน uvicorn และ vite จริงบนฐานชั่วคราวอย่างน้อย 1 รอบ
 - [ ] **ให้ผู้ใช้ดูภาพไฟล์ของบทก่อนเริ่ม T3**
 
 ## ระยะ 2: Activity และ Lab ของบท
