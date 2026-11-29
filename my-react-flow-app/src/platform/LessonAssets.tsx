@@ -174,16 +174,7 @@ export function LessonAssetsSection({ lessonId, onUploadingChange }: { lessonId:
 
   const actions = (asset: LessonAsset) => (
     <>
-      <a
-        className="text-btn"
-        href={asset.kind === 'link' ? (asset.url ?? undefined) : asset.fileUrl ? apiUrl(asset.fileUrl) : undefined}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`เปิด ${asset.name}`}
-      >
-        <ExternalLink size={13} />
-        เปิด
-      </a>
+      <ReaderLink asset={asset} />
       <button type="button" className="icon-btn" aria-label={`ลบ ${asset.name}`} disabled={busy} onClick={() => remove(asset)}>
         <Trash2 size={15} />
       </button>
