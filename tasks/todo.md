@@ -19,18 +19,108 @@
 
 ## ระยะ 0: เตรียม
 
-### [ ] T0 เตรียมและ spike ตัวรันกราฟบน server
-- [ ] สร้าง branch `lesson-lab` จาก `main` (5addaa52) แล้ว commit การย้ายแผนคอร์สไป `tasks/archive/course-system/` พร้อม `tasks/plan.md` และ `tasks/todo.md` ฉบับนี้
-- [ ] รัน `scripts/check.sh` เก็บผลเป็นเส้นฐาน (BE ผ่าน 436, SURF ล้ม 15, node --test 12)
-- [ ] **Spike** (ทำในไฟล์ทดลอง `scripts/spike_server_runner.py` ไม่ต้อง commit โค้ดเข้า server) ให้รัน workflow ที่ได้จาก Template บน server โดยเรียกฟังก์ชันเดียวกับ router เดิม (ไม่ยิง HTTP หาตัวเอง) ให้ครบ 2 กรณี:
+### [x] T0 เตรียมและ spike ตัวรันกราฟบน server
+- [x] สร้าง branch `lesson-lab` จาก `main` (5addaa52) แล้ว commit การย้ายแผนคอร์สไป `tasks/archive/course-system/` พร้อม `tasks/plan.md` และ `tasks/todo.md` ฉบับนี้
+- [x] รัน `scripts/check.sh` เก็บผลเป็นเส้นฐาน (BE ผ่าน 436, SURF ล้ม 15, node --test 12)
+- [x] **Spike** (ทำในไฟล์ทดลอง `scripts/spike_server_runner.py` ไม่ต้อง commit โค้ดเข้า server) ให้รัน workflow ที่ได้จาก Template บน server โดยเรียกฟังก์ชันเดียวกับ router เดิม (ไม่ยิง HTTP หาตัวเอง) ให้ครบ 2 กรณี:
   - ORB → BFMatcher → Homography Align
   - Image Input → YOLO Detect (ใช้ model ที่มีใน `models/`)
-  - แล้วเทียบผล (จำนวน keypoints, good matches, จำนวน box) กับผลที่หน้าเว็บรันได้จาก workflow เดียวกัน
-- [ ] จดใต้ผลตรวจ:
+  - แล้วเทียบผล (จำนวน keypoints, good matches, จำนวน box) กับผลที่หน้าเว็บรันได้จาก workflow เดียวกัน *(เทียบกับหน้าเว็บด้วย Template "Homography Estimation" (SIFT → FLANN) และ "Shapes — Detection & XAI" ส่วนกรณี ORB → BFMatcher รันบน server อย่างเดียว)*
+- [x] จดใต้ผลตรวจ:
   - ค่าแต่ละชนิดส่งต่อระหว่างโหนดอย่างไร (image url, feature json, match json, dataset, model)
   - ชนิดโหนดไหนรันบน server ได้หรือไม่ได้ และทำไม
-- [ ] ถ้าทำไม่ได้ หรือผลต่างจากหน้าเว็บเกินช่วงคลาดเคลื่อน ให้ **หยุดรายงาน** ก่อนเริ่ม T1
+- [x] ถ้าทำไม่ได้ หรือผลต่างจากหน้าเว็บเกินช่วงคลาดเคลื่อน ให้ **หยุดรายงาน** ก่อนเริ่ม T1
 - ขนาด: S
+
+#### ผลตรวจ T0 (29 พ.ย. 2569, branch `lesson-lab` จาก `main@0cafe53a`)
+
+**ข้อสรุป: ตัวรันกราฟบน server ทำได้** ค่าตัวเลขที่เทียบกับหน้าเว็บต่าง 0% ทุกค่า และไม่ต้องแก้โค้ด server เพื่อรัน spike ขอบเขตที่พิสูจน์แล้วคือ image-input, sift, flannmatcher, homography-align, yolo-detect และ yolo-gradcam (ORB และ BFMatcher รันบน server ผ่าน แต่ยังไม่ได้เทียบกับหน้าเว็บ) ชนิดที่เหลือประเมินจากโค้ดเท่านั้น
+
+##### เส้นฐาน (`scripts/check.sh` ก่อนเริ่ม)
+CHECK PASS · BE ผ่าน 436, ล้ม 15 (SURF ทั้งหมด อยู่ในรายการที่อนุญาต) · lint error 0, warning 0 · build ผ่าน · node --test ผ่าน 12
+
+##### การส่งค่าระหว่างโหนด
+Path อ้างจาก `my-react-flow-app/src/lib/` โดย `result` คือ `data.payload.result {image, preview, json}` (`nodeResult.ts:22`) workflow ที่บันทึกก่อนมี `result` ถูกเติมด้วย `legacyResult` (`nodeResult.ts:36`)
+
+| ชนิดค่า | ต้นทางเขียนอะไร | ปลายทางอ่านอะไร |
+|---|---|---|
+| image | `result.image` = `/static/...` หรือ URL เต็มของ backend และ `result.preview` (features.tsx:92, alignment.tsx:108, detection.tsx:45, classification.tsx:192, nodeResult.ts:36–61 สำหรับ image-input จาก template) | feature, brisque, otsu, snake, yolo-detect, gradcam อ่าน `result.image` ของ parent ตัวแรกตามลำดับ edges ที่มีค่า (`findInputImage`, runners/utils.tsx:36–52) · **psnr, ssim อ่าน `result.preview`** ตาม handle `input1`/`input2` (quality.tsx:75–100, utils.tsx:62–66) · classification-evaluation อ่าน `result.image` ของ image-input (evaluation.tsx:62) |
+| images | `payload.dataset_images [{name, path, url, width, height}]` ไม่มี `result` | yolo-dataset อ่านจาก parent ชนิด multi-image-input รวมกับ `annotations_by_image` (key = `image.path`) และ `class_names` ของตัวเอง ส่ง `image_path` = `path` หรือ `url` (yoloDataset.tsx:13–38) |
+| feature | `result.json` = `json_url` เพราะ response ไม่มี `json_path` (features.tsx:92) · `result.image` = ภาพ keypoint | matcher อ่าน `result.json` ตาม handle `file1`/`file2` (matching.tsx:21, 34–35, 70–71) ชนิดสองฝั่งต้องตรงกัน และ ORB เทียบ `payload.params.WTA_K` (matching.tsx:59–60) alignment ไม่อ่าน feature โดยตรง |
+| match | `result.json` = `resp.json_path` ที่ลงท้าย `.json` (matching.tsx:163, nodeResult.ts:55–58) ไม่มี `result.json` อื่น | homography, affine อ่าน `result.json` ของ parent ตัวแรก (alignment.tsx:16–18, 50) · ส่ง `ransac_thresh`, `confidence`, `refine_iters` ด้วยเสมอ แต่ `HomographyReq` ทิ้งค่าเหล่านี้ |
+| mask | otsu: `result.image` = ภาพ binary (classification.tsx:82–85) · snake: ภาพ overlay ถ้าไม่มีใช้ mask (classification.tsx:192) | โหนดประมวลผลภาพปฏิเสธ parent ชนิด mask (`producesNoImage`) เหลือแค่ save-image, save-json |
+| metric | brisque, psnr, ssim: `payload.json` / `output` ไม่มี `result` (quality.tsx) · evaluation: `payload.evaluation_result` และ `result.json` (evaluation.tsx:89, 114) | ไม่มีโหนดคำนวณต่อ มีแค่ save-image, save-json (saver.ts:133–140 อ่าน `json`, `json_url`, `json_path`) |
+| dataset | `payload.dataset_yaml` (path เต็มบน server) และ `result.json` (yoloDataset.tsx:50–53) | yolo-train อ่าน `dataset_yaml` ของ parent ตัวใดก็ได้ที่มีค่า ถ้าไม่มีใช้ `params.dataset_yaml` (detection.tsx:19–26, 83) · detection-evaluation อ่านจาก parent ชนิด yolo-dataset (evaluation.tsx:105) · classification-evaluation อ่าน `class_names`, `annotations_by_image` และต้องมี `status=success` (evaluation.tsx:62–69) |
+| model | `payload.best_model_path` และ `model_path` (detection.tsx:41–42) ไม่ได้ส่งผ่าน `result` | detect, gradcam: `resolveYoloModel` (yoloModel.ts:10–23) = `best_model_path` ของ parent yolo-train → `best_model_path` หรือ `model_path` ของ parent อื่น (รวม yolo-detect ที่ต่อเป็นทอด) → `params.model_path` → `models/yolo11n.pt` · evaluation ต้องมี parent ชนิด yolo-train (evaluation.tsx:69, 106) |
+
+##### เทียบผลกับหน้าเว็บ
+บัญชี id 2 role admin (ตรวจ `/api/auth/me` ก่อนเปิด Lab) กด Start ใน Lab ครั้งเดียวต่อ Template และอ่านค่าจาก payload ของโหนด ส่วน spike รัน 3 รอบ ได้ค่าตัวเลขเท่ากันทุกรอบ
+
+| โหนด | ค่า | หน้าเว็บ | server | ต่าง % |
+|---|---|---|---|---|
+| SIFT (Ref) | keypoints | 500 | 500 | 0 |
+| SIFT (Target) | keypoints | 89 | 89 | 0 |
+| FLANN | raw / good / inliers | 500 / 30 / 30 | 500 / 30 / 30 | 0 |
+| Homography | inliers, ขนาดภาพ | 30, 512×288 | 30, 512×288 | 0 |
+| YOLO Detect | จำนวน box | 3 (circle, square, triangle) | 3 (ชนิดเดียวกัน) | 0 |
+| YOLO Detect | confidence สูงสุด | 0.990598 | 0.990598 | 0 |
+| Grad-CAM | จำนวน box | 3 | 3 | 0 |
+| Grad-CAM | compactness / largest / in-box / active area | 0.984115 / 0.999482 / 0.962293 / 0.009429 | เท่ากัน | 0 |
+
+กรณีเพิ่มตาม T0 (ดัดแปลงจาก template Homography เพราะไม่มี Official Template แบบนี้ **ไม่ได้เทียบกับหน้าเว็บ**): ORB 505 / 476 keypoints → BFMatcher good 106, inliers 42 → Homography inliers 42
+
+**ภาพผลลัพธ์** (SSIM ระหว่างไฟล์ของหน้าเว็บกับของ spike): YOLO Detect, Grad-CAM overlay, Homography และภาพ keypoint ของ Ref = 1.0 (พิกเซลตรงกัน) · ภาพ keypoint ของ Target = 0.901 · ภาพเส้น match = 0.967 โดยตัวเลขตรงกันทั้งหมด
+
+**ข้อจำกัดของการเทียบ:** ผล SIFT, FLANN และ Homography ที่หน้าเว็บได้ เป็นไฟล์ cache ใน `outputs/features/` จากการรันก่อนหน้า (mtime เก่า) ส่วน YOLO และ Grad-CAM คำนวณใหม่
+
+ภาพหน้าจอ: `outputs/lesson-lab/T0__homography-estimation__1440__dark.png`, `outputs/lesson-lab/T0__shapes-detection-xai__1440__dark.png` (viewport 1440×900 ไฟล์ถูกย่อเป็น 800×500 ตามขนาด Browser pane)
+
+##### ความเป็นไปได้รายโหนด (กลุ่มที่เปิดอยู่ 22 ชนิด)
+"ฟังก์ชันเดิม" = เรียก handler ของ router ตรง ๆ ได้ · handler ที่รับ `db` เขียนตาราง `results`
+
+| ชนิด | รันบน server | ต้องแยกฟังก์ชัน / เงื่อนไข | ส่วนที่มีเฉพาะเบราว์เซอร์ | หลักฐาน |
+|---|---|---|---|---|
+| image-input | ได้ (อ่านค่าอย่างเดียว) | ไม่ต้อง | อัปโหลดไฟล์ (เสร็จก่อนรัน) | รันแล้ว |
+| multi-image-input | ได้ (อ่านค่าอย่างเดียว) | ไม่ต้อง | อัปโหลดไฟล์ | โค้ด |
+| sift, orb | ได้ | ไม่ต้อง (`extract` เป็น closure ดึงจาก `router.routes`) | ไม่มี | รันแล้ว |
+| surf | **ไม่ได้บนเครื่องนี้** ทั้งหน้าเว็บและ server | OpenCV build นี้ตัด SURF ออก (`cv2.error ... patented`) | ไม่มี | เทสต์เส้นฐานที่ล้ม |
+| bfmatcher, flannmatcher | ได้ | ถ้าเรียก adapter ตรงต้องใช้ส่วนประกอบผลใน `_match_response` ด้วย · การแปลง `index_params` / `search_params` อยู่ใน TypeScript (matching.tsx) ต้องเขียนซ้ำ | การแปลงพารามิเตอร์ | รันแล้ว |
+| homography-align | ได้ | `inject_shape_info` อยู่ใน router | ไม่มี | รันแล้ว |
+| affine-align | ได้ | เหมือน homography และ runner เติมค่า default (`Number(x) \|\| 3.0` เป็นต้น) | การเติม default | โค้ด |
+| otsu, snake | ได้ (`classify_otsu`, `classify_snake`) | ไม่ต้อง · ค่า default ของ `OtsuReq` ต่างจาก adapter จึงต้องผ่าน request model | ไม่มี | โค้ด |
+| brisque, psnr | ได้ | ไม่ต้อง · psnr ต้องส่ง `result.preview` | ไม่มี | โค้ด |
+| ssim | ได้ | ถ้าเรียก adapter ตรงต้องแยก `default_params` ออกจาก `quality_ssim` | ไม่มี | โค้ด |
+| yolo-dataset | ได้ (`create_yolo_dataset`) | ไม่ต้อง · server สร้างใหม่จาก payload ได้ และแบ่ง train/val คงที่ (`Random(7)`) | การวาด annotation (เก็บใน `annotations_by_image` แล้ว) | โค้ด |
+| yolo-train | **ไม่รันตอนตรวจ** | ใช้ model จากงานเทรนเดิม (ด้านล่าง) | ไม่มี | โค้ด |
+| yolo-detect, yolo-gradcam | ได้ | ไม่ต้อง · `resolveYoloModel` และการแปลง csv ต้องเขียนซ้ำ | การเลือก model และแปลง csv | รันแล้ว (เฉพาะ model จาก params) |
+| detection-evaluation | ได้ (`detection_evaluation`) | ไม่ต้อง | ไม่มี | โค้ด |
+| classification-evaluation | ได้ ทั้งโหมด yolo และ file | ไม่ต้อง · โหมด file ใช้ `payload.evaluation_input` | อ่านไฟล์ JSON ที่เลือก (เก็บใน payload แล้ว) | โค้ด |
+| save-image, save-json | ไม่ต้องรัน (`runsInPipeline: false`) | นับเฉพาะคะแนนโครงสร้าง | ดาวน์โหลดไฟล์ | โค้ด |
+
+**YOLO Train ตอนตรวจ:** payload ของโหนดมี `training_progress.job_id` อยู่แล้ว (detection.tsx:55–76) ตัวรันจึงไม่เทรน แต่หา `job_id` ในตาราง `training_jobs` (T5) ตรวจว่าเจ้าของและบทตรงกับงานที่ส่งและสถานะ success แล้วใช้ `model_path` **จาก DB** เป็นค่า model ของโหนด ห้ามเชื่อ `best_model_path` จากเบราว์เซอร์ ตอนนี้ `_training_jobs` อยู่ในหน่วยความจำและไม่เก็บเจ้าของ
+
+##### ข้อเสนอสำหรับ T7: `server/workflow_runner.py`
+1. `run_graph(workflow, *, out_root, resolve_input, resolve_model) -> {node_id: NodeOutput(result, metrics, image_path)}` topological sort ด้วย `graphlib` รักษาลำดับ edges ไว้ (ใช้เลือก parent ตัวแรก) กราฟมีวงหรือชนิดไม่รองรับให้ error พร้อมชื่อโหนด และมีจุดเช็กเวลาระหว่างโหนด
+2. dict `ชนิดโหนด -> ฟังก์ชัน` ตัวละไม่กี่บรรทัด ใช้ request model เดิมเพื่อได้ค่า default และการตรวจขอบเขตเดียวกัน
+3. **เรียก adapter ไม่เรียก handler:** handler เขียนลง `OUT` (สาธารณะ) เสมอ รับเฉพาะไฟล์ใต้ `OUT` และเขียนตาราง `results` ส่วน adapter รับ `out_root` / `out_dir` ได้ ต้องย้าย logic เล็ก ๆ ใน router (`_match_response`, `inject_shape_info`, `default_params` ของ ssim) ให้ใช้ร่วมกัน · spike พิสูจน์ที่ระดับ handler เท่านั้น **ยังไม่ได้ลอง adapter กับ `out_root` นอก `OUT`** (adapter ของ matcher และ homography ประกอบ URL `/static/...` เอง ตัวรันต้องใช้ path จริงแทน)
+4. กติกาที่ย้ายจาก TypeScript (การแปลง FLANN, csv, `''` → 0, `resolveYoloModel`, psnr/ssim ใช้ preview, การตรวจชนิด input ตาม `producesNoImage`) ต้องมีเทสต์ และเทสต์เทียบรายการชนิดกับ `nodeCatalog.ts`
+5. เทสต์หลัก: รัน Official Template สองตัวนี้แล้วได้ค่าตามตารางด้านบน
+
+##### ความเสี่ยงใหม่
+| ความเสี่ยง | ผลกระทบ | ข้อเสนอ |
+|---|---|---|
+| `resolve_image_path` รับเฉพาะไฟล์ใต้ `OUT` (utils_io.py `_inside_out`) และ `_resolve_model` รับ model เฉพาะ `models/` กับ `OUT/detection/train` ขัดกับแผนที่เก็บไฟล์ของบทและผลเฉลยนอก `/static` | สูง | T7 เรียก adapter ด้วย path ที่ตรวจสิทธิ์แล้ว และเพิ่มโฟลเดอร์ model ของบทแบบจำกัด ต้องตัดสินใจที่เก็บก่อน T1 |
+| FLANN ไม่คงที่เมื่อรันซ้ำใน process เดียว (ทดลอง 200 รอบ): KD-tree ratio 0.4 ได้ good 30–31, ratio 0.75 ได้ 57–59, **LSH (ORB) ได้ 79–100** | สูงสำหรับ ORB+FLANN (แกว่งเกิน ±10%) | ทดลองตั้ง `cv2.setRNGSeed` ก่อน match ใน T7 (ยังไม่ได้ลองว่าได้ผลกับ FLANN) ถ้าไม่ได้ผลให้ขยายช่วงคลาดเคลื่อนของโหนดนี้ |
+| `drawKeypoints` / `drawMatches` ใช้สีสุ่ม ภาพเดียวกันวาดสองครั้งได้ SSIM 0.86 | สูงถ้าใช้ SSIM กับ sift, orb, matcher | ไม่เทียบ SSIM กับโหนด feature และ match หรือกำหนดสีตอนตรวจ |
+| cache ของ feature ใช้ชื่อไฟล์ + mtime + พารามิเตอร์ ไม่รวมโฟลเดอร์หรือเนื้อไฟล์ (extraction.py) และการเขียน cache ไม่ atomic | กลาง เมื่อตรวจพร้อมกัน N งาน หรือไฟล์ของบทชื่อซ้ำ | ใช้ `out_root` แยกต่องานตรวจ หรือตั้งชื่อไฟล์ที่เก็บแบบไม่ซ้ำ |
+| ปุ่ม run all ของหน้าเว็บเรียงตาม `order` ของชนิด ไม่ใช่ topological (FlowCanvas.tsx:522) กราฟอย่าง Homography → SIFT จะรันบน server ได้ แต่หน้าเว็บ run all ไม่ได้ | ต่ำ | ตัวรันใช้ topological ต่อไป (เป็นผลที่ถูกต้องของกราฟ) |
+| SURF ใช้ไม่ได้ใน OpenCV build นี้ แต่ยังเลือกได้ในคลังโหนด | กลาง ถ้าผู้สอนใส่ในเฉลย | การรันเฉลย (T8) จะ fail พร้อมชื่อโหนด ควรเตือนผู้สอนใน T4 |
+| ยังไม่ได้ทดสอบการรันกราฟหลายงานพร้อมกันจาก thread (YOLO, Grad-CAM, FLANN) | ยังไม่ทราบ | ทดสอบใน T9 ก่อนใช้ค่า N = 4 |
+
+##### สิ่งที่ทำระหว่างตรวจ
+- เปิด backend :8000 กับฐานจริงชั่วคราวเพื่อเทียบผล แล้วปิดแล้ว (ตอนนั้น `server/` เหมือน `main` ทุกไฟล์ จึงไม่มีตารางใหม่) การรันใน Lab เพิ่ม log และแถว `results` ตามปกติ และสร้างไฟล์ผล YOLO กับ Grad-CAM 5 ไฟล์ใต้ `outputs/detection/` ไม่ได้บันทึก Template
+- spike ใช้ SQLite ในหน่วยความจำ และเขียนเฉพาะใต้ `outputs/lesson-lab/spike/run-*/`
+
 
 ## ระยะ 1: ไฟล์ของบท
 
