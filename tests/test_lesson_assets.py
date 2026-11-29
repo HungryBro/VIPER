@@ -1,5 +1,7 @@
 """Lesson files and links (todo T1)."""
+import asyncio
 import io
+import json
 import os
 import pickle
 import stat
@@ -12,8 +14,10 @@ os.environ["AUTO_CREATE_TABLES"] = "false"
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.formparsers import MultiPartParser
 
 from server import utils_io
+from server.config import settings
 from server.database import Base
 from server.main import app
 from server.models import AuditLog, LessonAsset
@@ -444,3 +448,85 @@ def test_create_and_delete_are_audited(env):
         ("lesson_asset.create", "lesson_asset", str(link), {"kind": "link", "size": None}, 201),
         ("lesson_asset.delete", "lesson_asset", str(asset), {"kind": "document", "size": len(PDF)}, 204),
     ]
+
+
+# ---- refused from Content-Length, before the body is read (T2) ----
+
+def send_headers_only(path: str, content_length: str | None, method: str = "POST"):
+    """Call the app with headers but never a body; returns (status, headers, JSON, times the body was asked for)."""
+    headers = [(b"host", b"testserver"), (b"content-type", b"multipart/form-data; boundary=x"),
+               (b"origin", settings.frontend_url.encode())]
+    if content_length is not None:
+        headers.append((b"content-length", content_length.encode()))
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method, "scheme": "http",
+             "path": path, "raw_path": path.encode(), "query_string": b"", "root_path": "", "headers": headers,
+             "client": ("127.0.0.1", 1), "server": ("testserver", 80)}
+    sent, asked = [], []
+
+    async def receive():
+        asked.append(1)
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        sent.append(message)
+
+    async def run():
+        try:
+            await app(scope, receive, send)
+        except Exception:  # a request let through finds no body to parse
+            pass
+
+    asyncio.run(run())
+    start = next((m for m in sent if m["type"] == "http.response.start"), None)
+    body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
+    return (start and start["status"],
+            dict((k.decode(), v.decode()) for k, v in start["headers"]) if start else {},
+            body, len(asked))
+
+
+TOO_BIG = str(300 * 1024 * 1024)
+
+
+@pytest.mark.parametrize("path", ["/api/lessons/1/assets", "/api//lessons/1/assets", "//api/lessons/1//assets",
+                                  "/api/lessons/./1/assets/", "/api/x/../lessons/1/assets", "/api/lessons/+1/assets"])
+def test_an_oversized_declared_upload_is_413_without_reading_the_body(path):
+    status_code, headers, body, asked = send_headers_only(path, TOO_BIG)
+
+    assert status_code == 413
+    assert json.loads(body) == {"detail": "ไฟล์ใหญ่เกินไป ขนาดสูงสุด 200 MB"}
+    assert asked == 0  # nothing was read, so nothing was spooled to a temporary file
+    assert headers["access-control-allow-origin"] == settings.frontend_url
+
+
+def test_the_limit_leaves_room_for_the_multipart_headers():
+    limit = utils_io.MAX_LESSON_DATASET_BYTES + 1024 * 1024
+
+    assert send_headers_only("/api/lessons/1/assets", str(limit + 1))[0] == 413
+    assert send_headers_only("/api/lessons/1/assets", str(limit))[3] > 0  # passed on: the body is read
+
+
+@pytest.mark.parametrize("path, method", [("/api/upload", "POST"), ("/api/lessons/1/assets/link", "POST"),
+                                          ("/api/lessons/1/assets", "GET"), ("/api/courses", "POST")])
+def test_other_requests_are_not_limited_here(path, method):
+    assert send_headers_only(path, TOO_BIG, method)[0] != 413
+
+
+def test_a_request_without_content_length_is_not_refused_here():
+    assert send_headers_only("/api/lessons/1/assets", None)[0] != 413
+
+
+def test_an_oversized_upload_never_reaches_the_handler(env, monkeypatch):
+    def fail(*args, **kwargs):
+        raise AssertionError("the body was parsed or the handler ran")
+
+    monkeypatch.setattr(MultiPartParser, "parse", fail)
+    monkeypatch.setattr(assets_router, "_read_upload", fail)
+
+    response = env["login"]("a").post(
+        f"/api/lessons/{env['lesson']}/assets",
+        files={"file": ("a.pdf", PDF, "application/pdf")},
+        headers={"content-length": TOO_BIG},
+    )
+
+    assert response.status_code == 413
+    assert stored_files(env) == [] and row_count(env) == 0

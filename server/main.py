@@ -2,6 +2,7 @@
 from contextlib import asynccontextmanager
 import os
 import posixpath
+import re
 import uuid
 from fastapi import FastAPI, UploadFile, File, Depends, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
+from . import utils_io
 from .audit import audit_processing_activity
 from .config import settings
 from .utils_io import checked_upload_extension, UploadRejected, static_url, ensure_dirs, OUT, UPLOAD_DIR
@@ -83,6 +85,32 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="VIPER Unified API", lifespan=lifespan)
+
+
+# FastAPI receives a whole multipart body (to a temporary file) before it checks who is
+# asking, so a lesson-file upload that already declares too much is refused here, before a
+# byte of it is read. Registered before the other middleware, so it runs inside CORS and the
+# browser can read the 413.
+# shortcut: a chunked request has no Content-Length and passes (routers/lesson_assets.py
+# still stops at the limit, after the body is received). In production the reverse proxy
+# must cap the request body as well.
+LESSON_UPLOAD_PATH = re.compile(r"/api/lessons/[^/]+/assets")  # any id the route may accept
+MULTIPART_OVERHEAD_BYTES = 1024 * 1024
+
+
+@app.middleware("http")
+async def limit_lesson_upload(request: Request, call_next):
+    if request.method == "POST":
+        path = posixpath.normpath("/" + request.scope["path"].lstrip("/"))
+        declared = request.headers.get("content-length", "")
+        limit = utils_io.MAX_LESSON_DATASET_BYTES + MULTIPART_OVERHEAD_BYTES
+        if LESSON_UPLOAD_PATH.fullmatch(path) and declared.isdecimal() and int(declared) > limit:
+            return JSONResponse(
+                {"detail": f"ไฟล์ใหญ่เกินไป ขนาดสูงสุด {utils_io.MAX_LESSON_DATASET_BYTES // (1024 * 1024)} MB"},
+                status_code=413,
+            )
+    return await call_next(request)
+
 
 app.add_middleware(
     SessionMiddleware,
