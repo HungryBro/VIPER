@@ -1,0 +1,418 @@
+"""The Lab of a lesson (todo T3): a private answer workflow and what learners get from it.
+
+A learner must never receive anything about a hidden node of the answer, so the learner
+view is built field by field (_learner_view) and never by removing fields from the
+manager view.
+"""
+import copy
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..auth import optional_active_user, require_active_user, utc_now
+from ..database import get_db
+from ..models import Course, Lesson, LessonActivity, Template, User
+from ..node_catalog import LESSON_NODE_TYPES, TRAINING_NODE_TYPES
+from ..schemas import (
+    ActivityAnswerUpdate,
+    ActivityDeleted,
+    ActivityHint,
+    ActivityHintRequest,
+    ActivityLearnerView,
+    ActivityManagerView,
+    ActivityUpdate,
+)
+from .courses import _active_enrollment, _add_audit, _can_manage, _get_visible_lesson, _lock_managed_lesson, _touch
+from .templates import _template_query
+
+
+router = APIRouter(prefix="/api/lessons/{lesson_id}/activity", tags=["lesson-activities"])
+
+# Used while the instructor has set nothing (plan items 7, 9 and 26).
+DEFAULT_SCORE_BANDS = [[85, 10], [70, 8], [50, 5]]
+DEFAULT_MAX_SCORE = 10
+DEFAULT_WEIGHTS = {"structure": 40, "result": 60}
+DEFAULT_TOLERANCE = 10
+TRAINING_TOLERANCE = 15
+MATCHER_TOLERANCE = {"flannmatcher": 25}
+EPOCH_ALLOWANCE = 1.15
+# What /api/detection/train/start uses when a YOLO Train node carries no epochs of its own.
+SERVER_DEFAULT_EPOCHS = 10
+
+HIDDEN, LOCKED, EDITABLE = "hidden", "locked", "editable"
+
+# data.payload of a node mixes what the user set with what a run produced. Only these keys
+# are copied into an answer: the settings, and the inputs a node cannot run without.
+SETTING_KEYS = ("params",)
+INPUT_KEYS = {
+    "image-input": ("name", "url", "path", "width", "height"),
+    "multi-image-input": ("dataset_images",),
+    "yolo-dataset": ("annotations_by_image", "class_names"),
+    "classification-evaluation": ("evaluation_input_mode", "evaluation_input", "evaluation_input_name"),
+}
+
+
+def _unsupported(message: str, types: list[str] | None = None) -> HTTPException:
+    detail: dict = {"message": message}
+    if types is not None:
+        detail["unsupported_types"] = types
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=detail)
+
+
+def _answer_node(node: dict) -> dict:
+    data = node.get("data") if isinstance(node.get("data"), dict) else {}
+    payload = data.get("payload") if isinstance(data.get("payload"), dict) else {}
+    kept = {key: payload[key] for key in INPUT_KEYS.get(node["type"], ()) if key in payload}
+    # The Lab reads and writes payload.params; data.params is the older place some nodes
+    # still fall back to, and the runners that do read payload.params first.
+    params = payload.get("params") if isinstance(payload.get("params"), dict) else data.get("params")
+    if isinstance(params, dict):
+        kept["params"] = params
+    new_data: dict = {"payload": kept}
+    if isinstance(data.get("label"), str):
+        new_data["label"] = data["label"]
+    result = {"id": node["id"], "type": node["type"], "data": new_data}
+    if isinstance(node.get("position"), dict):
+        result["position"] = node["position"]
+    return copy.deepcopy(result)  # the template's own workflow is never shared or changed
+
+
+def answer_from_workflow(workflow: dict) -> dict:
+    """A clean copy of a template workflow: settings and inputs, nothing a run produced."""
+    nodes = workflow.get("nodes") if isinstance(workflow, dict) else None
+    if not isinstance(nodes, list) or not nodes:
+        raise _unsupported("Template นี้ไม่มีโหนด ใช้เป็นเฉลยไม่ได้")
+    if not all(
+        isinstance(node, dict) and isinstance(node.get("id"), str) and node["id"] and isinstance(node.get("type"), str)
+        for node in nodes
+    ) or len({node["id"] for node in nodes}) != len(nodes):
+        raise _unsupported("Template นี้มีโหนดที่ข้อมูลไม่ครบหรือ id ซ้ำกัน")
+    unknown = sorted({node["type"] for node in nodes} - set(LESSON_NODE_TYPES))
+    if unknown:
+        raise _unsupported(f"Template นี้มีชนิดโหนดที่ใช้ใน Lab ของบทไม่ได้: {', '.join(unknown)}", unknown)
+    ids = {node["id"] for node in nodes}
+    edges = [
+        copy.deepcopy({key: edge[key] for key in ("id", "source", "target", "sourceHandle", "targetHandle") if key in edge})
+        for edge in workflow.get("edges") or []
+        if isinstance(edge, dict) and edge.get("source") in ids and edge.get("target") in ids
+    ]
+    return {"version": 1, "nodes": [_answer_node(node) for node in nodes], "edges": edges}
+
+
+def input_refs_of(answer: dict) -> list[dict]:
+    """Every input file an answer points at (todo T8 copies them into the lesson's own files).
+
+    url is None for the Classification Evaluation file: its content sits in the workflow.
+    """
+    refs = []
+    for node in answer["nodes"]:
+        payload = node["data"]["payload"]
+
+        def add(key: str, url: str | None) -> None:
+            refs.append({"node_id": node["id"], "key": key, "url": url})
+
+        if node["type"] == "image-input":
+            for key in ("url", "path"):
+                value = payload.get(key)
+                if isinstance(value, str) and value and not any(
+                    ref["node_id"] == node["id"] and ref["url"] == value for ref in refs
+                ):
+                    add(key, value)
+        elif node["type"] == "multi-image-input":
+            images = payload.get("dataset_images")
+            for index, image in enumerate(images if isinstance(images, list) else []):
+                value = (image.get("url") or image.get("path")) if isinstance(image, dict) else None
+                if isinstance(value, str) and value:
+                    add(f"dataset_images[{index}]", value)
+        elif node["type"] == "classification-evaluation" and payload.get("evaluation_input") is not None:
+            add("evaluation_input", None)
+    return refs
+
+
+def _tolerance(node_type: str) -> float:
+    if node_type in TRAINING_NODE_TYPES:
+        return TRAINING_TOLERANCE
+    return MATCHER_TOLERANCE.get(node_type, DEFAULT_TOLERANCE)
+
+
+def _epoch_limit(answer: dict) -> int | None:
+    for node in answer["nodes"]:
+        if node["type"] != "yolo-train":
+            continue
+        epochs = node["data"]["payload"].get("params", {}).get("epochs")
+        if epochs in (None, ""):
+            epochs = SERVER_DEFAULT_EPOCHS
+        try:
+            epochs = int(epochs)
+        except (TypeError, ValueError):
+            return None
+        percent = round(EPOCH_ALLOWANCE * 100)
+        return -(-epochs * percent // 100)  # ceil in whole numbers: no float rounding
+    return None
+
+
+def _warnings(activity: LessonActivity) -> list[str]:
+    """Types of hidden answer nodes that learners cannot add, so cannot rebuild the answer."""
+    allowed = set(activity.allowed_node_types)
+    return sorted(
+        {
+            node["type"]
+            for node in activity.answer_workflow["nodes"]
+            if activity.node_states.get(node["id"], HIDDEN) == HIDDEN and node["type"] not in allowed
+        }
+    )
+
+
+def _effective_bands(score_bands: list | None, max_score: int | None) -> tuple[list, int]:
+    return (
+        score_bands if score_bands is not None else DEFAULT_SCORE_BANDS,
+        max_score if max_score is not None else DEFAULT_MAX_SCORE,
+    )
+
+
+def _starter_workflow(activity: LessonActivity) -> dict:
+    """Only the nodes the instructor shows, and the edges with both ends shown."""
+    shown = {}
+    for node in activity.answer_workflow["nodes"]:
+        state = activity.node_states.get(node["id"], HIDDEN)
+        if state in (LOCKED, EDITABLE):  # anything else, known or not, stays hidden
+            node = copy.deepcopy(node)
+            node["data"]["lesson_state"] = state
+            shown[node["id"]] = node
+    edges = []
+    for edge in activity.answer_workflow["edges"]:
+        if edge["source"] in shown and edge["target"] in shown:
+            clean = {key: edge[key] for key in ("source", "target", "sourceHandle", "targetHandle") if key in edge}
+            # A new id: one saved in a template could spell out other nodes.
+            clean["id"] = f"lesson-edge-{len(edges) + 1}"
+            edges.append(clean)
+    return {"version": 1, "nodes": list(shown.values()), "edges": edges}
+
+
+def _learner_view(activity: LessonActivity) -> ActivityLearnerView:
+    bands, max_score = _effective_bands(activity.score_bands, activity.max_score)
+    return ActivityLearnerView(
+        lesson_id=activity.lesson_id,
+        version=activity.version,
+        instructions_md=activity.instructions_md,
+        hint_count=len(activity.hints),
+        allowed_node_types=activity.allowed_node_types,
+        starter_workflow=_starter_workflow(activity),
+        epoch_limit=_epoch_limit(activity.answer_workflow),
+        max_score=max_score,
+        score_bands=bands,
+    )
+
+
+def _manager_view(activity: LessonActivity) -> ActivityManagerView:
+    bands, max_score = _effective_bands(activity.score_bands, activity.max_score)
+    return ActivityManagerView(
+        lesson_id=activity.lesson_id,
+        version=activity.version,
+        source_template_id=activity.source_template_id,
+        answer_workflow=activity.answer_workflow,
+        input_refs=activity.input_refs,
+        node_states=activity.node_states,
+        allowed_node_types=activity.allowed_node_types,
+        instructions_md=activity.instructions_md,
+        hints=activity.hints,
+        weights=activity.weights,
+        tolerances=activity.tolerances,
+        effective_tolerances={
+            node["id"]: activity.tolerances.get(node["id"], _tolerance(node["type"]))
+            for node in activity.answer_workflow["nodes"]
+        },
+        score_bands=activity.score_bands,
+        max_score=activity.max_score,
+        effective_score_bands=bands,
+        effective_max_score=max_score,
+        timeout_minutes=activity.timeout_minutes,
+        epoch_limit=_epoch_limit(activity.answer_workflow),
+        reference_status=activity.reference_status,  # never the raw reference_results
+        warnings=_warnings(activity),
+        created_at=activity.created_at,
+        updated_at=activity.updated_at,
+    )
+
+
+def _activity_not_found() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Activity not found")
+
+
+def _live_activity(db: Session, lesson_id: int) -> LessonActivity | None:
+    return db.scalar(
+        select(LessonActivity).where(LessonActivity.lesson_id == lesson_id, LessonActivity.deleted_at.is_(None))
+    )
+
+
+def _managed(db: Session, lesson_id: int, user: User) -> tuple[Lesson, Course, LessonActivity]:
+    # Also locks the course, so two edits of one activity cannot interleave.
+    lesson, course, _ = _lock_managed_lesson(db, lesson_id, user)
+    activity = _live_activity(db, lesson.id)
+    if activity is None:
+        raise _activity_not_found()
+    return lesson, course, activity
+
+
+def _audit(db: Session, user: User, request: Request, action: str, activity: LessonActivity, details: dict) -> None:
+    _add_audit(
+        db,
+        actor_id=user.id,
+        action=action,
+        target_type="lesson_activity",
+        target_id=activity.id,
+        request=request,
+        details=details,
+    )
+
+
+@router.get("", response_model=None)
+def get_activity(
+    lesson_id: int,
+    user: User | None = Depends(optional_active_user),
+    db: Session = Depends(get_db),
+) -> ActivityManagerView | ActivityLearnerView:
+    lesson, course = _get_visible_lesson(db, lesson_id, user)
+    activity = _live_activity(db, lesson.id)
+    if activity is not None:
+        if _can_manage(user, course):
+            return _manager_view(activity)
+        if _active_enrollment(db, course.id, user) is not None:
+            return _learner_view(activity)
+    raise _activity_not_found()
+
+
+@router.post("/answer", response_model=ActivityManagerView)
+def set_answer(
+    lesson_id: int,
+    payload: ActivityAnswerUpdate,
+    request: Request,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    lesson, course, _ = _lock_managed_lesson(db, lesson_id, user)
+    template = db.scalar(_template_query().where(Template.id == payload.template_id))
+    if (
+        template is None
+        or template.visibility != "private"
+        or template.is_official
+        or (template.owner_id != user.id and user.role != "admin")
+    ):
+        # One answer for every reason, so nothing is learned about other people's templates.
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template not found")
+    answer = answer_from_workflow(template.workflow)
+
+    activity = _live_activity(db, lesson.id)
+    if activity is None:
+        activity = LessonActivity(
+            lesson_id=lesson.id,
+            node_states={node["id"]: HIDDEN for node in answer["nodes"]},
+            allowed_node_types=[],
+            instructions_md="",
+            hints=[],
+            weights=dict(DEFAULT_WEIGHTS),
+            tolerances={},
+            version=1,
+            created_by=user.id,
+        )
+        db.add(activity)
+    else:
+        # A setting carries over only to the same node: same id and same type. Template ids
+        # such as "n3-sift" can name another kind of node in another template, and a
+        # "locked" carried across would show learners a node the instructor never opened.
+        before = {node["id"]: node["type"] for node in activity.answer_workflow["nodes"]}
+        same = {node["id"] for node in answer["nodes"] if before.get(node["id"]) == node["type"]}
+        activity.node_states = {
+            node["id"]: activity.node_states.get(node["id"], HIDDEN) if node["id"] in same else HIDDEN
+            for node in answer["nodes"]
+        }
+        activity.tolerances = {key: value for key, value in activity.tolerances.items() if key in same}
+        activity.version += 1
+        activity.updated_at = utc_now()
+    activity.source_template_id = template.id
+    activity.answer_workflow = answer
+    activity.input_refs = input_refs_of(answer)
+    activity.reference_status = "pending"  # todo T8 runs the answer
+    activity.reference_results = None
+    db.flush()
+    _touch(course)
+    _audit(db, user, request, "activity.answer_update", activity,
+           {"template_id": template.id, "version": activity.version})
+    db.commit()
+    db.refresh(activity)
+    return _manager_view(activity)
+
+
+@router.put("", response_model=ActivityManagerView)
+def update_activity(
+    lesson_id: int,
+    payload: ActivityUpdate,
+    request: Request,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    _, course, activity = _managed(db, lesson_id, user)
+    sent = payload.model_dump(mode="json", exclude_unset=True)  # score band tuples become lists
+    node_ids = [node["id"] for node in activity.answer_workflow["nodes"]]
+    for field in ("node_states", "tolerances"):
+        unknown = sorted(set(sent.get(field) or {}) - set(node_ids))
+        if unknown:
+            raise _unsupported(f"{field} อ้างโหนดที่ไม่มีในเฉลย: {', '.join(unknown)}")
+    if "node_states" in sent:
+        # The whole map: a node left out goes back to hidden.
+        sent["node_states"] = {node_id: sent["node_states"].get(node_id, HIDDEN) for node_id in node_ids}
+    if "score_bands" in sent or "max_score" in sent:
+        bands, max_score = _effective_bands(
+            sent.get("score_bands", activity.score_bands), sent.get("max_score", activity.max_score)
+        )
+        if any(score > max_score for _, score in bands):
+            raise _unsupported(f"คะแนนในช่วงคะแนนต้องไม่เกินคะแนนเต็ม {max_score}")
+
+    changes = {field: value for field, value in sent.items() if value != getattr(activity, field)}
+    if changes:
+        for field, value in changes.items():
+            setattr(activity, field, value)
+        activity.updated_at = utc_now()  # the version moves only with the answer
+        _touch(course)
+        _audit(db, user, request, "activity.update", activity, {"fields": list(changes)})
+        db.commit()
+        db.refresh(activity)
+    return _manager_view(activity)
+
+
+@router.delete("", response_model=ActivityDeleted)
+def delete_activity(
+    lesson_id: int,
+    request: Request,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    _, course, activity = _managed(db, lesson_id, user)
+    activity.deleted_at = utc_now()
+    _touch(course)
+    # There is no submissions table yet: todo T9 counts the real submissions here.
+    submission_count = 0
+    _audit(db, user, request, "activity.delete", activity, {"version": activity.version})
+    db.commit()
+    return ActivityDeleted(submission_count=submission_count)
+
+
+@router.post("/hints/next", response_model=ActivityHint)
+def next_hint(
+    lesson_id: int,
+    payload: ActivityHintRequest,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    lesson, course = _get_visible_lesson(db, lesson_id, user)
+    activity = _live_activity(db, lesson.id)
+    if activity is None or _active_enrollment(db, course.id, user) is None:
+        raise _activity_not_found()
+    total = len(activity.hints)
+    if not total:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This activity has no hints")
+    # The client says how many it has opened: nothing is stored, and a hint costs no points.
+    # Todo T5 moves the count into the learner's draft.
+    index = min(payload.opened, total - 1)
+    return ActivityHint(index=index, hint=activity.hints[index], opened=min(payload.opened + 1, total), total=total)

@@ -80,6 +80,13 @@ export type LessonAsset = {
   createdAt: string;
 };
 
+// สรุป Lab ของบทที่ server ส่งมากับบทเรียน (ไม่มีข้อมูลจากเฉลย)
+export type LessonActivitySummary = {
+  exists: true;
+  version: number;
+  referenceStatus: 'pending' | 'running' | 'done' | 'failed';
+};
+
 export type LessonPreview = Pick<Lesson, 'id' | 'courseId' | 'title' | 'subtitle'>;
 
 // ผลของ getLesson: null = ไม่พบหรือมองไม่เห็น (server ตอบ 404) ; locked = มีอยู่แต่ต้องลงทะเบียนก่อน (403)
@@ -97,6 +104,8 @@ export type Lesson = {
   level: LessonLevel;
   color: LessonColor;
   activity: LessonActivity | null;
+  // null = บทนี้ยังไม่มี Lab หรือผู้เปิดไม่มีสิทธิ์อ่านเนื้อหา
+  activitySummary?: LessonActivitySummary | null;
 };
 
 // ผลตรวจอัตโนมัติตอนส่งงาน: structure = ตรวจโครง workflow, metrics = ตรวจตัวชี้วัดตามเกณฑ์

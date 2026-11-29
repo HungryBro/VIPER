@@ -152,7 +152,7 @@ def _touch(course: Course) -> None:
 
 def _lesson_view(lesson: Lesson, *, full: bool) -> LessonPublic:
     view = LessonPublic.model_validate(lesson)
-    return view if full else view.model_copy(update={"content_md": ""})
+    return view if full else view.model_copy(update={"content_md": "", "activity": None})
 
 
 def _lesson_counts(db: Session, course_ids: list[int]) -> dict[int, int]:

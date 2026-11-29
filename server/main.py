@@ -21,7 +21,7 @@ from .utils_io import checked_upload_extension, UploadRejected, static_url, ensu
 from .routers import (
     admin, auth, courses, me, templates,
     features, matching, alignment, quality, 
-    classification, detection, evaluation, lesson_assets,
+    classification, detection, evaluation, lesson_activities, lesson_assets,
     # enhancement, restoration, segmentation
 )
 
@@ -176,6 +176,7 @@ app.include_router(templates.router)
 app.include_router(courses.router)
 app.include_router(courses.lessons_router)
 app.include_router(lesson_assets.router)
+app.include_router(lesson_activities.router)
 processing_audit_required = [Depends(audit_processing_activity)]
 app.include_router(features.router,       prefix="/api/feature", dependencies=processing_audit_required)
 app.include_router(matching.router,       prefix="/api/match", dependencies=processing_audit_required)

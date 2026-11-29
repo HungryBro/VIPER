@@ -14,6 +14,7 @@ import type {
   GradeRow,
   LearningScope,
   Lesson,
+  LessonActivitySummary,
   LessonAsset,
   LessonLookup,
   LessonPreview,
@@ -114,7 +115,7 @@ type RawLesson = RawLessonPreview & {
   minutes: number;
   level: Lesson['level'];
   color: Lesson['color'];
-  activity: Lesson['activity'];
+  activity: { exists: true; version: number; reference_status: LessonActivitySummary['referenceStatus'] } | null;
 };
 type RawLessonLookup = { locked: false; lesson: RawLesson } | { locked: true; lesson: RawLessonPreview };
 
@@ -132,7 +133,13 @@ function toLesson(raw: RawLesson): Lesson {
     minutes: raw.minutes,
     level: raw.level,
     color: raw.color,
-    activity: raw.activity,
+    // activity (โจทย์เต็ม) จะมาจาก GET /api/lessons/{id}/activity ในหน้า Lab ของบท (T6) ; ที่นี่มีแค่สรุป
+    activity: null,
+    activitySummary: raw.activity && {
+      exists: true,
+      version: raw.activity.version,
+      referenceStatus: raw.activity.reference_status,
+    },
   };
 }
 

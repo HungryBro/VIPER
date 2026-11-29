@@ -24,6 +24,8 @@ from .database import Base
 # PostgreSQL keeps workflow data as JSONB while SQLite remains available for
 # fast, isolated model tests.
 JSON_DOCUMENT = JSON().with_variant(JSONB, "postgresql")
+# For nullable columns: Python None is stored as SQL NULL (so IS NULL finds it), not JSON "null".
+NULLABLE_JSON = JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql")
 
 
 class ImageRecord(Base):
@@ -215,6 +217,14 @@ class Lesson(Base):
     )
 
     course = relationship("Course", back_populates="lessons")
+    # The live Lab of the lesson, read for the summary in lesson responses.
+    activity = relationship(
+        "LessonActivity",
+        primaryjoin="and_(Lesson.id == LessonActivity.lesson_id, LessonActivity.deleted_at.is_(None))",
+        uselist=False,
+        viewonly=True,
+        lazy="selectin",
+    )
 
 
 class LessonAsset(Base):
@@ -246,6 +256,50 @@ class LessonAsset(Base):
     created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     deleted_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class LessonActivity(Base):
+    """The Lab of a lesson: the instructor's answer and how learners see and score it."""
+
+    __tablename__ = "lesson_activities"
+    __table_args__ = (
+        CheckConstraint(
+            "reference_status IN ('pending','running','done','failed')",
+            name="ck_lesson_activities_reference_status",
+        ),
+        # One live activity per lesson. A soft-deleted one stays for the trash (todo T12)
+        # and does not block a new one.
+        Index(
+            "ix_lesson_activities_lesson_active",
+            "lesson_id",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+            sqlite_where=text("deleted_at IS NULL"),
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    lesson_id = Column(Integer, ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False, index=True)
+    source_template_id = Column(Integer, ForeignKey("templates.id", ondelete="SET NULL"), nullable=True)
+    answer_workflow = Column(JSON_DOCUMENT, nullable=False)
+    # [{node_id, key, url}]: the input files the answer points at (todo T8 copies them).
+    input_refs = Column(JSON_DOCUMENT, nullable=False)
+    node_states = Column(JSON_DOCUMENT, nullable=False)  # {node_id: hidden|locked|editable}
+    allowed_node_types = Column(JSON_DOCUMENT, nullable=False)
+    instructions_md = Column(Text, nullable=False, default="", server_default="")
+    hints = Column(JSON_DOCUMENT, nullable=False)
+    weights = Column(JSON_DOCUMENT, nullable=False)  # {structure, result}
+    tolerances = Column(JSON_DOCUMENT, nullable=False)  # {node_id: percent}, only those set
+    score_bands = Column(NULLABLE_JSON, nullable=True)  # None: the system default
+    max_score = Column(Integer, nullable=True)
+    timeout_minutes = Column(Integer, nullable=True)
+    version = Column(Integer, nullable=False, default=1, server_default="1")
+    reference_status = Column(String(16), nullable=False, default="pending", server_default="pending")
+    reference_results = Column(NULLABLE_JSON, nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
 
 class Enrollment(Base):

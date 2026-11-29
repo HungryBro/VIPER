@@ -1,8 +1,10 @@
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, field_validator, model_validator
+
+from .node_catalog import LESSON_NODE_TYPES
 
 
 class UserPublic(BaseModel):
@@ -352,6 +354,16 @@ class LessonUpdate(BaseModel):
         return self
 
 
+class LessonActivitySummary(BaseModel):
+    """What a lesson response says about its Lab: nothing from the answer."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    exists: bool = True
+    version: int
+    reference_status: str
+
+
 class LessonPublic(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -365,7 +377,7 @@ class LessonPublic(BaseModel):
     level: LessonLevel
     color: str
     # Lab activities do not exist yet.
-    activity: None = None
+    activity: LessonActivitySummary | None = None
 
 
 class LessonPreviewPublic(BaseModel):
@@ -425,3 +437,137 @@ class LessonAssetPublic(BaseModel):
     file_url: str | None = None
     source: str
     created_at: datetime
+
+
+# ---- Lab ของบท (T3) ----
+NodeState = Literal["hidden", "locked", "editable"]
+Percent = Annotated[float, Field(ge=0, le=100, strict=True)]
+HintText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+
+
+class ActivityAnswerUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    template_id: int = Field(ge=1, le=2**31 - 1)
+
+
+class ActivityWeights(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    structure: int = Field(ge=0, le=100, strict=True)
+    result: int = Field(ge=0, le=100, strict=True)
+
+    @model_validator(mode="after")
+    def add_up_to_100(self):
+        if self.structure + self.result != 100:
+            raise ValueError("structure และ result ต้องรวมกันได้ 100")
+        return self
+
+
+class ActivityUpdate(BaseModel):
+    """Every field is optional; only the ones sent change.
+
+    node ids and the score limit depend on the stored activity: the router checks those.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    node_states: dict[str, NodeState] | None = None
+    allowed_node_types: list[str] | None = None
+    instructions_md: str | None = Field(default=None, max_length=20000)
+    hints: list[HintText] | None = Field(default=None, max_length=10)
+    weights: ActivityWeights | None = None
+    tolerances: dict[str, Percent] | None = None
+    # [percent, score] rows, highest percent first. None: the system default.
+    score_bands: list[tuple[Percent, Annotated[float, Field(ge=0, le=100, strict=True)]]] | None = Field(
+        default=None, min_length=1, max_length=10
+    )
+    max_score: int | None = Field(default=None, ge=1, le=100, strict=True)
+    timeout_minutes: int | None = Field(default=None, ge=1, le=30, strict=True)
+
+    @field_validator("allowed_node_types")
+    @classmethod
+    def known_and_unique(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return value
+        unknown = sorted(set(value) - set(LESSON_NODE_TYPES))
+        if unknown:
+            raise ValueError(f"ชนิดโหนดที่ใช้ไม่ได้: {', '.join(unknown)}")
+        if len(set(value)) != len(value):
+            raise ValueError("ชนิดโหนดซ้ำกัน")
+        return value
+
+    @field_validator("score_bands")
+    @classmethod
+    def highest_percent_first(cls, value):
+        if value is not None:
+            percents = [percent for percent, _ in value]
+            if any(a <= b for a, b in zip(percents, percents[1:])):
+                raise ValueError("ช่วงคะแนนต้องเรียงเปอร์เซ็นต์จากมากไปน้อยและไม่ซ้ำ")
+        return value
+
+    @model_validator(mode="after")
+    def null_only_where_it_means_default(self):
+        for field in self.model_fields_set - {"score_bands", "max_score", "timeout_minutes"}:
+            if getattr(self, field) is None:
+                raise ValueError(f"{field} เป็น null ไม่ได้")
+        return self
+
+
+class ActivityLearnerView(BaseModel):
+    """Everything a learner may know. Add a field here only if it cannot reveal a hidden node."""
+
+    role: Literal["learner"] = "learner"
+    lesson_id: int
+    version: int
+    instructions_md: str
+    hint_count: int
+    allowed_node_types: list[str]
+    starter_workflow: dict[str, Any]
+    epoch_limit: int | None
+    max_score: int
+    score_bands: list[list[float]]
+
+
+class ActivityManagerView(BaseModel):
+    role: Literal["manager"] = "manager"
+    lesson_id: int
+    version: int
+    source_template_id: int | None
+    answer_workflow: dict[str, Any]
+    input_refs: list[dict[str, Any]]
+    node_states: dict[str, NodeState]
+    allowed_node_types: list[str]
+    instructions_md: str
+    hints: list[str]
+    weights: dict[str, int]
+    tolerances: dict[str, float]
+    effective_tolerances: dict[str, float]
+    score_bands: list[list[float]] | None
+    max_score: int | None
+    effective_score_bands: list[list[float]]
+    effective_max_score: int
+    timeout_minutes: int | None
+    epoch_limit: int | None
+    reference_status: str
+    warnings: list[str]
+    created_at: datetime
+    updated_at: datetime
+
+
+class ActivityDeleted(BaseModel):
+    submission_count: int
+
+
+class ActivityHintRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    opened: int = Field(default=0, ge=0, le=1000, strict=True)
+
+
+class ActivityHint(BaseModel):
+    index: int
+    hint: str
+    opened: int
+    total: int
+
