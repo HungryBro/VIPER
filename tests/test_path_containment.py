@@ -145,3 +145,104 @@ def test_training_settings_have_upper_limits(client, field, value):
     # One shared worker trains for everyone; an oversized job would block the class.
     response = client.post("/api/detection/train/start", json={"dataset_yaml": "x.yaml", field: value})
     assert response.status_code == 422
+
+
+# ---- dataset_yaml: a path on this server, and a file that can itself point further ----
+# (Security fix, 30 พ.ย. 2569: /api/detection/train, /train/start and /api/evaluation/detection
+# read dataset_yaml via yolo_adapter._require_file / detection_evaluator._dataset_config, which
+# resolve any absolute path on the server and surface file contents in the error message. This
+# existed since the routers were added (84537cb9, 2026-07-31 for training; 86e748df, 2026-08-31
+# for evaluation) — before this plan. Checking server logs for "dataset_yaml outside OUT
+# rejected" / "dataset_yaml ... outside OUT" since then would show whether it was ever probed.)
+
+import yaml
+
+
+def _write_yaml(path, data):
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+
+
+@pytest.mark.parametrize("dataset_yaml", ["/etc/hosts", "../secret.env", "relative/x.yaml"])
+def test_require_dataset_yaml_rejects_paths_outside_out(out_dir, dataset_yaml):
+    with pytest.raises(ValueError, match=r"^Dataset YAML ใช้ไม่ได้$"):
+        utils_io.require_dataset_yaml(dataset_yaml)
+
+
+def test_require_dataset_yaml_rejects_a_symlink_that_points_outside(out_dir, tmp_path):
+    secret_yaml = tmp_path / "secret.yaml"
+    _write_yaml(secret_yaml, {"path": str(tmp_path), "train": "images/train", "val": "images/val", "names": ["a"]})
+    os.symlink(secret_yaml, out_dir / "samples" / "link.yaml")
+
+    with pytest.raises(ValueError, match=r"^Dataset YAML ใช้ไม่ได้$"):
+        utils_io.require_dataset_yaml("/static/samples/link.yaml")
+
+
+@pytest.mark.parametrize("escaping_key", ["path", "train", "val", "test"])
+def test_require_dataset_yaml_rejects_an_internal_path_that_escapes_out(out_dir, tmp_path, escaping_key):
+    yaml_path = out_dir / "samples" / "escape.yaml"
+    config = {"path": str(out_dir / "samples"), "train": "images/train", "val": "images/val", "names": ["a"]}
+    config[escaping_key] = str(tmp_path / "secret.env") if escaping_key != "train" else "../../../../outside"
+    _write_yaml(yaml_path, config)
+
+    with pytest.raises(ValueError, match=r"^Dataset YAML ใช้ไม่ได้$"):
+        utils_io.require_dataset_yaml("/static/samples/escape.yaml")
+
+
+def test_require_dataset_yaml_error_never_carries_the_file_or_a_server_path(out_dir, tmp_path):
+    secret_yaml = tmp_path / "secret.yaml"
+    _write_yaml(secret_yaml, {"path": str(tmp_path), "train": "SECRET_MARKER_LINE", "val": "x", "names": ["a"]})
+
+    with pytest.raises(ValueError) as caught:
+        utils_io.require_dataset_yaml(str(secret_yaml))
+
+    message = str(caught.value)
+    assert message == "Dataset YAML ใช้ไม่ได้"
+    assert "SECRET_MARKER_LINE" not in message and str(tmp_path) not in message and str(secret_yaml) not in message
+
+
+def test_require_dataset_yaml_accepts_a_real_dataset_built_by_the_yolo_dataset_node(out_dir):
+    # Built the same way POST /api/detection/dataset does, under the (monkeypatched) OUT —
+    # not the repo's real outputs/, so this never writes there.
+    from server.algos.detection import dataset_builder
+
+    box = {"class_id": 0, "x": 0.5, "y": 0.5, "width": 0.2, "height": 0.2}
+    image = {"image_path": str(out_dir / "samples" / "a.png"), "annotations": [box]}
+    summary = dataset_builder.build_dataset([image, dict(image)], ["thing"], out_root=str(out_dir))
+
+    assert utils_io.require_dataset_yaml(summary["dataset_yaml"]) == summary["dataset_yaml"]
+
+
+@pytest.mark.parametrize(
+    "endpoint, extra",
+    [
+        ("/api/detection/train/start", {}),
+        ("/api/detection/train", {}),
+        ("/api/evaluation/detection", {"model_path": "models/x.pt"}),
+    ],
+)
+@pytest.mark.parametrize("dataset_yaml", ["/etc/hosts", "../secret.env"])
+def test_the_open_routers_reject_a_dataset_yaml_outside_out_without_leaking_anything(
+    client, out_dir, tmp_path, endpoint, extra, dataset_yaml
+):
+    (tmp_path / "secret.env").write_text("SESSION_SECRET=do-not-leak-this\n")
+
+    response = client.post(endpoint, json={"dataset_yaml": dataset_yaml, **extra})
+
+    assert response.status_code == 400, (endpoint, response.text)
+    assert response.json() == {"detail": "Dataset YAML ใช้ไม่ได้"}
+    assert "SESSION_SECRET" not in response.text
+    assert str(tmp_path) not in response.text and str(out_dir) not in response.text
+
+
+def test_the_open_routers_reject_a_dataset_yaml_whose_internal_path_escapes_out(client, out_dir, tmp_path):
+    yaml_path = out_dir / "samples" / "escape2.yaml"
+    _write_yaml(yaml_path, {"path": str(tmp_path), "train": "x", "val": "x", "names": ["a"]})
+
+    for endpoint, extra in (
+        ("/api/detection/train/start", {}),
+        ("/api/detection/train", {}),
+        ("/api/evaluation/detection", {"model_path": "models/x.pt"}),
+    ):
+        response = client.post(endpoint, json={"dataset_yaml": "/static/samples/escape2.yaml", **extra})
+        assert response.status_code == 400, endpoint
+        assert response.json() == {"detail": "Dataset YAML ใช้ไม่ได้"}

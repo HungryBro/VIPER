@@ -192,6 +192,13 @@ Branch: `lesson-lab` แตกจาก `main@5addaa52` · commit ในเค�
 | ลบถาวรผิดโดยอัตโนมัติ | สูง | งานลบเลือกเฉพาะแถวที่ `deleted_at < now - retention` มีเทสต์ขอบเวลา และบันทึก log ทุกแถวที่ลบ |
 | คิวตรวจค้างหลัง server รีสตาร์ต | กลาง | ตอนเริ่ม server ให้คืนงานสถานะ `running` กลับเป็น `queued` และมีเทสต์ |
 
+## ความปลอดภัยที่พบระหว่างทำ (เก็บไว้ตรวจ log ย้อนหลัง)
+| วันที่พบ | ช่องโหว่ | มีมาตั้งแต่ | แก้แล้ว |
+|---|---|---|---|
+| 30 พ.ย. 2569 | `dataset_yaml` ของ `/api/detection/train`, `/api/detection/train/start` และ `/api/evaluation/detection` อ่านไฟล์ผ่าน `yolo_adapter._require_file` / `detection_evaluator._dataset_config` โดยไม่ผ่าน `resolve_image_path` จึงรับ path ใดก็ได้บน server (ทั้งไฟล์ yaml เองและ key `path`/`train`/`val`/`test` ข้างในไฟล์) และข้อความ error มีเนื้อหาบางส่วนของไฟล์กับ path เต็มของ server | commit `84537cb9` (31 ก.ค. 2569, เพิ่ม YOLO) และ `86e748df` (31 ส.ค. 2569, เพิ่ม Detection Evaluation) — ก่อนแผนนี้ทั้งคู่ | `server/utils_io.py` เพิ่ม `require_dataset_yaml` เรียกที่ทั้งสาม router ข้อความ error เป็น "Dataset YAML ใช้ไม่ได้" เสมอ เนื้อไฟล์และ path เต็มเขียนลง log (`logger.warning`) แทน · เทสต์ใน `tests/test_path_containment.py` |
+
+ตรวจ access log หรือ audit log ของช่วงก่อน 30 พ.ย. 2569 ว่ามีคำขอ `dataset_yaml` ที่ไม่ใช่ path ใต้ `outputs/` ไปที่ endpoint ทั้งสามหรือไม่
+
 ## วิธีทดสอบ
 - ใช้ฐานชั่วคราว `viper_course_tmp` ด้วยวิธีใต้ "ผลตรวจ T0" ใน `tasks/archive/course-system/todo.md` (TestClient + `context.route` และบัญชี 101–105) ทุกระยะต้องทดสอบผ่าน uvicorn และ vite จริงอย่างน้อยหนึ่งครั้ง ตั้ง `DATABASE_URL` ไปที่ฐานชั่วคราวและยืนยันชื่อฐานก่อน
 - ห้ามรัน backend :8000 ที่ต่อฐานจริงขณะอยู่บน branch นี้ เพราะ `create_all` จะสร้างตารางใหม่ในฐานจริง ก่อน merge ต้องสำรองฐานจริง

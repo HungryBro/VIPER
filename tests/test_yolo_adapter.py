@@ -207,7 +207,8 @@ def test_cancel_training_job_marks_a_running_job_for_cancellation():
 
 
 def test_train_api_forwards_selected_base_model(monkeypatch):
-    from server.routers.detection import YOLOTrainReq, train_yolo
+    from server.routers import detection
+
     received = {}
 
     def fake_train(**kwargs):
@@ -215,7 +216,10 @@ def test_train_api_forwards_selected_base_model(monkeypatch):
         return {'status': 'success'}
 
     monkeypatch.setattr(yolo_adapter, 'train', fake_train)
-    train_yolo(YOLOTrainReq(dataset_yaml='data.yaml', model_path='models/shapes-best.pt'))
+    # dataset_yaml is only forwarded here, never read: it stays outside OUT and that is not
+    # what this test is about (tests/test_path_containment.py covers that check).
+    monkeypatch.setattr(detection, 'require_dataset_yaml', lambda value: value)
+    detection.train_yolo(detection.YOLOTrainReq(dataset_yaml='data.yaml', model_path='models/shapes-best.pt'))
     assert received['model_path'] == 'models/shapes-best.pt'
 
 
@@ -227,6 +231,8 @@ def test_background_train_job_exposes_progress_and_result(monkeypatch):
         return {"status": "success", "tool": "YOLOTrain", "best_model_path": "/tmp/best.pt"}
 
     monkeypatch.setattr(detection.yolo_adapter, "train", fake_train)
+    # Same placeholder dataset_yaml as above: its path is never read here.
+    monkeypatch.setattr(detection, "require_dataset_yaml", lambda value: value)
     started = detection.start_yolo_train(detection.YOLOTrainReq(dataset_yaml="data.yaml", epochs=2))
     job_id = started["job_id"]
     job = started

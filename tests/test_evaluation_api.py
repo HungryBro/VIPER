@@ -177,6 +177,10 @@ def test_active_user_can_run_detection_evaluation_and_it_is_audited(monkeypatch,
         }
 
     monkeypatch.setattr(evaluation_router, "evaluate_yolo_dataset", fake_evaluate)
+    # /tmp/data.yaml is a placeholder forwarded straight to fake_evaluate, never read from
+    # disk: its path staying outside OUT is not what this test is about (see
+    # tests/test_path_containment.py for that check).
+    monkeypatch.setattr(evaluation_router, "require_dataset_yaml", lambda value: value)
     try:
         with make_client(engine) as client:
             authenticate(client, learner.id)
@@ -242,6 +246,9 @@ def test_detection_evaluation_returns_processing_error_and_audits_it(monkeypatch
     Base.metadata.create_all(engine)
     learner = add_user(engine, "learner", "learner@example.com")
     monkeypatch.setattr(evaluation_router, "evaluate_yolo_dataset", lambda **_: (_ for _ in ()).throw(ValueError("Dataset is invalid")))
+    # Same placeholder as above: the ValueError under test comes from evaluate_yolo_dataset,
+    # not from the dataset_yaml path check.
+    monkeypatch.setattr(evaluation_router, "require_dataset_yaml", lambda value: value)
 
     try:
         with make_client(engine) as client:

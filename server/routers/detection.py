@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from ..schemas import YOLOAnnotation
-from ..utils_io import OUT, resolve_image_path, static_url
+from ..utils_io import OUT, require_dataset_yaml, resolve_image_path, static_url
 from ..algos.detection import dataset_builder, yolo_adapter
 
 
@@ -115,6 +115,7 @@ def start_yolo_train(req: YOLOTrainReq):
     # F1: reject a model outside the allowed folders now, not later as a failed job.
     try:
         yolo_adapter._resolve_model(req.model_path)
+        require_dataset_yaml(req.dataset_yaml)
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     job_id = uuid4().hex
@@ -221,6 +222,7 @@ def create_yolo_dataset(req: YOLODatasetReq):
 @router.post("/train")
 def train_yolo(req: YOLOTrainReq):
     try:
+        require_dataset_yaml(req.dataset_yaml)
         return _urls(
             yolo_adapter.train(
                 dataset_yaml=req.dataset_yaml,

@@ -11,7 +11,7 @@ from server.algos.evaluation import evaluate_classification
 from server.algos.evaluation.detection_evaluator import evaluate_yolo_dataset
 from server.algos.evaluation.yolo_classification_evaluator import evaluate_yolo_test_image
 from server.schemas import YOLOAnnotation
-from server.utils_io import OUT, resolve_image_path, static_url
+from server.utils_io import OUT, require_dataset_yaml, resolve_image_path, static_url
 
 
 router = APIRouter()
@@ -98,6 +98,7 @@ def yolo_classification_evaluation(req: YOLOClassificationEvaluationReq) -> dict
 def detection_evaluation(req: DetectionEvaluationReq) -> dict[str, Any]:
     """Evaluate a trained YOLO model against a Dataset Builder validation split."""
     try:
+        require_dataset_yaml(req.dataset_yaml)
         result = evaluate_yolo_dataset(
             dataset_yaml=req.dataset_yaml,
             model_path=req.model_path,

@@ -4,6 +4,7 @@
 Every module that needs the project layout reads it from here.
 """
 import io
+import logging
 import os
 import re
 import shutil
@@ -14,6 +15,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 from typing import Optional
 from fastapi import UploadFile
+
+logger = logging.getLogger(__name__)
 
 # --- Path Configuration ---
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -312,6 +315,68 @@ def checked_lesson_asset(filename: Optional[str], contents: bytes) -> tuple[str,
                     return "document", ext, content_type
         return "dataset", ".zip", "application/zip"
     raise UploadRejected(_LESSON_TYPES_MESSAGE)
+
+
+# A YOLO dataset YAML (routers/detection.py, routers/evaluation.py) is a path on this
+# server, not a reference the client should be able to point anywhere: resolve_image_path
+# alone is not enough, because the file itself may name a 'path'/'train'/'val'/'test' that
+# leads outside OUT, the way ultralytics.data.utils.check_det_dataset resolves it. This
+# closes that: every path the YAML points at (including inside it) must stay under OUT.
+# See tasks/plan.md's security section for when this gap existed and what to check in logs.
+_DATASET_YAML_REJECTED = "Dataset YAML ใช้ไม่ได้"
+
+
+def require_dataset_yaml(value: str) -> str:
+    """`value` if it and every path named inside it resolve under OUT; else raises ValueError.
+
+    The error never carries file contents or a server-side path: those go to the log only.
+    """
+    import yaml
+
+    try:
+        real = resolve_image_path(value)
+    except ValueError:
+        logger.warning("dataset_yaml outside OUT rejected: %r", value)
+        raise ValueError(_DATASET_YAML_REJECTED)
+    if not os.path.isfile(real):
+        logger.warning("dataset_yaml not found: %r -> %r", value, real)
+        raise ValueError(_DATASET_YAML_REJECTED)
+
+    try:
+        with open(real, "r", encoding="utf-8") as handle:
+            config = yaml.safe_load(handle) or {}
+    except Exception:
+        logger.warning("dataset_yaml unreadable: %r", real, exc_info=True)
+        raise ValueError(_DATASET_YAML_REJECTED)
+    if not isinstance(config, dict):
+        logger.warning("dataset_yaml not a mapping: %r", real)
+        raise ValueError(_DATASET_YAML_REJECTED)
+
+    # Mirrors how ultralytics resolves these keys: 'path' relative to the YAML's own folder
+    # (or absolute), the rest relative to 'path' (or absolute). Each must land under OUT.
+    root_value = config.get("path")
+    root_candidate = root_value if isinstance(root_value, str) and root_value.strip() else os.path.dirname(real)
+    try:
+        root = _inside_out(root_candidate if os.path.isabs(root_candidate) else os.path.join(os.path.dirname(real), root_candidate))
+    except ValueError:
+        logger.warning("dataset_yaml 'path' outside OUT: %r in %r", root_value, real)
+        raise ValueError(_DATASET_YAML_REJECTED)
+
+    for key in ("path", "train", "val", "test"):
+        raw = config.get(key)
+        if raw is None:
+            continue
+        for item in (raw if isinstance(raw, list) else [raw]):
+            if not isinstance(item, str):
+                logger.warning("dataset_yaml '%s' is not a path string: %r in %r", key, item, real)
+                raise ValueError(_DATASET_YAML_REJECTED)
+            candidate = item if os.path.isabs(item) else os.path.join(root, item)
+            try:
+                _inside_out(candidate)
+            except ValueError:
+                logger.warning("dataset_yaml '%s' outside OUT: %r in %r", key, item, real)
+                raise ValueError(_DATASET_YAML_REJECTED)
+    return value
 
 
 def reencode_cover(contents: bytes) -> tuple[bytes, str, str]:
