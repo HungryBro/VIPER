@@ -326,25 +326,25 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 
 ## ระยะ 2: Activity และ Lab ของบท
 
-### [ ] T3 ★ Backend: activity และเฉลย
+### [x] T3 ★ Backend: activity และเฉลย
 - เกณฑ์รับ
-  - [ ] model `LessonActivity` ตาม plan (unique lesson_id, version และ reference_status)
-  - [ ] `PUT /api/lessons/{id}/activity` (ผู้จัดการ):
+  - [x] model `LessonActivity` ตาม plan (unique lesson_id, version และ reference_status)
+  - [x] `PUT /api/lessons/{id}/activity` (ผู้จัดการ):
     - สร้างหรือแก้ได้: โจทย์, คำใบ้, node_states, allowed_node_types, น้ำหนัก, ช่วงคลาดเคลื่อน, ช่วงคะแนน, max_score และ timeout_minutes
     - ตรวจค่าทุก field: node_states ต้องอ้าง id ที่มีในเฉลย, allowed_node_types ต้องเป็นชนิดใน catalog ของกลุ่มที่เปิดอยู่, ช่วงคะแนนเรียงและไม่ซ้ำ, timeout 1–30 หรือ null
-  - [ ] `POST /api/lessons/{id}/activity/answer` รับ `{template_id}`:
+  - [x] `POST /api/lessons/{id}/activity/answer` รับ `{template_id}`:
     - Template ต้องเป็นของผู้สอนนั้นและเป็น Private ส่วน admin ใช้ของใครก็ได้
     - คัดลอก workflow โดยตัด `payload` ทุกโหนดออก และตั้งค่าเริ่มต้นให้ทุกโหนดเป็น `hidden`
     - ถ้ามี activity อยู่แล้ว version +1 และ reference_status เป็น `pending`
     - audit `activity.answer_update`
-  - [ ] `DELETE /api/lessons/{id}/activity` (soft delete) ตอบพร้อมจำนวนงานที่ส่งแล้ว (ใช้กับกล่องยืนยันของ Q32)
-  - [ ] `GET /api/lessons/{id}/activity`:
+  - [x] `DELETE /api/lessons/{id}/activity` (soft delete) ตอบพร้อมจำนวนงานที่ส่งแล้ว (ใช้กับกล่องยืนยันของ Q32)
+  - [x] `GET /api/lessons/{id}/activity`:
     - ผู้จัดการได้ทุก field ยกเว้น reference_results ดิบ
     - ผู้ลงทะเบียนได้เฉพาะ: โจทย์, จำนวนคำใบ้ (ไม่ส่งเนื้อหาคำใบ้), allowed_node_types, workflow เริ่มต้น (เฉพาะโหนด `locked`/`editable` และเส้นเชื่อมที่ทั้งสองฝั่งแสดง), เพดาน epoch, max_score และช่วงคะแนน
     - **ห้ามส่ง** id, ชนิด หรือพารามิเตอร์ของโหนดที่ซ่อน
-  - [ ] `POST /api/lessons/{id}/activity/hints/next` (ผู้ลงทะเบียน) คืนคำใบ้ข้อถัดไปและเก็บจำนวนที่เปิดไว้ใน draft
-  - [ ] Lesson response มี `activity` สรุปสั้น (มีหรือไม่มี, version และสถานะเฉลย) แทน null
-  - [ ] เทสต์:
+  - [x] `POST /api/lessons/{id}/activity/hints/next` (ผู้ลงทะเบียน) คืนคำใบ้ข้อถัดไป *(T3: client ส่ง `opened` มาเอง ยังไม่เก็บบน server การเก็บใน draft ย้ายไป T5)*
+  - [x] Lesson response มี `activity` สรุปสั้น (มีหรือไม่มี, version และสถานะเฉลย) แทน null
+  - [x] เทสต์:
     - ผู้สอนคนอื่นใช้ Template ของตัวเองกับบทของอีกคนไม่ได้
     - ใช้ Template แบบ Public เป็นเฉลยไม่ได้
     - ลบ Template ต้นทางแล้วเฉลยยังอยู่ครบ
@@ -353,6 +353,51 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
     - อัปเดตเฉลยแล้ว version ขึ้น
 - ไฟล์: `server/models.py`, `server/schemas.py`, `server/routers/lesson_activities.py` (ใหม่), `server/main.py`, `tests/test_lesson_activities.py`
 - ขึ้นกับ: T2 · ขนาด: M
+
+#### ผลตรวจ T3 (30 พ.ย. 2569, branch `lesson-lab`, commit `89028d62` และ `dd661453`)
+
+**ต้นงาน** (`89028d62`): แถวไฟล์ฝั่งผู้สอนใช้ `ReaderLink` (เปิด / ดาวน์โหลด / เปิดลิงก์) ปุ่มลบคงเดิม
+
+**T3** (`dd661453`)
+- `server/node_catalog.py` (22 ชนิดของกลุ่มที่เปิดอยู่) และเทสต์ที่อ่าน `nodeCatalog.ts`
+- ตาราง `lesson_activities` และ router `server/routers/lesson_activities.py`:
+  `GET`, `PUT`, `DELETE /api/lessons/{id}/activity`, `POST .../activity/answer`, `POST .../activity/hints/next`
+- Lesson response มี `activity: {exists, version, reference_status}` เฉพาะผู้ที่อ่านเนื้อหาบทได้ (ผู้ที่ไม่มีสิทธิ์ได้ null) · ฝั่งเว็บเก็บใน field ใหม่ `activitySummary` (optional) ส่วน `activity` เดิมยังเป็น null เพราะ `CoursesPage` ใช้ `activity.title` วาดกล่อง Guided Lab
+
+**การคัดลอกเฉลย (ผู้ใช้ตัดสิน 30 พ.ย.)**
+- เก็บตามรายชื่อ key: `params` ทุกชนิด และข้อมูลตั้งต้น `image-input` (name, url, path, width, height), `multi-image-input` (dataset_images), `yolo-dataset` (annotations_by_image, class_names), `classification-evaluation` (evaluation_input_mode, evaluation_input, evaluation_input_name) · ใน `data` เก็บแค่ `label` กับ `payload` · พารามิเตอร์อยู่ที่ `payload.params` (ถ้ามีแต่ `data.params` ให้ย้ายเข้า)
+- field `input_refs` `[{node_id, key, url}]` (เฉพาะมุมมองผู้จัดการ) ไฟล์ y_true/y_pred ฝังอยู่ใน workflow จึงมี `url: null`
+- `params.model_path` และ `params.dataset_yaml` อ้างไฟล์ได้เหมือนกัน แต่ **ไม่ได้อยู่ใน `input_refs`** (นอกรายการที่ผู้ใช้ระบุ)
+
+**ที่ต่างจากหรือเพิ่มจากสเปก**
+- `lesson_id` ไม่ซ้ำเฉพาะแถวที่ยังไม่ถูกลบ (partial unique index แบบ `courses.code`) แถวที่ soft delete จึงเก็บไว้ให้ถังขยะ (T12) และสร้างใหม่ได้ · **T9:** activity ที่สร้างใหม่เริ่ม version 1 อีกครั้ง submission ต้องอ้าง `activity_id` ด้วย ไม่ใช่แค่ `lesson_id` + version
+- อัปเดตเฉลยจะคง `node_states` และ `tolerances` เมื่อ **id และชนิด** ตรงกัน เพราะ id ใน Official Template เป็นค่าคงที่ ถ้าคงตาม id อย่างเดียว สถานะ `locked` อาจไปเปิดโหนดอื่นให้ผู้เรียนเห็น
+- `PUT` ที่ส่ง `node_states` คือค่าทั้งชุด โหนดที่ไม่ได้ส่งกลับเป็น `hidden`
+- `starter_workflow` ตั้ง id เส้นเชื่อมใหม่ เพราะ id เดิมอาจมีชื่อโหนดที่ซ่อนอยู่
+- `max_score` ต่ำกว่า 10 โดยไม่ตั้ง `score_bands` ได้ 422 เพราะช่วงเริ่มต้นให้ถึง 10 คะแนน
+- `yolo-train` ที่ไม่มี `epochs` ใช้ค่า default ของ server (10) เพดานคือ 12
+
+**ผลตรวจ**
+- `test_lesson_activities.py` 110, `test_node_catalog.py` 3, `test_courses_api.py` 55 รวมผ่าน 168/168 · ใส่บั๊กในหน่วยความจำ 6 แบบ (ส่งโหนดซ่อน, ส่งเส้นทั้งหมด, ใช้ id เส้นเดิม, แนบ input ของโหนดซ่อน, คงสถานะตาม id อย่างเดียว, รายชื่อชนิดคลาดกัน) เทสต์ล้มทุกแบบ
+- `check.sh` CHECK PASS (BE ผ่าน 667 = 554 + 113, SURF ล้ม 15, node --test 12) · `npx tsc -b` ไม่มี error · `ui_checks.py` 19/19 (ข้าม A4e/A4f), `ui_checks_phase3.py` 23/23, `ui_checks_touch.py` 19/19
+- uvicorn จริง :8000 บน `viper_course_tmp` (บัญชี 102, 104, 105 ตรวจ `/api/auth/me`) 16/16: ผู้สอน A เปิด Official "Homography Estimation" ใน Lab กด Start แล้วบันทึกเป็น Private ผ่าน UI → ตั้งเป็นเฉลย → ล็อก 2 โหนดและเลือกคลัง → ผู้เรียนได้ 2 โหนด ไม่มี id, label หรือพารามิเตอร์ของ 4 โหนดที่ซ่อน
+  - workflow หลังรันจริง (27 key ใน payload, 1,235,104 ตัวอักษร) คัดลอกแล้วเหลือ 1,805 ตัวอักษร ไม่มีผลรันเหลือ
+- ภาพ: `outputs/lesson-lab/T3__a-teacher-links__1440__dark.png`
+- การรันใน Lab ระหว่างตรวจสร้างไฟล์ผลตามปกติใต้ `outputs/features/` · ปิด :8000 แล้ว · ไม่ได้แก้ Template ต้นทาง และไม่ได้แตะ `viper_db`
+
+**ที่อยู่ของไฟล์ input**
+- รอบตรวจ (workflow หลังรันจาก Official Homography): `n1-ref` → `outputs/samples/1.png`, `n2-target` → `outputs/samples/2.png`
+- Official Template ที่เปิดอยู่ทั้ง 9 ตัว: ไฟล์ input ทุกไฟล์อยู่ใต้ `outputs/samples/` หรือ `outputs/samples/shapes-yolo/` อยู่ใน git และมีไฟล์ครบ (Shapes End-to-End 10 รายการ)
+
+**⚠️ พบระหว่างตรวจ ต้องตัดสินใจก่อน T4/T6/T8**
+- ปุ่ม "บันทึก Template" ของ Lab (`sanitizeWorkflowDocument`, `lib/templateApi.ts:175` มีมาก่อนแผนนี้) **เก็บ `payload` แค่ `params`** ภาพ input, `dataset_images`, `annotations_by_image`, `class_names` และไฟล์ y_true/y_pred จึงไม่อยู่ใน Template ที่ผู้สอนบันทึกจาก Lab
+- ผลคือเฉลยที่ตั้งจาก Template แบบนี้มี `input_refs` ว่าง โหนด `image-input` ใน `starter_workflow` ไม่มีภาพ และ T8 จะรันเฉลยไม่ได้
+- ยังไม่ได้แก้ (นอกขอบเขต T3)
+
+**ยังไม่ได้ตรวจ**
+- การแก้ activity พร้อมกันบน PostgreSQL · เฉลยจาก Template ของ YOLO ผ่าน uvicorn (มีเทสต์ระดับ API เท่านั้น)
+- ป้ายและหมวด audit ของ `activity.*` (T13)
+
 
 ### [ ] T4 UI: ผู้สอนออกแบบ Lab ของบท
 - เกณฑ์รับ
@@ -371,6 +416,7 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 
 ### [ ] T5 ★ Backend: draft และงานเทรนที่เก็บใน DB
 - เกณฑ์รับ
+  - [ ] (TODO จาก T3) เก็บจำนวนคำใบ้ที่เปิดไว้ใน draft: `hints/next` เลิกเชื่อ `opened` จาก client แล้วอ่านและเขียน `lesson_drafts.hints_opened`
   - [ ] model `LessonDraft` (unique lesson_id + user_id) พร้อม endpoint `GET/PUT /api/lessons/{id}/draft` (เฉพาะเจ้าของ draft ที่เป็นผู้ลงทะเบียน active หรือผู้จัดการ) ตอน PUT ให้ server ตรวจว่า:
     - โหนดที่ locked ตรงกับเฉลย (ถ้าไม่ตรง แทนด้วยค่าจากเฉลย)
     - ทุกโหนดเป็นชนิดที่อยู่ในคลังของบท หรือเป็นโหนดที่แสดงจากเฉลย (ไม่งั้นตอบ 422)
@@ -439,6 +485,7 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 
 ### [ ] T8 รันเฉลยและเก็บไฟล์จากผลรัน
 - เกณฑ์รับ
+  - [ ] (จาก T3) คัดลอกไฟล์ input ของเฉลยเข้า lesson_assets (storage) แล้วแทน url ในเฉลยด้วยไฟล์ของบท เพื่อให้เฉลยย้ายเครื่องได้และไม่พึ่ง /static/uploads · ใช้ `lesson_activities.input_refs` และต้องแก้ key ของ `annotations_by_image` (เป็น path ของภาพ) ให้ตรงกับ url ใหม่ด้วย
   - [ ] เมื่อกำหนดหรืออัปเดตเฉลย ระบบเข้าคิวรันเฉลยด้วยตัวรันจาก T7 ถ้าเฉลยมี YOLO Train ให้เทรนจริงครั้งเดียว แล้วเก็บ `reference_results` ตาม version
   - [ ] สถานะ `pending/running/done/failed` แสดงในหน้าออกแบบเป็น "กำลังตรวจ" พร้อมไอคอนหมุน และ poll ทุก 3 วินาที
   - [ ] ปุ่ม "เก็บเป็นไฟล์ของบท" ใช้กับผลรันเฉลยที่เป็น model หรือภาพ แล้วสร้าง `LessonAsset` (source=`answer_run`) ได้ทั้งผู้สอนและ admin ส่วน model `.pt` ถูกโหลดด้วย `weights_only=True` เสมอ
