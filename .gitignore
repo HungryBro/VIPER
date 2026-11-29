@@ -55,6 +55,9 @@ outputs/*
 # ให้สร้างไฟล์เปล่าชื่อ .gitkeep ไว้ใน uploads แล้วเปิดบรรทัดนี้
 # !outputs/uploads/.gitkeep
 
+# Permanent files (template covers, lesson files): user data, moved with scripts/backup.sh
+/storage/
+
 # Docs and graphify output
 docs/
 graphify-out/

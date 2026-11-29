@@ -107,6 +107,8 @@ class Template(Base):
     )
     workflow = Column(JSON_DOCUMENT, nullable=False)
     cover_url = Column(String(500), nullable=True)
+    # storage/ key of an uploaded cover; cover_url then points at /api/templates/{id}/cover.
+    cover_key = Column(String(200), nullable=True)
     comments_enabled = Column(Boolean, nullable=False, default=True, server_default=true())
     # Built-in VIPER workflows are public resources but not owned by a learner.
     # These fields give them a stable database record for covers and comments.

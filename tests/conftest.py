@@ -11,6 +11,10 @@ os.environ["DATABASE_URL"] = "sqlite://"
 # a known image (e.g. the .pt checks in test_upload_api / test_model_load_security). Tests must
 # never change the environment.
 os.environ["YOLO_AUTOINSTALL"] = "false"
+# server.utils_io reads this once: no test may write into the real storage/.
+import tempfile
+
+os.environ["VIPER_STORAGE_DIR"] = tempfile.mkdtemp(prefix="viper-test-storage-")
 
 import sys
 from pathlib import Path

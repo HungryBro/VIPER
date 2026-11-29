@@ -1,6 +1,7 @@
 import os
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, joinedload
 
@@ -16,12 +17,14 @@ from ..schemas import (
     TemplateSummary,
     TemplateUpdate,
 )
-from ..utils_io import OUT, UploadRejected, save_reencoded_cover, static_url
+from ..utils_io import OUT, UploadRejected, reencode_cover, storage_path, store_bytes
 
 
 router = APIRouter(prefix="/api/templates", tags=["templates"])
 
+# Where covers uploaded before storage/ still are (scripts/migrate_covers_to_storage.py copies them).
 TEMPLATE_COVERS_DIR = os.path.join(OUT, "template_covers")
+COVER_MEDIA_TYPES = {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
 MAX_TEMPLATE_COVER_BYTES = 5 * 1024 * 1024
 ALLOWED_TEMPLATE_COVER_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
@@ -481,6 +484,30 @@ def update_template(
     return db.scalar(_template_query().where(Template.id == template.id))
 
 
+@router.get("/{template_id}/cover")
+def get_template_cover(
+    template_id: int,
+    user: User | None = Depends(optional_active_user),
+    db: Session = Depends(get_db),
+):
+    template = _get_visible_template(db, template_id, user)
+    not_found = HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cover not found")
+    if not template.cover_key:
+        raise not_found
+    try:
+        path = storage_path(template.cover_key)
+    except ValueError:
+        raise not_found
+    media_type = COVER_MEDIA_TYPES.get(os.path.splitext(path)[1])
+    if media_type is None or not os.path.isfile(path):
+        raise not_found
+    return FileResponse(
+        path,
+        media_type=media_type,
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=300"},
+    )
+
+
 @router.post("/{template_id}/cover", response_model=TemplateDetail)
 async def upload_template_cover(
     template_id: int,
@@ -522,10 +549,12 @@ async def upload_template_cover(
     # The declared content type only filters early; the bytes decide. The cover
     # is decoded and written again by the server with an extension it picks.
     try:
-        saved_path, _ = save_reencoded_cover(contents, TEMPLATE_COVERS_DIR)
+        data, _, ext = reencode_cover(contents)
     except UploadRejected as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
-    template.cover_url = static_url(saved_path)
+    # A replaced cover's file stays in storage (todo T12 purges unreferenced files).
+    template.cover_key = store_bytes("template_covers", data, ext)
+    template.cover_url = f"/api/templates/{template.id}/cover"
     _add_audit(
         db,
         actor_id=user.id,

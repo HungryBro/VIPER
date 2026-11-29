@@ -175,8 +175,8 @@ def test_deleted_at_is_added_to_a_table_that_already_has_the_official_columns():
     _ensure_template_columns(engine)
     _ensure_template_columns(engine)
 
-    assert read_columns(engine, "templates")[-1] == "deleted_at"
-    assert [row[:-1] for row in read_rows(engine, "templates", "*")] == templates_before
+    assert read_columns(engine, "templates")[-2:] == ["deleted_at", "cover_key"]
+    assert [row[:-2] for row in read_rows(engine, "templates", "*")] == templates_before
     assert read_rows(engine, "templates", "deleted_at") == [(None,), (None,), (None,)]
     # The column stores a timezone-aware timestamp that reads back through the ORM type.
     with engine.begin() as connection:
@@ -220,7 +220,7 @@ def test_alter_sql_types_match_the_postgresql_ddl_of_the_models():
     dialect = postgresql.dialect()
     alters = {**_captured_alters(_ensure_user_columns), **_captured_alters(_ensure_template_columns)}
     model_columns = {"can_teach": User.__table__.c.can_teach}
-    model_columns.update({name: Template.__table__.c[name] for name in ("cover_url", "is_official", "official_key", "deleted_at")})
+    model_columns.update({name: Template.__table__.c[name] for name in ("cover_url", "is_official", "official_key", "deleted_at", "cover_key")})
 
     assert set(alters) == set(model_columns)
     for name, column in model_columns.items():

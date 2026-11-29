@@ -5,6 +5,8 @@ Every module that needs the project layout reads it from here.
 """
 import io
 import os
+import re
+import shutil
 import uuid
 import json
 from pathlib import Path
@@ -16,6 +18,12 @@ from fastapi import UploadFile
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.getenv("N2N_OUT", os.path.join(PROJECT_ROOT, "outputs"))
 UPLOAD_DIR = os.path.join(OUT, "uploads")
+# Files that must outlive outputs/ and are opened only through an endpoint that
+# checks permission. Never mounted by /static.
+STORAGE_DIR = os.path.realpath(os.getenv("VIPER_STORAGE_DIR", os.path.join(PROJECT_ROOT, "storage")))
+# Rebuildable copies of storage files for the processing handlers, which only read
+# under OUT. main.py answers 404 to every /static/private/ request.
+PRIVATE_CACHE_DIR = os.path.join(OUT, "private")
 
 # Result JSONs record absolute paths from the machine that produced them. The
 # bundled samples were produced elsewhere, so a recorded path that no longer
@@ -66,6 +74,46 @@ def resolve_image_path(p: str) -> str:
         return _inside_out(os.path.join(UPLOAD_DIR, name))
     # An absolute path the server returned earlier (a result's json_path or dataset_yaml).
     return _inside_out(p)
+
+
+def storage_path(key: str) -> str:
+    """The file under STORAGE_DIR that a stored key names.
+
+    Raises ValueError for a key that is not a plain relative path or that resolves
+    (through a link) to somewhere outside STORAGE_DIR.
+    """
+    if not key or os.path.isabs(key) or ".." in key.replace("\\", "/").split("/"):
+        raise ValueError("Invalid storage key")
+    real = os.path.realpath(os.path.join(STORAGE_DIR, key))
+    if real == STORAGE_DIR or os.path.commonpath([real, STORAGE_DIR]) != STORAGE_DIR:
+        raise ValueError("Invalid storage key")
+    return real
+
+
+def store_bytes(subdir: str, data: bytes, ext: str) -> str:
+    """Write `data` under STORAGE_DIR/subdir with a new name; return its key (what the DB keeps)."""
+    if not re.fullmatch(r"\.[a-z0-9]+", ext):
+        raise ValueError("Invalid file extension")
+    key = f"{subdir}/{uuid.uuid4().hex}{ext}"
+    path = storage_path(key)
+    ensure_dirs(os.path.dirname(path))
+    part = f"{path}.part"
+    with open(part, "wb") as out:
+        out.write(data)
+    os.replace(part, path)  # a reader never sees a half-written file
+    return key
+
+
+def materialize(key: str) -> str:
+    """Copy a stored file into PRIVATE_CACHE_DIR when missing or changed in size; return that path."""
+    source = storage_path(key)
+    cached = _inside_out(os.path.join(PRIVATE_CACHE_DIR, key))
+    if not os.path.isfile(cached) or os.path.getsize(cached) != os.path.getsize(source):
+        ensure_dirs(os.path.dirname(cached))
+        part = f"{cached}.{uuid.uuid4().hex}.part"
+        shutil.copyfile(source, part)
+        os.replace(part, cached)
+    return cached
 
 
 def locate_file(path: str) -> str:
@@ -182,8 +230,8 @@ def checked_upload_extension(filename: Optional[str], contents: bytes) -> str:
     )
 
 
-def save_reencoded_cover(contents: bytes, dst_dir: str) -> tuple[str, str]:
-    """Decode a cover image and save a fresh encoding of its pixels; returns (path, Pillow format).
+def reencode_cover(contents: bytes) -> tuple[bytes, str, str]:
+    """Decode a cover image and encode its pixels afresh; returns (bytes, Pillow format, extension).
 
     Only what Pillow decodes as JPEG, PNG or WebP is accepted. Writing the pixels
     again drops anything else the file carried (scripts, trailing data, metadata).
@@ -206,10 +254,19 @@ def save_reencoded_cover(contents: bytes, dst_dir: str) -> tuple[str, str]:
     save_format = "JPEG" if image_format == "MPO" else image_format
     if save_format == "JPEG" and pixels.mode not in ("RGB", "L"):
         pixels = pixels.convert("RGB")
-    ensure_dirs(dst_dir)
-    path = os.path.join(dst_dir, f"{uuid.uuid4().hex}{COVER_IMAGE_FORMATS[image_format]}")
     options = {"quality": 90} if save_format in ("JPEG", "WEBP") else {}
-    pixels.save(path, format=save_format, **options)
+    buffer = io.BytesIO()
+    pixels.save(buffer, format=save_format, **options)
+    return buffer.getvalue(), save_format, COVER_IMAGE_FORMATS[image_format]
+
+
+def save_reencoded_cover(contents: bytes, dst_dir: str) -> tuple[str, str]:
+    """reencode_cover written to a new file in dst_dir; returns (path, Pillow format)."""
+    data, save_format, ext = reencode_cover(contents)
+    ensure_dirs(dst_dir)
+    path = os.path.join(dst_dir, f"{uuid.uuid4().hex}{ext}")
+    with open(path, "wb") as out:
+        out.write(data)
     return path, save_format
 
 

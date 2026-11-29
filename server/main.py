@@ -1,9 +1,11 @@
 # server/main.py
 from contextlib import asynccontextmanager
 import os
+import posixpath
 import uuid
 from fastapi import FastAPI, UploadFile, File, Depends, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import Engine
@@ -61,6 +63,8 @@ def _ensure_template_columns(bind: Engine | None = None) -> None:
             connection.execute(text("ALTER TABLE templates ADD COLUMN official_key VARCHAR(160)"))
         if "deleted_at" not in columns:
             connection.execute(text("ALTER TABLE templates ADD COLUMN deleted_at TIMESTAMP WITH TIME ZONE"))
+        if "cover_key" not in columns:
+            connection.execute(text("ALTER TABLE templates ADD COLUMN cover_key VARCHAR(200)"))
         connection.execute(text(
             "CREATE UNIQUE INDEX IF NOT EXISTS ix_templates_official_key "
             "ON templates (official_key)"
@@ -116,6 +120,18 @@ async def static_nosniff(request: Request, call_next):
     if request.url.path.startswith("/static/"):
         response.headers["X-Content-Type-Options"] = "nosniff"
     return response
+
+
+@app.middleware("http")
+async def hide_private_cache(request: Request, call_next):
+    # outputs/private holds copies of files that need a permission check. The path is
+    # compared the way StaticFiles resolves it (scope path with "//", "." and ".."
+    # removed; url.path would stop at a decoded "?") and without case, because the
+    # macOS disk also opens /static/Private/.
+    path = posixpath.normpath("/" + request.scope["path"].lstrip("/")).casefold()
+    if path == "/static/private" or path.startswith("/static/private/"):
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    return await call_next(request)
 
 
 app.mount("/static", StaticFiles(directory=OUT), name="static")
