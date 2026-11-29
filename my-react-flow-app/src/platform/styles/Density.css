@@ -209,3 +209,22 @@
 .viper-platform .notification-toolbar{padding:8px 12px;gap:4px}
 .viper-platform .notification-toolbar>button:not(.text-btn){display:inline-flex;align-items:center;gap:6px;min-height:28px!important;padding:4px 8px}
 .viper-platform .unread-dot{display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#d96763;color:#fff;font-size:11px;font-weight:700;line-height:1}
+
+/* ไฟล์ของบท (T2): ชื่อและ URL ยาวติดกันต้องตัดบรรทัด ปุ่มอยู่คอลัมน์ของตัวเองจึงไม่ซ้อนชื่อ */
+.viper-platform .lesson-assets{margin-top:var(--space-4);padding-top:var(--space-4);border-top:1px solid var(--line);min-width:0}
+.viper-platform .lesson-assets-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.viper-platform .lesson-assets-heading h3{margin:0;font-size:15px}
+.viper-platform .asset-group h4{margin:14px 0 6px;font-size:13px;font-weight:700}
+.viper-platform .asset-group ul{list-style:none;margin:0;padding:0}
+.viper-platform .asset-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;margin:0;padding:8px 0;border-bottom:1px solid var(--line)}
+.viper-platform .asset-text{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;overflow-wrap:anywhere}
+.viper-platform .asset-name{font-size:13px;font-weight:600;max-width:100%}
+.viper-platform .asset-text small{font-size:11px;max-width:100%}
+.viper-platform .asset-text small.asset-url{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.viper-platform .lesson-reading.lesson-documents{margin-top:var(--space-4)}
+.viper-platform .lesson-documents h2{margin-top:0}
+.viper-platform .asset-actions{display:flex;align-items:center;gap:8px}
+.viper-platform .asset-actions a{text-decoration:none;white-space:nowrap}
+.viper-platform .asset-link-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;align-items:end;gap:10px;margin-top:14px}
+.viper-platform .asset-link-form .field{margin:0}
+@media(max-width:699px){.viper-platform .asset-link-form{grid-template-columns:minmax(0,1fr)}}

@@ -65,6 +65,21 @@ export type LessonActivity = {
 };
 
 // ส่วนของบทเรียนที่ผู้ยังไม่ลงทะเบียนเห็นได้ (หน้าล็อก)
+export type LessonAssetKind = 'image' | 'dataset' | 'model' | 'document' | 'link';
+
+// ไฟล์หรือลิงก์ของบท: ไฟล์มี fileUrl (เปิดผ่าน endpoint ที่ตรวจสิทธิ์) ส่วนลิงก์มี url
+export type LessonAsset = {
+  id: string;
+  kind: LessonAssetKind;
+  name: string;
+  size: number | null;
+  contentType: string | null;
+  url: string | null;
+  fileUrl: string | null;
+  source: 'upload' | 'answer_run';
+  createdAt: string;
+};
+
 export type LessonPreview = Pick<Lesson, 'id' | 'courseId' | 'title' | 'subtitle'>;
 
 // ผลของ getLesson: null = ไม่พบหรือมองไม่เห็น (server ตอบ 404) ; locked = มีอยู่แต่ต้องลงทะเบียนก่อน (403)

@@ -19,6 +19,7 @@ import { courseStatusBadge, type Course, type Lesson } from '../types';
 import { canTeach, isAdmin } from '../permissions';
 import { loginPathFor } from '../safeNext';
 import { errorText, useLoaded } from '../useLoaded';
+import { LessonDocuments } from '../LessonAssets';
 import { useToast } from '../toast';
 import { Badge, Button, Empty, Markdown, cx } from '../ui';
 
@@ -386,6 +387,7 @@ function LessonView({ lessonId }: { lessonId: string }) {
             </Badge>
             {found.contentMd.trim() ? <Markdown text={found.contentMd} /> : <p className="muted">ผู้สอนยังไม่ได้เขียนเนื้อหา</p>}
           </section>
+          <LessonDocuments lessonId={found.id} />
           {found.activity && (
             <section className="panel lesson-reading">
               <Badge tone="blue">Guided Lab · ทดลองและส่งงาน</Badge>

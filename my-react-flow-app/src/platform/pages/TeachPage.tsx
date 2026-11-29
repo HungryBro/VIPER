@@ -36,6 +36,7 @@ import {
 } from '../../lib/learningApi';
 import { canTeach, isAdmin } from '../permissions';
 import { errorText, num, useLoaded } from '../useLoaded';
+import { LessonAssetsSection } from '../LessonAssets';
 import { useToast } from '../toast';
 import { courseStatusBadge, type Course, type CourseStatus, type Lesson, type LessonLevel } from '../types';
 import { Badge, Button, Empty, Markdown, Modal, cx, time } from '../ui';
@@ -256,7 +257,13 @@ function LessonEditor({ lesson, onSaved, onClose }: { lesson: Lesson; onSaved: (
     (key: keyof typeof fields) =>
     (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
       setFields((previous) => ({ ...previous, [key]: event.target.value }));
-  const close = closeUnlessDiscarding(initial, fields, onClose);
+  const [uploading, setUploading] = useState(false);
+  // dirty check ดูเฉพาะช่องข้อความ: ไฟล์บันทึกทันทีที่อัปโหลดแล้ว
+  const discardAndClose = closeUnlessDiscarding(initial, fields, onClose);
+  const close = () => {
+    if (uploading && !window.confirm('กำลังอัปโหลดไฟล์ ปิดหน้าต่างแล้วไฟล์ที่ยังไม่ส่งจะถูกยกเลิก')) return;
+    discardAndClose();
+  };
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
@@ -317,12 +324,14 @@ function LessonEditor({ lesson, onSaved, onClose }: { lesson: Lesson; onSaved: (
               />
             )}
           </div>
+          <LessonAssetsSection lessonId={lesson.id} onUploadingChange={setUploading} />
         </div>
         <div className="modal-actions">
           <Button kind="secondary" onClick={close}>
             ยกเลิก
           </Button>
-          <Button type="submit" disabled={busy || !fields.title.trim()}>
+          {/* บันทึกแล้วหน้าต่างปิด ซึ่งจะยกเลิกไฟล์ที่ยังไม่ส่งโดยไม่ถาม จึงรอให้อัปโหลดจบก่อน */}
+          <Button type="submit" disabled={busy || uploading || !fields.title.trim()}>
             <Save size={15} />
             บันทึกบทเรียน
           </Button>

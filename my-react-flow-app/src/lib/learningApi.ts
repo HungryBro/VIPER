@@ -14,6 +14,7 @@ import type {
   GradeRow,
   LearningScope,
   Lesson,
+  LessonAsset,
   LessonLookup,
   LessonPreview,
   ListPage,
@@ -294,6 +295,80 @@ export async function moveLesson(lessonId: string, direction: -1 | 1): Promise<L
     body: JSON.stringify({ direction }),
   });
   return (await readCourseJson<RawLesson[]>(response, LESSON_ERRORS)).map(toLesson);
+}
+
+// ---- ไฟล์ของบท (LessonAssetPublic ใน server/schemas.py) ----
+type RawLessonAsset = {
+  id: number;
+  kind: LessonAsset['kind'];
+  name: string;
+  size: number | null;
+  content_type: string | null;
+  url: string | null;
+  file_url: string | null;
+  source: LessonAsset['source'];
+  created_at: string;
+};
+
+function toLessonAsset(raw: RawLessonAsset): LessonAsset {
+  return {
+    id: String(raw.id),
+    kind: raw.kind,
+    name: raw.name,
+    size: raw.size,
+    contentType: raw.content_type,
+    url: raw.url,
+    fileUrl: raw.file_url,
+    source: raw.source,
+    createdAt: raw.created_at,
+  };
+}
+
+const ASSET_ERRORS: Record<number, string> = {
+  ...COURSE_ERRORS,
+  413: 'ไฟล์ใหญ่เกินกำหนด (ภาพ/PDF/เอกสาร 20 MB, dataset zip 200 MB)',
+  422: 'ไฟล์นี้ใช้ไม่ได้ รองรับภาพ jpg/png/webp, PDF, docx, pptx และ dataset zip',
+};
+const LINK_ERRORS: Record<number, string> = {
+  ...COURSE_ERRORS,
+  422: 'ลิงก์ไม่ถูกต้อง ต้องมีชื่อ และ URL ที่ขึ้นต้นด้วย http:// หรือ https://',
+};
+
+const assetsPath = (lessonId: string) => `${lessonPath(lessonId)}/assets`;
+
+export async function listLessonAssets(lessonId: string): Promise<LessonAsset[]> {
+  const response = await courseFetch(assetsPath(lessonId));
+  if (response.status === 404) return [];
+  return (await readCourseJson<RawLessonAsset[]>(response, ASSET_ERRORS)).map(toLessonAsset);
+}
+
+export async function uploadLessonAsset(lessonId: string, file: File): Promise<LessonAsset> {
+  const body = new FormData();
+  body.append('file', file);
+  // ไม่ตั้ง Content-Type เอง: เบราว์เซอร์ต้องใส่ boundary ของ multipart
+  const response = await courseFetch(assetsPath(lessonId), { method: 'POST', body });
+  if (response.status === 422) {
+    // server บอกเหตุเป็นภาษาไทย (เช่น ไฟล์ model) ; detail แบบอื่นใช้ข้อความกลาง
+    const detail = (await response.clone().json().catch(() => null))?.detail;
+    if (typeof detail === 'string' && /[ก-๛]/.test(detail)) throw new Error(detail);
+  }
+  return toLessonAsset(await readCourseJson<RawLessonAsset>(response, ASSET_ERRORS));
+}
+
+export async function addLessonLink(lessonId: string, link: { name: string; url: string }): Promise<LessonAsset> {
+  const response = await courseFetch(`${assetsPath(lessonId)}/link`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(link),
+  });
+  return toLessonAsset(await readCourseJson<RawLessonAsset>(response, LINK_ERRORS));
+}
+
+export async function deleteLessonAsset(assetId: string): Promise<void> {
+  checkResponse(
+    await courseFetch(`/api/lesson-assets/${encodeURIComponent(assetId)}`, { method: 'DELETE' }),
+    ASSET_ERRORS,
+  );
 }
 
 // งานที่ส่ง เรียงล่าสุดก่อน: mine = ของตัวเอง, teaching = ของผู้เรียนในคอร์สที่ตัวเองสอน
