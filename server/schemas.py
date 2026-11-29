@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
 
@@ -385,3 +386,42 @@ class LessonMove(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     direction: Literal[-1, 1]
+
+
+# ---- ไฟล์ของบท (T1) ----
+class LessonAssetLinkCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=200)
+    url: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("name", "url", mode="before")
+    @classmethod
+    def strip_text(cls, value: Any) -> Any:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("url")
+    @classmethod
+    def only_web_links(cls, value: str) -> str:
+        # The page puts this in an href: javascript:, data: and file: must never get in.
+        parts = urlsplit(value)
+        if parts.scheme not in ("http", "https") or not parts.hostname or any(
+            char.isspace() or not char.isprintable() for char in value
+        ):
+            raise ValueError("ลิงก์ต้องขึ้นต้นด้วย http:// หรือ https://")
+        return value
+
+
+class LessonAssetPublic(BaseModel):
+    # storage_key is deliberately not a field: clients only ever get file_url.
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    kind: str
+    name: str
+    size: int | None
+    content_type: str | None
+    url: str | None
+    file_url: str | None = None
+    source: str
+    created_at: datetime

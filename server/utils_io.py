@@ -9,6 +9,7 @@ import re
 import shutil
 import uuid
 import json
+import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
 from typing import Optional
@@ -98,9 +99,14 @@ def store_bytes(subdir: str, data: bytes, ext: str) -> str:
     path = storage_path(key)
     ensure_dirs(os.path.dirname(path))
     part = f"{path}.part"
-    with open(part, "wb") as out:
-        out.write(data)
-    os.replace(part, path)  # a reader never sees a half-written file
+    try:
+        with open(part, "wb") as out:
+            out.write(data)
+        os.replace(part, path)  # a reader never sees a half-written file
+    except BaseException:
+        if os.path.exists(part):
+            os.remove(part)
+        raise
     return key
 
 
@@ -228,6 +234,84 @@ def checked_upload_extension(filename: Optional[str], contents: bytes) -> str:
     raise UploadRejected(
         "Unsupported file: upload a JPEG, PNG, BMP, WebP or TIFF image, or a .pt/.pth model file"
     )
+
+
+# --- Lesson files (T1) ---
+# Stricter than /api/upload and separate from it: no model files by upload.
+MAX_LESSON_FILE_BYTES = 20 * 1024 * 1024  # image, PDF, docx, pptx
+MAX_LESSON_DATASET_BYTES = 200 * 1024 * 1024  # dataset zip
+MAX_ZIP_ENTRIES = 20_000
+MAX_ZIP_UNPACKED_BYTES = 2 * 1024 * 1024 * 1024
+
+_LESSON_IMAGES = {
+    "JPEG": (".jpg", "image/jpeg"),
+    "MPO": (".jpg", "image/jpeg"),
+    "PNG": (".png", "image/png"),
+    "WEBP": (".webp", "image/webp"),
+}
+_OOXML = {
+    "word/": (".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    "ppt/": (".pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+}
+# A torch checkpoint is itself a zip (with data.pkl inside), so these are refused by name
+# inside a zip as well as on the uploaded file.
+_PICKLE_EXTENSIONS = (".pt", ".pth", ".pkl", ".pickle", ".ckpt")
+_LESSON_TYPES_MESSAGE = (
+    "ไฟล์ชนิดนี้อัปโหลดไม่ได้ รับเฉพาะภาพ JPEG, PNG, WebP, ไฟล์ PDF, docx, pptx และ dataset แบบ zip"
+)
+_MODEL_MESSAGE = "อัปโหลดไฟล์ model (.pt, .pth หรือ pickle) ไม่ได้"
+
+
+def lesson_asset_limit(first_bytes: bytes) -> int:
+    """The size limit to stop reading at, before the type is fully known."""
+    return MAX_LESSON_DATASET_BYTES if first_bytes.startswith(_ZIP_MAGIC) else MAX_LESSON_FILE_BYTES
+
+
+def _checked_zip_names(contents: bytes) -> list[str]:
+    """Entry names of a zip that is safe to unpack later (the listing only; nothing is unpacked)."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(contents)) as archive:
+            entries = archive.infolist()
+    except (zipfile.BadZipFile, ValueError, NotImplementedError, OSError) as exc:
+        raise UploadRejected("ไฟล์ zip เสียหรืออ่านไม่ได้") from exc
+    if not any(not entry.is_dir() for entry in entries):
+        raise UploadRejected("ไฟล์ zip ว่าง")
+    if len(entries) > MAX_ZIP_ENTRIES:
+        raise UploadRejected(f"zip มีไฟล์เกิน {MAX_ZIP_ENTRIES:,} ไฟล์")
+    # shortcut: these are the sizes the zip declares; whatever unpacks it must also stop at them.
+    if sum(entry.file_size for entry in entries) > MAX_ZIP_UNPACKED_BYTES:
+        raise UploadRejected(f"ขนาดรวมหลังแตก zip เกิน {MAX_ZIP_UNPACKED_BYTES // 1024 ** 3} GB")
+    for entry in entries:
+        name = entry.filename.replace("\\", "/")
+        if name.startswith("/") or re.match(r"[A-Za-z]:", name) or ".." in name.split("/"):
+            raise UploadRejected("zip มีชื่อไฟล์ที่ชี้ออกนอกโฟลเดอร์")
+        if (entry.external_attr >> 16) & 0o170000 == 0o120000:
+            raise UploadRejected("zip มี symlink")
+        if name.lower().endswith(_PICKLE_EXTENSIONS):
+            raise UploadRejected(_MODEL_MESSAGE)
+    return [entry.filename for entry in entries]
+
+
+def checked_lesson_asset(filename: Optional[str], contents: bytes) -> tuple[str, str, str]:
+    """(kind, extension, content type) of a lesson file, decided from its bytes.
+
+    The client's name only ever causes a refusal (a model extension), never an acceptance.
+    """
+    if os.path.splitext(filename or "")[1].lower() in _PICKLE_EXTENSIONS:
+        raise UploadRejected(_MODEL_MESSAGE)
+    image_format = detect_image_format(contents)
+    if image_format in _LESSON_IMAGES:
+        return ("image", *_LESSON_IMAGES[image_format])
+    if contents.startswith(b"%PDF-"):
+        return "document", ".pdf", "application/pdf"
+    if contents.startswith(_ZIP_MAGIC):
+        names = _checked_zip_names(contents)
+        if "[Content_Types].xml" in names:
+            for folder, (ext, content_type) in _OOXML.items():
+                if any(name.startswith(folder) for name in names):
+                    return "document", ext, content_type
+        return "dataset", ".zip", "application/zip"
+    raise UploadRejected(_LESSON_TYPES_MESSAGE)
 
 
 def reencode_cover(contents: bytes) -> tuple[bytes, str, str]:

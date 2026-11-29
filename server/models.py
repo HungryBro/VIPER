@@ -217,6 +217,37 @@ class Lesson(Base):
     course = relationship("Course", back_populates="lessons")
 
 
+class LessonAsset(Base):
+    """A file (in storage/) or a link attached to a lesson."""
+
+    __tablename__ = "lesson_assets"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('image','dataset','model','document','link')",
+            name="ck_lesson_assets_kind",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    lesson_id = Column(
+        Integer,
+        ForeignKey("lessons.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    kind = Column(String(16), nullable=False)
+    name = Column(String(200), nullable=False)
+    # A file has storage_key, size and content_type; a link has url only.
+    storage_key = Column(String(200), nullable=True)
+    url = Column(String(1000), nullable=True)
+    size = Column(Integer, nullable=True)
+    content_type = Column(String(100), nullable=True)
+    source = Column(String(16), nullable=False, default="upload", server_default="upload")  # or answer_run
+    created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
 class Enrollment(Base):
     __tablename__ = "enrollments"
     __table_args__ = (
