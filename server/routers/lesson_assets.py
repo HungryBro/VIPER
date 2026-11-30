@@ -335,21 +335,24 @@ async def require_lesson_asset_access(
     before the handler runs, and utils_io.resolve_image_path (which the handler calls,
     unmodified) only turns an id it is given into a file — it does not check who is asking.
 
-    An async dependency itself runs on the event loop, not a worker thread, so
-    `await request.body()` here is ordinary async I/O, not a second copied context.
-    Starlette caches the body the first time it is read, so the FastAPI dependency that
-    parses it into the endpoint's own Pydantic model afterward still gets it.
-    """
-    content_type = request.headers.get("content-type", "")
-    if content_type.split(";", 1)[0].strip().lower() != "application/json":
-        return  # not a JSON body: nothing here for this dependency to check
+    An async dependency itself runs on the event loop, not a worker thread, so reading the
+    body here is ordinary async I/O, not a second copied context.
 
-    declared = request.headers.get("content-length")
-    if declared and declared.isdecimal() and int(declared) > MAX_PROCESSING_BODY_BYTES:
-        raise HTTPException(status_code=413, detail="Request body too large")
-    body = await request.body()
-    if len(body) > MAX_PROCESSING_BODY_BYTES:
-        raise HTTPException(status_code=413, detail="Request body too large")
+    Every body is read and probed, whatever its Content-Type: FastAPI itself parses a
+    body as JSON whenever the Content-Type is empty or any */*+json subtype, not only
+    the exact "application/json" this dependency used to require, so gating on that
+    header left those two cases unchecked. json.loads() below is what actually decides
+    whether there was JSON to look at; a body that is not valid JSON (an /api/upload
+    multipart body, say) is simply let through here, unexamined.
+
+    The 2 MB cap (MAX_PROCESSING_BODY_BYTES) is not enforced here: FastAPI reads and
+    JSON-decodes the whole body itself, inside routing.py, before any Depends — this one
+    included — ever runs, so a dependency can reject an oversized body only after it has
+    already been read in full. main.py's limit_processing_body middleware enforces the cap
+    earlier than that, by streaming and counting the body itself, the same way
+    limit_lesson_upload already does for lesson-asset uploads.
+    """
+    body = await request.body()  # already read, size-capped and cached by that middleware
     if not body:
         return
 

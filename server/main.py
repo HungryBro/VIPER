@@ -138,6 +138,30 @@ async def limit_lesson_upload(request: Request, call_next):
     return await call_next(request)
 
 
+# FastAPI reads and JSON-decodes a request's whole body itself, inside its own routing
+# code, before any Depends (lesson_assets.require_lesson_asset_access included) runs — so a
+# dependency can only reject an oversized body after it was already read in full, and a
+# chunked body (no Content-Length) would never be capped at all. This middleware streams
+# and counts the body itself, before FastAPI gets to it, for exactly the seven processing
+# routers that dependency is wired to below.
+PROCESSING_INPUT_PREFIXES = (
+    "/api/feature/", "/api/match/", "/api/alignment/",
+    "/api/quality/", "/api/classify/", "/api/detection/", "/api/evaluation/",
+)
+
+
+@app.middleware("http")
+async def limit_processing_body(request: Request, call_next):
+    if request.method == "POST" and request.scope["path"].startswith(PROCESSING_INPUT_PREFIXES):
+        chunks = bytearray()
+        async for chunk in request.stream():
+            chunks += chunk
+            if len(chunks) > lesson_assets.MAX_PROCESSING_BODY_BYTES:
+                return JSONResponse({"detail": "Request body too large"}, status_code=413)
+        request._body = bytes(chunks)  # cached the way Starlette's own Request.body() does
+    return await call_next(request)
+
+
 app.add_middleware(
     SessionMiddleware,
     secret_key=settings.session_secret,

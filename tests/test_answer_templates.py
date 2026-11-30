@@ -418,6 +418,46 @@ def test_a_non_json_request_passes_through_unexamined(env):
     assert response.status_code == 200
 
 
+@pytest.mark.parametrize("content_type", [None, "application/merge-patch+json", "application/vnd.api+json"])
+def test_an_outsider_is_blocked_whatever_the_content_type(env, content_type):
+    # FastAPI itself parses a body as JSON when Content-Type is empty or any */*+json
+    # subtype, not only the exact "application/json" the dependency used to require, so
+    # those two cases must be checked just as strictly as the exact one.
+    asset = upload_asset(env, png_bytes())
+    body = json.dumps({"image_path": asset["file_url"]}).encode()
+    headers = {"content-type": content_type} if content_type else {}
+    before = set(private_cache_files(env))
+
+    response = env["login"]("outsider").post("/api/feature/sift", content=body, headers=headers)
+
+    assert response.status_code == 404, response.text
+    assert set(private_cache_files(env)) == before
+
+
+@pytest.mark.parametrize("content_type", [None, "application/merge-patch+json", "application/vnd.api+json"])
+def test_an_authorised_user_still_works_whatever_the_content_type(env, content_type):
+    asset = upload_asset(env, png_bytes())
+    body = json.dumps({"image_path": asset["file_url"]}).encode()
+    headers = {"content-type": content_type} if content_type else {}
+
+    response = env["login"]("a").post("/api/feature/sift", content=body, headers=headers)
+
+    assert response.status_code == 200, response.text
+
+
+def test_an_oversized_chunked_body_without_content_length_is_413(env):
+    # A generator (not bytes) makes httpx send it chunked, with no Content-Length header,
+    # so this only passes if the dependency counts bytes as it streams the body in.
+    def chunks():
+        chunk = b"x" * (64 * 1024)
+        for _ in range(40):  # 2.5 MB, over MAX_PROCESSING_BODY_BYTES
+            yield chunk
+
+    response = env["login"]("a").post("/api/feature/sift", content=chunks())
+
+    assert response.status_code == 413, response.text
+
+
 # ---- Lab-independent behaviour must be unchanged ----
 
 def test_static_uploads_and_samples_still_work_as_sift_input(env):
