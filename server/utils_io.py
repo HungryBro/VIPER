@@ -13,7 +13,7 @@ import json
 import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
-from typing import Optional
+from typing import Callable, Optional
 from fastapi import UploadFile
 
 logger = logging.getLogger(__name__)
@@ -58,6 +58,23 @@ def _inside_out(path: str) -> str:
     return real
 
 
+# Set once at app startup (server/main.py's set_lesson_asset_lookup) to map a lesson asset's
+# id to its storage/ key. Kept as a plug-in callback, not an import of the ORM models, so this
+# low-level module stays free of a dependency on server.models.
+_lesson_asset_lookup: Optional[Callable[[int], Optional[str]]] = None
+
+# Whoever is allowed to use a lesson's own file as processing input has already been checked
+# by the require_lesson_asset_access dependency (server/routers/lesson_assets.py), which runs
+# before any processing handler. This module only turns the id into a file; it never re-checks
+# who is asking (it cannot: it has no request or session here).
+_LESSON_ASSET_FILE_URL = re.compile(r"^/api/lesson-assets/(\d+)/file$")
+
+
+def set_lesson_asset_lookup(lookup: Callable[[int], Optional[str]]) -> None:
+    global _lesson_asset_lookup
+    _lesson_asset_lookup = lookup
+
+
 def resolve_image_path(p: str) -> str:
     """Map a URL or /static path sent by the frontend to its file under OUT.
 
@@ -68,6 +85,15 @@ def resolve_image_path(p: str) -> str:
         path_part = urlparse(p).path or ""
     else:
         path_part = p
+
+    asset_match = _LESSON_ASSET_FILE_URL.fullmatch(path_part)
+    if asset_match:
+        if _lesson_asset_lookup is None:
+            raise ValueError("Lesson asset lookup is not configured")
+        key = _lesson_asset_lookup(int(asset_match.group(1)))
+        if key is None:
+            raise ValueError(f"Lesson asset not found: {asset_match.group(1)}")
+        return materialize(key)
 
     if path_part.startswith("/static/"):
         rel = path_part[len("/static/"):]

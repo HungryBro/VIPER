@@ -12,7 +12,7 @@ os.environ["AUTO_CREATE_TABLES"] = "false"
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.pool import StaticPool
 
-from server.main import _ensure_template_columns, _ensure_user_columns
+from server.main import _ensure_lesson_activity_columns, _ensure_template_columns, _ensure_user_columns
 
 
 OLD_USERS_SQL = """
@@ -147,8 +147,30 @@ def test_column_helpers_skip_missing_tables():
 
     _ensure_user_columns(engine)
     _ensure_template_columns(engine)
+    _ensure_lesson_activity_columns(engine)
 
     assert inspect(engine).get_table_names() == []
+
+
+def test_lesson_activity_columns_add_answer_copied_at_to_an_old_table_and_keep_other_data():
+    # T3b-1: lesson_activities itself is new (create_all), but a database that created the
+    # table before this column existed (such as a long-lived test database) needs this ALTER.
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    with engine.begin() as connection:
+        connection.execute(text(
+            "CREATE TABLE lesson_activities (id INTEGER PRIMARY KEY, lesson_id INTEGER NOT NULL, "
+            "version INTEGER NOT NULL DEFAULT 1)"
+        ))
+        connection.execute(text("INSERT INTO lesson_activities (id, lesson_id, version) VALUES (1, 7, 3)"))
+
+    _ensure_lesson_activity_columns(engine)
+    _ensure_lesson_activity_columns(engine)
+
+    columns = {column["name"] for column in inspect(engine).get_columns("lesson_activities")}
+    assert "answer_copied_at" in columns
+    with engine.connect() as connection:
+        row = connection.execute(text("SELECT lesson_id, version, answer_copied_at FROM lesson_activities")).one()
+    assert (row.lesson_id, row.version, row.answer_copied_at) == (7, 3, None)
 
 
 def test_template_columns_add_deleted_at_null_for_existing_rows_and_keep_other_data():

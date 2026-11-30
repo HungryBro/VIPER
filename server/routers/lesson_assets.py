@@ -4,8 +4,12 @@ The files live in storage/ and are opened only through GET /api/lesson-assets/{i
 Who may see them follows the lesson itself (routers/courses.py): the course managers and
 learners with an active enrollment. An asset of a deleted lesson or course is gone.
 """
+import json
 import os
+import posixpath
+import re
 import tempfile
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
@@ -41,6 +45,19 @@ def _view(asset: LessonAsset) -> LessonAssetPublic:
 
 def _not_found() -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
+
+
+def can_read_asset(db: Session, asset: LessonAsset, user: User | None) -> bool:
+    """Whoever may open a lesson's own files: its course managers and its active learners.
+
+    Shared by GET /api/lesson-assets/{id}/file and require_lesson_asset_access (T3b-1), so
+    there is exactly one place this rule is written.
+    """
+    try:
+        _, course = _get_visible_lesson(db, asset.lesson_id, user)
+    except HTTPException:
+        return False
+    return _can_read(db, course, user)
 
 
 def _readable_lesson(db: Session, lesson_id: int, user: User | None) -> tuple[Lesson, Course]:
@@ -188,7 +205,8 @@ def get_lesson_asset_file(
     db: Session = Depends(get_db),
 ):
     asset = _live_asset(db, asset_id)
-    _readable_lesson(db, asset.lesson_id, user)
+    if not can_read_asset(db, asset, user):
+        raise _not_found()
     if not asset.storage_key:
         raise _not_found()
     try:
@@ -237,3 +255,129 @@ def delete_lesson_asset(
         status_code=status.HTTP_204_NO_CONTENT,
     )
     db.commit()
+
+
+# ---- ไฟล์ของบทเป็น input ของ handler ประมวลผล (T3b-1) ----
+
+MAX_PROCESSING_BODY_BYTES = 2 * 1024 * 1024  # a processing request is JSON paths, never a file
+
+# Matches server/main.py's limit_lesson_upload / hide_private_cache style: the path part of
+# either a bare path or a full URL, so "/api/lesson-assets/5/file" and
+# "http://localhost:8000/api/lesson-assets/5/file" are both recognised.
+_ASSET_FILE_PATH = re.compile(r"^/api/lesson-assets/(\d+)/file$")
+
+
+def _strings_in(value: object):
+    """Every string leaf of a parsed JSON body, however deeply nested."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _strings_in(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings_in(item)
+
+
+def _asset_id_in(value: str) -> int | None:
+    try:
+        path = urlsplit(value).path
+    except ValueError:
+        return None
+    match = _ASSET_FILE_PATH.fullmatch(path)
+    return int(match.group(1)) if match else None
+
+
+def _private_cache_key(value: str) -> str | None:
+    """The storage/ key a /static/private/... URL or an outputs/private/... path names.
+
+    None for anything else. Normalised the same way main.py's hide_private_cache middleware
+    is, so a client cannot dodge this with "//", ".", ".." or a different letter case.
+    """
+    try:
+        candidate = urlsplit(value).path or value
+    except ValueError:
+        return None
+
+    normalized = posixpath.normpath("/" + candidate.lstrip("/"))
+    if normalized.casefold() in ("/static/private", "/static/private/") or normalized.casefold().startswith(
+        "/static/private/"
+    ):
+        key = normalized[len("/static/private/"):]
+        return key or None
+
+    if os.path.isabs(candidate):
+        private_root = os.path.realpath(utils_io.PRIVATE_CACHE_DIR)
+        real = os.path.realpath(candidate)
+        if real != private_root and os.path.commonpath([real, private_root]) == private_root:
+            return os.path.relpath(real, private_root).replace(os.sep, "/")
+    return None
+
+
+async def require_lesson_asset_access(
+    request: Request,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+) -> None:
+    """Lets a lesson's own files (its /api/lesson-assets/{id}/file URL, or the
+    outputs/private/ cache copy a handler's own response named) be used as input to the
+    processing endpoints (features, matching, alignment, quality, classification, detection,
+    evaluation) — but only by someone who may read that lesson: its managers, its active
+    learners. Raises 404 otherwise, so a path's mere existence is never confirmed to anyone
+    else, the same as every other lesson-asset lookup in this file.
+
+    This is async, not a plain (sync) dependency, on purpose: FastAPI runs a sync
+    dependency's call and the sync endpoint's call as two separate threadpool hops, each
+    over its own copy of the current contextvars context (confirmed directly: a ContextVar
+    set inside the dependency's call is not visible inside the endpoint's, even run on the
+    same request). A value cannot be smuggled to the handler that way. This dependency does
+    not try to: it resolves and checks every lesson-asset reference in the body itself,
+    before the handler runs, and utils_io.resolve_image_path (which the handler calls,
+    unmodified) only turns an id it is given into a file — it does not check who is asking.
+
+    An async dependency itself runs on the event loop, not a worker thread, so
+    `await request.body()` here is ordinary async I/O, not a second copied context.
+    Starlette caches the body the first time it is read, so the FastAPI dependency that
+    parses it into the endpoint's own Pydantic model afterward still gets it.
+    """
+    content_type = request.headers.get("content-type", "")
+    if content_type.split(";", 1)[0].strip().lower() != "application/json":
+        return  # not a JSON body: nothing here for this dependency to check
+
+    declared = request.headers.get("content-length")
+    if declared and declared.isdecimal() and int(declared) > MAX_PROCESSING_BODY_BYTES:
+        raise HTTPException(status_code=413, detail="Request body too large")
+    body = await request.body()
+    if len(body) > MAX_PROCESSING_BODY_BYTES:
+        raise HTTPException(status_code=413, detail="Request body too large")
+    if not body:
+        return
+
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        return  # not valid JSON: the endpoint's own body parsing answers for that, not this
+
+    asset_ids: set[int] = set()
+    storage_keys: set[str] = set()
+    for value in _strings_in(payload):
+        asset_id = _asset_id_in(value)
+        if asset_id is not None:
+            asset_ids.add(asset_id)
+            continue
+        key = _private_cache_key(value)
+        if key is not None:
+            storage_keys.add(key)
+    if not asset_ids and not storage_keys:
+        return
+
+    for asset_id in asset_ids:
+        asset = db.scalar(select(LessonAsset).where(LessonAsset.id == asset_id, LessonAsset.deleted_at.is_(None)))
+        if asset is None or not can_read_asset(db, asset, user):
+            raise _not_found()
+    for key in storage_keys:
+        asset = db.scalar(
+            select(LessonAsset).where(LessonAsset.storage_key == key, LessonAsset.deleted_at.is_(None))
+        )
+        if asset is None or not can_read_asset(db, asset, user):
+            raise _not_found()

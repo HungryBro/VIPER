@@ -81,12 +81,30 @@ def _ensure_template_columns(bind: Engine | None = None) -> None:
         ))
 
 
+def _ensure_lesson_activity_columns(bind: Engine | None = None) -> None:
+    """Add LessonActivity fields introduced after a database already has the table.
+
+    lesson_activities itself is created fresh by create_all (todo T3); this only matters for
+    a database (such as a test or temporary one) that created the table before a later
+    column, such as answer_copied_at (T3b-1), existed.
+    """
+    bind = engine if bind is None else bind
+    inspector = inspect(bind)
+    if "lesson_activities" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("lesson_activities")}
+    if "answer_copied_at" not in columns:
+        with bind.begin() as connection:
+            connection.execute(text("ALTER TABLE lesson_activities ADD COLUMN answer_copied_at TIMESTAMP WITH TIME ZONE"))
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     if settings.auto_create_tables:
         models.Base.metadata.create_all(bind=engine)
         _ensure_user_columns()
         _ensure_template_columns()
+        _ensure_lesson_activity_columns()
         with SessionLocal() as db:
             ensure_official_template_records(db)
     yield
@@ -140,6 +158,32 @@ app.add_middleware(
 
 ensure_dirs(UPLOAD_DIR)
 
+
+def _lesson_asset_storage_key(asset_id: int) -> str | None:
+    """storage_key of a live lesson asset, for utils_io.resolve_image_path (T3b-1).
+
+    A short-lived session of its own: resolve_image_path is called from inside the
+    processing handlers, which already hold their own request-scoped db session, and this
+    runs independently of that. Permission was already checked by
+    lesson_assets.require_lesson_asset_access before the handler started.
+
+    Goes through app.dependency_overrides for get_db (falling back to get_db itself), the
+    same as FastAPI resolving Depends(get_db) would, so a test that overrides get_db with
+    its own engine (as every test in this project does) is read from correctly here too,
+    not from the real SessionLocal/engine.
+    """
+    session_dependency = app.dependency_overrides.get(get_db, get_db)
+    db_generator = session_dependency()
+    db = next(db_generator)
+    try:
+        asset = db.get(models.LessonAsset, asset_id)
+        return asset.storage_key if asset is not None and asset.deleted_at is None else None
+    finally:
+        db_generator.close()
+
+
+utils_io.set_lesson_asset_lookup(_lesson_asset_storage_key)
+
 # F3: /api/upload limits. 200 MB per file covers model weights (.pt/.pth) for the U-Net node;
 # 200 files and 1 GB per request leave room for a YOLO dataset picked in Multi Image Input.
 MAX_UPLOAD_FILE_BYTES = 200 * 1024 * 1024
@@ -187,13 +231,17 @@ app.include_router(lesson_assets.router)
 app.include_router(lesson_activities.router)
 app.include_router(lesson_activities.answer_template_router)
 processing_audit_required = [Depends(audit_processing_activity)]
-app.include_router(features.router,       prefix="/api/feature", dependencies=processing_audit_required)
-app.include_router(matching.router,       prefix="/api/match", dependencies=processing_audit_required)
-app.include_router(alignment.router,      prefix="/api/alignment", dependencies=processing_audit_required)
-app.include_router(quality.router,        prefix="/api/quality", dependencies=processing_audit_required)
-app.include_router(classification.router, prefix="/api/classify", dependencies=processing_audit_required)
-app.include_router(detection.router,      prefix="/api/detection", dependencies=processing_audit_required)
-app.include_router(evaluation.router,     prefix="/api/evaluation", dependencies=processing_audit_required)
+# The lesson-asset check runs first (T3b-1): it must reject before audit_processing_activity
+# starts timing the request, and well before the handler itself runs. Not on /api/upload,
+# which takes multipart files, never the JSON a lesson-asset reference would appear in.
+processing_input_required = [Depends(lesson_assets.require_lesson_asset_access), *processing_audit_required]
+app.include_router(features.router,       prefix="/api/feature", dependencies=processing_input_required)
+app.include_router(matching.router,       prefix="/api/match", dependencies=processing_input_required)
+app.include_router(alignment.router,      prefix="/api/alignment", dependencies=processing_input_required)
+app.include_router(quality.router,        prefix="/api/quality", dependencies=processing_input_required)
+app.include_router(classification.router, prefix="/api/classify", dependencies=processing_input_required)
+app.include_router(detection.router,      prefix="/api/detection", dependencies=processing_input_required)
+app.include_router(evaluation.router,     prefix="/api/evaluation", dependencies=processing_input_required)
 # app.include_router(enhancement.router,    prefix="/api/enhancement")
 # app.include_router(restoration.router,    prefix="/api/restoration")
 # app.include_router(segmentation.router,   prefix="/api/segmentation")
