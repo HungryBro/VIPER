@@ -499,21 +499,58 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 - T4 (หน้าออกแบบ) และ T6 (UI ผู้เรียน) — ยังไม่เริ่มตามที่สั่งห้าม
 
 
-### [ ] T4 UI: ผู้สอนออกแบบ Lab ของบท
+### [x] T4 UI: ผู้สอนออกแบบ Lab ของบท
 - เกณฑ์รับ
-  - [ ] ปุ่ม "ออกแบบ Lab" ใน `/teach/:id` (ทั้งระดับบทและระดับคอร์ส ที่ตอนนี้ปิดด้วย `LAB_DESIGNER_LATER`) เปิดหน้าหรือ modal ออกแบบของบท
-  - [ ] ปุ่ม "สร้างเฉลยใน Lab" หรือ "แก้เฉลยใน Lab" (ใช้โหมดเฉลยจาก T3b) ถ้า Template เฉลยใหม่กว่าสำเนาที่ใช้อยู่ ให้แสดงปุ่ม "อัปเดตเฉลยจาก Template" พร้อมหน้ายืนยัน "เฉลยจะเปลี่ยนเป็น version N+1 งานที่ส่งแล้วยังคงคะแนนเดิม" (ไม่มีรายการให้เลือก Template แบบ Private ปกติแล้ว)
-  - [ ] ถ้าเฉลยมีโหนด input แต่ `input_refs` ว่าง ให้เตือน "เฉลยนี้ไม่มีภาพ input กรุณาแก้เฉลยใน Lab แล้วเลือกไฟล์ของบท"
-  - [ ] พรีวิวเฉลยแบบอ่านอย่างเดียว ใช้ React Flow ที่มีอยู่และไม่ต้องรัน:
-    - คลิกโหนดแล้วสลับ ซ่อน / แสดงแบบล็อก / แสดงแบบแก้ได้
-    - มีป้ายสีบอกสถานะ และปุ่ม "ซ่อนทั้งหมด" กับ "แสดงทั้งหมด (ล็อก)"
-  - [ ] เลือกชนิดโหนดในคลังเป็น checkbox ตามกลุ่ม ค่าเริ่มต้นไม่ติ๊กเลย ถ้ามีชนิดของโหนดที่ซ่อนแต่ไม่อยู่ในคลัง ให้เตือนสีเหลือง "ผู้เรียนจะเพิ่มโหนด X ไม่ได้"
-  - [ ] ช่องโจทย์ (Markdown พร้อมพรีวิว), รายการคำใบ้ (เพิ่ม ลบ เรียง), น้ำหนักโครงสร้างและผลลัพธ์ (รวม 100), ช่วงคลาดเคลื่อนรายโหนด (ค่าเริ่มต้น 10, โหนดเทรน 15 และ flannmatcher 25 ตาม plan ข้อ 26), ช่วงคะแนน (แสดงค่าเริ่มต้นของระบบไว้เป็น placeholder) และเวลาตรวจ (ว่าง = ใช้ค่าของ admin)
-  - [ ] ปุ่ม "เอา Lab ออกจากบท" พร้อมกล่องยืนยันที่บอกจำนวนงานที่ส่งแล้ว (Q32)
-  - [ ] ถ้าออกจากหน้าโดยยังไม่บันทึก ให้ถามก่อนเหมือน LessonEditor
+  - [x] ปุ่ม "ออกแบบ Lab" ใน `/teach/:id` (ทั้งระดับบทและระดับคอร์ส ที่ตอนนี้ปิดด้วย `LAB_DESIGNER_LATER`) เปิดหน้าหรือ modal ออกแบบของบท
+  - [x] ปุ่ม "สร้างเฉลยใน Lab" หรือ "แก้เฉลยใน Lab" (ใช้โหมดเฉลยจาก T3b) ถ้า Template เฉลยใหม่กว่าสำเนาที่ใช้อยู่ ให้แสดงปุ่ม "อัปเดตเฉลยจาก Template" พร้อมหน้ายืนยัน "เฉลยจะเปลี่ยนเป็น version N+1 งานที่ส่งแล้วยังคงคะแนนเดิม" (ไม่มีรายการให้เลือก Template แบบ Private ปกติแล้ว)
+  - [x] ถ้าเฉลยมีโหนด input แต่ `input_refs` ว่าง ให้เตือน "เฉลยนี้ไม่มีภาพ input กรุณาแก้เฉลยใน Lab แล้วเลือกไฟล์ของบท"
+  - [x] พรีวิวเฉลยแบบอ่านอย่างเดียว ใช้ React Flow ที่มีอยู่และไม่ต้องรัน (`AnswerPreview.tsx`, T4b):
+    - คลิกโหนดแล้วสลับ ซ่อน / แสดงแบบล็อก / แสดงแบบแก้ได้ (คีย์บอร์ด Enter/Space ใช้ได้ด้วย)
+    - มีป้ายสีบอกสถานะ (เทา/น้ำเงิน/เขียว พร้อมข้อความเสมอ) และปุ่ม "ซ่อนทั้งหมด" กับ "แสดงทั้งหมด (ล็อก)"
+  - [x] เลือกชนิดโหนดในคลังเป็น checkbox ตามกลุ่ม ค่าเริ่มต้นไม่ติ๊กเลย ถ้ามีชนิดของโหนดที่ซ่อนแต่ไม่อยู่ในคลัง ให้เตือนสีเหลือง "ผู้เรียนจะเพิ่มโหนด X ไม่ได้"
+  - [x] ช่องโจทย์ (Markdown พร้อมพรีวิว), รายการคำใบ้ (เพิ่ม ลบ เรียง), น้ำหนักโครงสร้างและผลลัพธ์ (รวม 100), ช่วงคลาดเคลื่อนรายโหนด (placeholder จาก `effective_tolerances`), ช่วงคะแนน (placeholder จาก `effective_score_bands`/`effective_max_score`) และเวลาตรวจ (ว่าง = ใช้ค่าของ admin)
+  - [x] ปุ่ม "เอา Lab ออกจากบท" พร้อมกล่องยืนยันที่บอกข้อความ Q32 (จำนวนงานที่ส่งแล้วเป็น 0 เสมอจนกว่าจะมีตาราง submissions — คอมเมนต์ `// T9: แสดงจำนวนงานที่ส่งแล้ว` ไว้ในโค้ดแล้ว)
+  - [x] ถ้าออกจากหน้าโดยยังไม่บันทึก ให้ถามก่อนเหมือน LessonEditor (`useBlocker` ของ react-router v7 ร่วมกับ `beforeunload`)
 - ตรวจ: ผู้สอนเลือกเฉลย → ตั้งโหนด 2 ตัวเป็นล็อก → เลือกคลัง → เขียนโจทย์และคำใบ้ 2 ข้อ → บันทึก → reload แล้วค่าต้องคงอยู่ ผู้สอนอีกคนเปิดหน้านี้ไม่ได้
-- ไฟล์: `src/platform/pages/TeachPage.tsx` (หรือไฟล์ใหม่ `LessonLabDesigner.tsx`), `src/lib/learningApi.ts`, `src/platform/types.ts`, `scripts/ui_checks_phase3.py`
-- ขึ้นกับ: T3 · ขนาด: L (ถ้าเกิน 5 ไฟล์ ให้แยกพรีวิวโหนดเป็น T4b)
+- ไฟล์: `src/platform/pages/TeachPage.tsx`, `src/platform/pages/LessonLabDesigner.tsx` (ใหม่), `src/platform/AnswerPreview.tsx`/`nodeState.ts` (ใหม่, T4b), `src/platform/openAnswerInLab.ts` (ใหม่, ดึงออกมาใช้ร่วมกับ T3b-2), `src/lib/learningApi.ts`, `src/platform/types.ts`, `src/routes.tsx`, `scripts/ui_checks_phase3.py`
+- ขึ้นกับ: T3 · ขนาด: L → เกิน 5 ไฟล์ แยกพรีวิวโหนดเป็น T4b ตามที่กำหนด (ผลตรวจรวมอยู่ด้านล่าง ไม่แยกหัวข้อ เพราะตรวจพร้อมกันเป็นชิ้นเดียว)
+
+#### ผลตรวจ T4 (1 ธ.ค. 2569, branch `lesson-lab`, ต่อจาก `ab5a277f`)
+
+**UI ที่ทำ**
+- `src/routes.tsx`: route ใหม่ `/teach/:courseId/lessons/:lessonId/lab` → `TeachLessonLabRoute` (สิทธิ์แบบเดียวกับ `TeachCourseRoute`: `TeachGuard` + `course.canManage`)
+- `src/platform/openAnswerInLab.ts` (ใหม่): ดึง logic เปิดโหมดเฉลยออกจาก `TeachPage.tsx` ให้ `LessonLabDesigner.tsx` เรียกใช้ร่วมกัน (กลไกเดียวกันตามที่สั่ง ไม่สร้างจุดเปิดใหม่)
+- `src/platform/pages/TeachPage.tsx`: Badge แถวบทเปลี่ยนเป็น `Lab v{version}` เมื่อมี `activitySummary`, ปุ่ม icon "ออกแบบ Lab" (aria-label ตามสเปก) ทุกแถว, ปุ่มระดับคอร์สเปิด `LabDesignerLessonPicker` (Modal รายชื่อบท ลิงก์ไปหน้าออกแบบของบทนั้น) — ปุ่มที่หน้า `/teach` (TeachHome) ยังปิดด้วย `LAB_DESIGNER_LATER` เหมือนเดิมตามที่สั่งห้ามแตะ
+- `src/platform/pages/LessonLabDesigner.tsx` (ใหม่, ไฟล์หลัก): โหลด course+lesson+activity+answerTemplate ขนาน, ไม่เรียก GET/PUT ของ activity เลยถ้า `!course.canManage` (เช็กก่อน useEffect ของ activity ทำงาน), ฟอร์มทุกช่องเป็น string เทียบกับ baseline แบบ normalize แล้วคำนวณ diff ส่งเฉพาะ field ที่เปลี่ยนจริงให้ `updateLessonActivity`
+- `src/platform/AnswerPreview.tsx` + `nodeState.ts` + `styles/AnswerPreview.css` (ใหม่, แยกเป็น **T4b** ตามเกณฑ์ไฟล์เกิน 5): พรีวิวด้วย React Flow จริง (`nodesDraggable=false`, `nodesConnectable=false`, node type เดียว `answerPreview` อ่าน label จาก `nodeCatalog`) ป้ายสถานะใช้ `Badge` ของแพลตฟอร์ม (neutral/blue/teal) จึงมีทั้งสีและข้อความเสมอ
+- `src/lib/learningApi.ts`/`types.ts`: เพิ่ม `getLessonActivity` (404→null, role≠manager→`AnswerAccessError`), `updateLessonActivity` (ส่งเฉพาะ field ที่มีใน `changes`), `deleteLessonActivity`, และเปลี่ยน `useAsLessonAnswer` ให้คืน `LessonActivityDetail` แทน `void` (ผู้เรียกเดิมใน T3b-2 ไม่พัง เพราะไม่เคยใช้ return value)
+
+**บั๊กที่พบระหว่างทำและแก้แล้ว**
+1. **React Flow กลืน click จริงของเมาส์บนโหนดพรีวิว** เมื่อตั้ง `elementsSelectable={false}` — คลิกผ่าน Playwright (`force=True`) และคลิกเมาส์จริงในเบราว์เซอร์ไม่ถึง `onClick` ของโหนดเลย (แต่ JS `dispatchEvent` ตรงๆ ใช้ได้ ชี้ว่าเป็นที่ React Flow ดัก pointerdown ไว้) ตัดเงื่อนไขนี้ออก (ไม่จำเป็นอยู่แล้ว เพราะไม่ได้ใช้สไตล์ selected ของ React Flow) คลิกจริงกลับมาใช้ได้ปกติทั้งใน Playwright และเบราว์เซอร์จริง
+2. **ขนาดที่แตะได้ของ checkbox คลังโหนดต่ำกว่า 32px** (เดิม label สูงแค่ 16.5px) — เพิ่ม `styles/LessonLabDesigner.css` ตั้ง `min-height: 32px` ให้ label ของทุก checkbox ยืนยันด้วย `getBoundingClientRect` ทั้งที่ 1440 และ 375
+
+**ผลตรวจอัตโนมัติ**
+- `npx tsc -b` ไม่มี error · `scripts/check.sh` = CHECK PASS (BE 730, SURF ล้ม 15 เท่าเดิม, FE lint/build ผ่าน) · `ui_checks.py` 19/19 (ข้าม A4e/A4f) · `ui_checks_touch.py` 19/19 · `ui_checks_phase3.py` **54/54** (34 เดิม + 20 ใหม่: ปุ่มออกแบบ Lab ครบทุกแถว + badge version, คลิก/คีย์บอร์ดวนสถานะครบ 3 แบบ, ซ่อน/แสดงทั้งหมดใช้ได้, คำเตือนคลังขึ้น-หายตรงกับโหนดที่ระบุ, น้ำหนักไม่ครบ 100 ปิดปุ่มบันทึกแล้วเปิดคืนเมื่อครบ, PUT ส่งเฉพาะ field ที่เปลี่ยนจริง (ดักค่าจาก route แล้วเทียบ keys), ถามก่อนออกจากหน้าที่ยังไม่บันทึก (ดักข้อความ dialog), ผู้ที่ไม่ใช่ผู้จัดการเห็น Empty)
+
+**ผลตรวจเบราว์เซอร์จริง (uvicorn ไม่ใช้ `--reload` ต่อ `viper_course_tmp`, vite `http://localhost:5173` — เหตุผลเดียวกับ T3b-2 เรื่อง `[::1]` กับ CORS/cookie — บัญชี 102/103 ตรวจ `/api/auth/me` ก่อนทุกครั้ง ใช้บทเรียนที่ 2 (lesson 77, มีเฉลย image-input×2→SIFT×2→FLANN→Homography จาก T3b-2) และบทเรียนที่ 1 (lesson 76) สำหรับภาพหน้าจอ):**
+1. ตั้งโหนด 2 ตัว (image-input ทั้งคู่) เป็นล็อกในพรีวิวจริง badge ขึ้น "แสดงแบบล็อก" ถูกต้อง
+2. ติ๊กกลุ่ม Feature Extraction ไม่ติ๊ก Matching → เห็นคำเตือน "ผู้เรียนจะเพิ่มโหนด FLANN Matcher ไม่ได้ · ผู้เรียนจะเพิ่มโหนด Homography Align ไม่ได้" (สองคำเพราะ Object Alignment ก็ไม่ได้ติ๊กด้วย ตรงตามกติกาจริง ไม่ใช่แค่ FLANN)
+3. เขียนโจทย์พร้อมดูพรีวิว Markdown, เพิ่มคำใบ้ 2 ข้อแล้วสลับลำดับด้วยปุ่มเลื่อน, ตั้งน้ำหนัก 30/70, ตั้ง tolerance ของ FLANN เป็น 20 → บันทึกสำเร็จ (toast "บันทึก Lab ของบทนี้แล้ว") ตรวจ response ของ `PUT /api/lessons/77/activity` จริง: `node_states` ล็อกถูกโหนด, `allowed_node_types: ["sift","surf","orb"]`, `hints` เรียงตามที่สลับ, `weights: {structure:30,result:70}`, `tolerances: {...:20.0}`, **`warnings: ["flannmatcher","homography-align"]` ตรงกับที่ client แสดงทุกตัวอักษร**
+4. reload หน้า → ทุกค่าที่ตั้งไว้ (น้ำหนัก, tolerance, คำใบ้ตามลำดับ, โจทย์, checkbox คลัง) คงอยู่ครบ (ยืนยันด้วย JS อ่านค่า input ตรงๆ)
+5. แก้โหนดอีกจุดโดยยังไม่บันทึกแล้วกด "กลับหน้าคอร์ส" → URL ไม่เปลี่ยน (กล่องยืนยัน native ถูกเรียกและปฏิเสธการออกจากหน้าเป็นค่าเริ่มต้นของเบราว์เซอร์ตามที่คาด ตรงกับที่ `ui_checks_phase3.py` ดักข้อความ "ทิ้งการแก้ไขที่ยังไม่บันทึก?" ได้จริงในข้อก่อนหน้า)
+6. "แก้เฉลยใน Lab" → ลบโหนดทดสอบเก่าที่หลงเหลือจากรอบตรวจ T3b-2 (ภาพ `/static/samples/...` ที่เคยทำให้ 422) ออกจาก canvas → "เก็บเฉลย" สำเร็จ → กลับหน้าออกแบบเห็นปุ่ม "อัปเดตเฉลยจาก Template" → ยืนยัน Modal (ข้อความตรงสเปกทุกคำ) → toast "อัปเดตเฉลยเป็น version 2 แล้ว" หน้าแสดง "version 2" และ node_states ของโหนดที่ id+type ตรงกัน (image-input ทั้งคู่) ยังคงเป็นล็อกตามที่ server คงค่าไว้ให้
+7. "เอา Lab ออกจากบท" → ยืนยัน → กลับ `/teach/57` อัตโนมัติ, badge ของบทนั้นกลับเป็น "ยังไม่มี Lab" และ `GET /api/lessons/77/activity` ได้ **404** จริง (ยืนยันด้วย fetch)
+8. ผู้สอนอีกคน (teacherb, 103) ยิง `PUT /api/lessons/76/activity` และ `GET .../activity` ตรงๆ ผ่าน curl (ไม่ผ่าน browser pane เพื่อไม่แตะ session ของ browser pane) ได้ **403**/**404** ตามลำดับ และ `GET /api/courses/57` ของ teacherb ได้ `can_manage: false` ตรงกับเงื่อนไขที่ `LessonLabDesigner` ใช้ตัดสินใจแสดง Empty — **ไม่ได้ถ่ายภาพหน้า Empty จริงของ teacherb ในเบราว์เซอร์**: เบราว์เซอร์ที่ใช้ตรวจมี cookie `viper_session` เป็น HttpOnly ติดตัวจากการ login จริงของผู้ใช้ก่อนหน้านี้ ทำให้ `document.cookie = ...` เขียนทับเพื่อสลับบัญชีไม่ได้อีก (เบราว์เซอร์บล็อกการเขียนทับคุกกี้ HttpOnly ด้วย JS ตามสเปก) จึงยืนยันด้วย curl ตรงไปที่ backend แทน ประกอบกับเทสต์อัตโนมัติ (ui_checks_phase3.py, มี canManage:false จำลองไว้) ที่ยืนยันแล้วว่าโค้ดฝั่ง client แสดง Empty "ไม่มีสิทธิ์" ถูกต้องเมื่อ `canManage` เป็น false
+
+**ภาพหน้าจอ** (1440 และ 375, ทั้งสองธีม, วัด contrast/ขนาดที่แตะได้ด้วย JS):
+- ป้ายสถานะ (ซ่อน/ล็อก/แก้ได้) contrast ≥ 4.5:1 ทั้งสองธีม (มืด 6.5–6.8:1, สว่าง 4.7–5.5:1)
+- ขนาดที่แตะได้ของ checkbox คลังโหนดและปุ่มเลื่อน/ลบคำใบ้ = 32×32px ทั้งสองขนาดจอ (แก้บั๊ก #2 ข้างบนแล้ว)
+- ที่ 375px ไม่มี scroll แนวนอนนอกกรอบพรีวิว (`scrollWidth === clientWidth === 375`) Modal "เอา Lab ออกจากบท" พอดีจอ
+
+**ยังไม่ได้ตรวจ**
+- การแก้ activity พร้อมกันหลายคำขอ (race) บน PostgreSQL จริง
+- ภาพหน้าจอ Empty "ไม่มีสิทธิ์" ของผู้สอนอีกคนในเบราว์เซอร์จริง (ติดข้อจำกัดคุกกี้ HttpOnly ตามที่อธิบายข้างบน ยืนยันด้วย curl + เทสต์อัตโนมัติแทน)
+- T5 (draft/งานเทรนใน DB) และ T6 (UI ผู้เรียน) — ยังไม่เริ่มตามที่สั่งห้าม
 
 ### [ ] T5 ★ Backend: draft และงานเทรนที่เก็บใน DB
 - เกณฑ์รับ
