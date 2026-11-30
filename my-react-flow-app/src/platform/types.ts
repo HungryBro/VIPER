@@ -1,6 +1,7 @@
 // type ข้อมูลระบบเรียนรู้ (คอร์ส บทเรียน งานที่ส่ง คะแนน ประกาศ การแจ้งเตือน) T18
 // โครงตรงกับข้อมูลใน mockup v2 (outputs/viper-learning-v2/src/platform.mjs) แต่ id เป็น string ทั้งหมด
 // และเวลาเป็น ISO string; ใช้ผ่าน src/lib/learningApi.ts เท่านั้น (ดูหมายเหตุในไฟล์นั้น)
+import type { WorkflowDocument } from '../lib/templateApi';
 
 export type CourseStatus = 'draft' | 'published' | 'archived';
 
@@ -63,6 +64,56 @@ export type LessonActivity = {
   dueAt: string | null;
   version: number;
 };
+
+// ---- Lab ของบท: หน้าออกแบบของผู้สอน (ActivityManagerView ใน server/schemas.py, T4) ----
+export type NodeState = 'hidden' | 'locked' | 'editable';
+
+export type LessonActivityInputRef = { nodeId: string; key: string; url: string | null };
+
+export type LessonActivityWeights = { structure: number; result: number };
+
+// [เปอร์เซ็นต์ขั้นต่ำ, คะแนน] เรียงเปอร์เซ็นต์จากมากไปน้อย
+export type ScoreBand = [number, number];
+
+// สิ่งที่ผู้จัดการบทเห็นที่หน้าออกแบบ Lab (GET /api/lessons/{id}/activity, role "manager")
+export type LessonActivityDetail = {
+  lessonId: string;
+  version: number;
+  sourceTemplateId: string | null;
+  answerCopiedAt: string | null;
+  answerWorkflow: WorkflowDocument;
+  inputRefs: LessonActivityInputRef[];
+  nodeStates: Record<string, NodeState>;
+  allowedNodeTypes: string[];
+  instructionsMd: string;
+  hints: string[];
+  weights: LessonActivityWeights;
+  tolerances: Record<string, number>;
+  effectiveTolerances: Record<string, number>;
+  scoreBands: ScoreBand[] | null;
+  maxScore: number | null;
+  effectiveScoreBands: ScoreBand[];
+  effectiveMaxScore: number;
+  timeoutMinutes: number | null;
+  epochLimit: number | null;
+  referenceStatus: 'pending' | 'running' | 'done' | 'failed';
+  warnings: string[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+// ส่งเฉพาะ field ที่เปลี่ยนไป PUT /api/lessons/{id}/activity (null ได้เฉพาะ scoreBands/maxScore/timeoutMinutes)
+export type LessonActivityChanges = Partial<{
+  nodeStates: Record<string, NodeState>;
+  allowedNodeTypes: string[];
+  instructionsMd: string;
+  hints: string[];
+  weights: LessonActivityWeights;
+  tolerances: Record<string, number>;
+  scoreBands: ScoreBand[] | null;
+  maxScore: number | null;
+  timeoutMinutes: number | null;
+}>;
 
 // ส่วนของบทเรียนที่ผู้ยังไม่ลงทะเบียนเห็นได้ (หน้าล็อก)
 export type LessonAssetKind = 'image' | 'dataset' | 'model' | 'document' | 'link';

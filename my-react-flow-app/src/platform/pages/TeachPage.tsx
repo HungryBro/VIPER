@@ -18,6 +18,7 @@ import {
   Plus,
   Save,
   Trash2,
+  Wrench,
 } from 'lucide-react';
 
 import { useAuth } from '../../auth/AuthContext';
@@ -26,7 +27,6 @@ import {
   createLesson,
   deleteCourse,
   deleteLesson,
-  getAnswerTemplate,
   getCourse,
   listEnrollments,
   listLessons,
@@ -36,7 +36,7 @@ import {
   updateCourse,
   updateLesson,
 } from '../../lib/learningApi';
-import { labBridge } from '../labBridge';
+import { openAnswerInLab } from '../openAnswerInLab';
 import { canTeach, isAdmin } from '../permissions';
 import { errorText, num, useLoaded } from '../useLoaded';
 import { LessonAssetsSection } from '../LessonAssets';
@@ -44,6 +44,7 @@ import { useToast } from '../toast';
 import { courseStatusBadge, type Course, type CourseStatus, type Lesson, type LessonLevel } from '../types';
 import { Badge, Button, Empty, Markdown, Modal, cx, time } from '../ui';
 import { CourseTabs } from './CoursesPage';
+import LessonLabDesigner from './LessonLabDesigner';
 
 // ตอนนี้ไม่มีที่ใช้ในหน้านี้ เก็บไว้ใช้กับปุ่มของระบบที่ยังไม่มี
 const COMING_LATER = 'ระบบคอร์สจะเพิ่มภายหลัง';
@@ -355,16 +356,11 @@ function LessonSection({ courseId, onChanged }: { courseId: string; onChanged: (
   const [busy, setBusy] = useState(false);
   // เปิดโหมดเฉลยใน Lab (T3b-2): ไม่ผ่าน run()/reload() เพราะไม่แก้ข้อมูลบทเรียน
   const [openingAnswerFor, setOpeningAnswerFor] = useState<string | null>(null);
-  const openAnswerInLab = async (lesson: Lesson) => {
+  const openAnswerForLesson = async (lesson: Lesson) => {
     if (openingAnswerFor) return;
     setOpeningAnswerFor(lesson.id);
     try {
-      const detail = await getAnswerTemplate(lesson.id);
-      labBridge.pushAnswer({
-        template: detail ? { name: detail.name, workflow: detail.workflow } : null,
-        lessonContext: { mode: 'answer', lessonId: lesson.id, lessonTitle: lesson.title, courseId },
-      });
-      navigate('/lab');
+      await openAnswerInLab(navigate, { lessonId: lesson.id, lessonTitle: lesson.title, courseId });
     } catch (failure) {
       report(failure);
     } finally {
@@ -422,15 +418,23 @@ function LessonSection({ courseId, onChanged }: { courseId: string; onChanged: (
               {lesson.subtitle || 'ยังไม่มีคำโปรย'} · {lesson.minutes} นาที
             </p>
           </div>
-          <Badge>ยังไม่มี Lab</Badge>
+          <Badge>{lesson.activitySummary ? `Lab v${lesson.activitySummary.version}` : 'ยังไม่มี Lab'}</Badge>
           <div className="row-actions">
+            <Link
+              className="icon-btn"
+              aria-label={`ออกแบบ Lab ของ ${lesson.title}`}
+              title="ออกแบบ Lab"
+              to={`/teach/${courseId}/lessons/${lesson.id}/lab`}
+            >
+              <Wrench size={15} />
+            </Link>
             <button
               type="button"
               className="icon-btn"
               aria-label={`เฉลยใน Lab ของ ${lesson.title}`}
               title="เฉลยใน Lab"
               disabled={openingAnswerFor === lesson.id}
-              onClick={() => void openAnswerInLab(lesson)}
+              onClick={() => void openAnswerForLesson(lesson)}
             >
               <Play size={15} />
             </button>
@@ -706,10 +710,48 @@ function EnrollmentSection({ courseId }: { courseId: string }) {
   );
 }
 
+// เลือกบทที่จะออกแบบ Lab (ปุ่ม "ออกแบบ Lab" ระดับคอร์ส, T4) ลิงก์แต่ละแถวไปหน้าออกแบบของบทนั้น
+function LabDesignerLessonPicker({ courseId, onClose }: { courseId: string; onClose: () => void }) {
+  const lessons = useLoaded(() => listLessons(courseId), 'โหลดบทเรียนไม่สำเร็จ');
+  return (
+    <Modal title="ออกแบบ Lab ของบทไหน" onClose={onClose}>
+      <div className="modal-body">
+        {lessons.loading && <p className="muted small" role="status">กำลังโหลด...</p>}
+        {lessons.error && <div className="validation-message" role="alert">{lessons.error}</div>}
+        {!lessons.loading && !lessons.error && !lessons.data?.length && (
+          <p className="muted small">บทเรียนนี้ยังไม่มีบทเรียน เพิ่มบทเรียนก่อน</p>
+        )}
+        {lessons.data?.map((lesson) => (
+          <Link
+            key={lesson.id}
+            className="management-row"
+            to={`/teach/${courseId}/lessons/${lesson.id}/lab`}
+            onClick={onClose}
+          >
+            <div className={cx('course-icon', lesson.color)}>
+              <span>{lesson.position}</span>
+            </div>
+            <div>
+              <h3>{lesson.title}</h3>
+              <p>{lesson.activitySummary ? `Lab v${lesson.activitySummary.version}` : 'ยังไม่มี Lab'}</p>
+            </div>
+          </Link>
+        ))}
+      </div>
+      <div className="modal-actions">
+        <Button kind="secondary" onClick={onClose}>
+          ปิด
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
 function CourseEditor({ courseId }: { courseId: string }) {
   const course = useLoaded(() => getCourse(courseId), 'โหลดคอร์สไม่สำเร็จ');
   const notify = useToast();
   const [editing, setEditing] = useState(false);
+  const [pickingLesson, setPickingLesson] = useState(false);
   // ค่าที่ server ส่งกลับหลังบันทึก ใช้แทนค่าที่โหลดตอนแรก
   const [saved, setSaved] = useState<Course | null>(null);
   if (course.loading) return <div className="page"><p className="muted small" role="status">กำลังโหลด...</p></div>;
@@ -750,8 +792,8 @@ function CourseEditor({ courseId }: { courseId: string }) {
             <Pencil size={14} />
             แก้ข้อมูลคอร์ส
           </Button>
-          <Button kind="secondary" disabled title={LAB_DESIGNER_LATER}>
-            <Pencil size={14} />
+          <Button kind="secondary" onClick={() => setPickingLesson(true)}>
+            <Wrench size={14} />
             ออกแบบ Lab
           </Button>
           <Link className="btn secondary" to={`/courses/${found.id}`}>
@@ -782,6 +824,7 @@ function CourseEditor({ courseId }: { courseId: string }) {
           }}
         />
       )}
+      {pickingLesson && <LabDesignerLessonPicker courseId={found.id} onClose={() => setPickingLesson(false)} />}
     </div>
   );
 }
@@ -801,6 +844,16 @@ export function TeachCourseRoute() {
   return (
     <TeachGuard>
       <CourseEditor key={courseId} courseId={courseId} />
+    </TeachGuard>
+  );
+}
+
+// /teach/:courseId/lessons/:lessonId/lab (T4) — การตรวจสิทธิ์และการโหลดแบบเดียวกับ TeachCourseRoute
+export function TeachLessonLabRoute() {
+  const { courseId = '', lessonId = '' } = useParams();
+  return (
+    <TeachGuard>
+      <LessonLabDesigner key={`${courseId}-${lessonId}`} courseId={courseId} lessonId={lessonId} />
     </TeachGuard>
   );
 }

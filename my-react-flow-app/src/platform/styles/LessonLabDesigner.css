@@ -1,0 +1,47 @@
+/* หน้าออกแบบ Lab ของบท (T4): คลังโหนดและแถวคำใบ้/ช่วงคะแนน ให้ขนาดที่แตะได้ >= 32px */
+.viper-platform .node-library-group {
+  margin-bottom: 12px;
+}
+.viper-platform .node-library-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.viper-platform .node-library-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-left: 24px;
+}
+.viper-platform .node-library-types label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.viper-platform .node-library-group-head input,
+.viper-platform .node-library-types input {
+  width: 16px;
+  height: 16px;
+}
+.viper-platform .hint-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0;
+}
+.viper-platform .hint-row textarea {
+  flex: 1;
+}
+.viper-platform .hint-row-actions {
+  display: flex;
+  gap: 4px;
+}
+.viper-platform .hint-row-actions .icon-btn,
+.viper-platform .node-library-group-head,
+.viper-platform .node-library-types label {
+  min-width: 32px;
+}

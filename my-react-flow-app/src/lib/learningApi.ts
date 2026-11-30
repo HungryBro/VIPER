@@ -14,14 +14,18 @@ import type {
   GradeRow,
   LearningScope,
   Lesson,
+  LessonActivityDetail,
+  LessonActivityChanges,
   LessonActivitySummary,
   LessonAsset,
   LessonLookup,
   LessonPreview,
   ListPage,
+  NodeState,
   PageQuery,
   PlatformNotification,
   Review,
+  ScoreBand,
   Submission,
 } from '../platform/types';
 import type { WorkflowDocument } from './templateApi';
@@ -460,8 +464,116 @@ export async function saveAnswerTemplate(
   };
 }
 
+// ---- หน้าออกแบบ Lab ของบท (ActivityManagerView ใน server/schemas.py, T4) ----
+type RawActivityManagerView = {
+  role: 'manager' | 'learner';
+  lesson_id: number;
+  version: number;
+  source_template_id: number | null;
+  answer_copied_at: string | null;
+  answer_workflow: WorkflowDocument;
+  input_refs: Array<{ node_id: string; key: string; url: string | null }>;
+  node_states: Record<string, NodeState>;
+  allowed_node_types: string[];
+  instructions_md: string;
+  hints: string[];
+  weights: { structure: number; result: number };
+  tolerances: Record<string, number>;
+  effective_tolerances: Record<string, number>;
+  score_bands: ScoreBand[] | null;
+  max_score: number | null;
+  effective_score_bands: ScoreBand[];
+  effective_max_score: number;
+  timeout_minutes: number | null;
+  epoch_limit: number | null;
+  reference_status: LessonActivityDetail['referenceStatus'];
+  warnings: string[];
+  created_at: string;
+  updated_at: string;
+};
+
+function toActivityDetail(raw: RawActivityManagerView): LessonActivityDetail {
+  return {
+    lessonId: String(raw.lesson_id),
+    version: raw.version,
+    sourceTemplateId: raw.source_template_id === null ? null : String(raw.source_template_id),
+    answerCopiedAt: raw.answer_copied_at,
+    answerWorkflow: raw.answer_workflow,
+    inputRefs: raw.input_refs.map((ref) => ({ nodeId: ref.node_id, key: ref.key, url: ref.url })),
+    nodeStates: raw.node_states,
+    allowedNodeTypes: raw.allowed_node_types,
+    instructionsMd: raw.instructions_md,
+    hints: raw.hints,
+    weights: raw.weights,
+    tolerances: raw.tolerances,
+    effectiveTolerances: raw.effective_tolerances,
+    scoreBands: raw.score_bands,
+    maxScore: raw.max_score,
+    effectiveScoreBands: raw.effective_score_bands,
+    effectiveMaxScore: raw.effective_max_score,
+    timeoutMinutes: raw.timeout_minutes,
+    epochLimit: raw.epoch_limit,
+    referenceStatus: raw.reference_status,
+    warnings: raw.warnings,
+    createdAt: raw.created_at,
+    updatedAt: raw.updated_at,
+  };
+}
+
+const NO_DESIGN_ACCESS = 'คุณไม่มีสิทธิ์ดูหน้าออกแบบ Lab ของบทนี้แล้ว';
+
+// null = บทนี้ยังไม่มี Lab (404) ; ไม่ใช่ผู้จัดการ (เช่น เป็นผู้เรียน) ก็ throw เหมือนไม่มีสิทธิ์
+export async function getLessonActivity(lessonId: string): Promise<LessonActivityDetail | null> {
+  const response = await courseFetch(`${lessonPath(lessonId)}/activity`);
+  if (response.status === 404) return null;
+  if (response.status === 403) throw new AnswerAccessError(NO_DESIGN_ACCESS);
+  checkResponse(response, COURSE_ERRORS);
+  const raw = (await response.json()) as RawActivityManagerView;
+  if (raw.role !== 'manager') throw new AnswerAccessError(NO_DESIGN_ACCESS);
+  return toActivityDetail(raw);
+}
+
+export async function updateLessonActivity(
+  lessonId: string,
+  changes: LessonActivityChanges,
+): Promise<LessonActivityDetail> {
+  const body: Record<string, unknown> = {};
+  if (changes.nodeStates !== undefined) body.node_states = changes.nodeStates;
+  if (changes.allowedNodeTypes !== undefined) body.allowed_node_types = changes.allowedNodeTypes;
+  if (changes.instructionsMd !== undefined) body.instructions_md = changes.instructionsMd;
+  if (changes.hints !== undefined) body.hints = changes.hints;
+  if (changes.weights !== undefined) body.weights = changes.weights;
+  if (changes.tolerances !== undefined) body.tolerances = changes.tolerances;
+  if (changes.scoreBands !== undefined) body.score_bands = changes.scoreBands;
+  if (changes.maxScore !== undefined) body.max_score = changes.maxScore;
+  if (changes.timeoutMinutes !== undefined) body.timeout_minutes = changes.timeoutMinutes;
+  const response = await courseFetch(`${lessonPath(lessonId)}/activity`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (response.status === 422) {
+    const detail = (await response.clone().json().catch(() => null))?.detail;
+    const message = Array.isArray(detail)
+      ? detail.map((item: { loc?: unknown[]; msg?: string }) => `${item.loc?.at(-1) ?? 'input'}: ${item.msg}`).join('; ')
+      : detail;
+    throw new Error(typeof message === 'string' && message ? message : 'บันทึกไม่สำเร็จ');
+  }
+  if (response.status === 403 || response.status === 404) throw new AnswerAccessError(NO_DESIGN_ACCESS);
+  checkResponse(response, COURSE_ERRORS);
+  return toActivityDetail(await response.json());
+}
+
+export async function deleteLessonActivity(lessonId: string): Promise<{ submissionCount: number }> {
+  const response = await courseFetch(`${lessonPath(lessonId)}/activity`, { method: 'DELETE' });
+  if (response.status === 403 || response.status === 404) throw new AnswerAccessError(NO_DESIGN_ACCESS);
+  checkResponse(response, COURSE_ERRORS);
+  const raw = await response.json();
+  return { submissionCount: raw.submission_count };
+}
+
 // ตั้ง Template เฉลยของบทนี้เป็นเฉลยที่ใช้งานอยู่ (PUT ข้างบนบันทึก Template ไว้เฉยๆ ยังไม่ใช้)
-export async function useAsLessonAnswer(lessonId: string, templateId: string): Promise<void> {
+export async function useAsLessonAnswer(lessonId: string, templateId: string): Promise<LessonActivityDetail> {
   const response = await courseFetch(`${lessonPath(lessonId)}/activity/answer`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -475,6 +587,7 @@ export async function useAsLessonAnswer(lessonId: string, templateId: string): P
     throw new Error(typeof detail?.message === 'string' ? detail.message : 'ใช้เป็นเฉลยไม่สำเร็จ');
   }
   checkResponse(response, COURSE_ERRORS);
+  return toActivityDetail(await response.json());
 }
 
 // งานที่ส่ง เรียงล่าสุดก่อน: mine = ของตัวเอง, teaching = ของผู้เรียนในคอร์สที่ตัวเองสอน

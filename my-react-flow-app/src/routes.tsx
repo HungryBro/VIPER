@@ -13,7 +13,7 @@ import HomeRoute from './platform/pages/HomeRoute';
 import LogsPage from './platform/pages/LogsPage';
 import ProfilePage from './platform/pages/ProfilePage';
 import SubmissionsPage from './platform/pages/SubmissionsPage';
-import TeachPage, { TeachCourseRoute } from './platform/pages/TeachPage';
+import TeachPage, { TeachCourseRoute, TeachLessonLabRoute } from './platform/pages/TeachPage';
 import TemplatesPage from './platform/pages/TemplatesPage';
 import UsersPage from './platform/pages/UsersPage';
 import RequireAuth from './platform/RequireAuth';
@@ -60,6 +60,7 @@ export const router = createBrowserRouter([
               { path: 'lessons/:lessonId', Component: LessonRoute },
               { path: 'teach', Component: TeachPage },
               { path: 'teach/:courseId', Component: TeachCourseRoute },
+              { path: 'teach/:courseId/lessons/:lessonId/lab', Component: TeachLessonLabRoute },
               ...PLANNED_PATHS.map((path) => ({ path, Component: NotReadyPage })),
               { path: '*', Component: NotFoundPage },
             ],
