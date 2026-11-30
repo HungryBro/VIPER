@@ -8,10 +8,15 @@ def user(role="user", teach=False):
     return {"id":4,"email":"u@example.com","display_name":"U","avatar_url":None,"role":role,"status":"active","banned_until":None,"can_teach":teach}
 FAKE = """
 const page = (items) => ({ items, next: null });
-const course = (id, status) => ({ id, ownerId: '1', ownerName: 'T', code: 'IP101', title: 'Course ' + id, description: 'd', status, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z', lessonCount: 0, enrolledCount: 0, enrolled: false, canManage: true });
+const course = (id, status, canManage = true) => ({ id, ownerId: '1', ownerName: 'T', code: 'IP101', title: 'Course ' + id, description: 'd', status, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z', lessonCount: 0, enrolledCount: 0, enrolled: false, canManage });
 export async function listCourses() { return page([course('c1', 'published'), course('c2', 'retired')]); }
 export async function listManagedCourses() { return page([course('c2', 'retired')]); }
-export async function getCourse(id) { return id === 'c2' ? course('c2', 'retired') : (id === 'c3' ? course('c3', 'published') : null); }
+export async function getCourse(id) {
+  if (id === 'c2') return course('c2', 'retired');
+  if (id === 'c3') return course('c3', 'published');
+  if (id === 'c4') return course('c4', 'published', false);
+  return null;
+}
 export async function createCourse() { return course('c9', 'draft'); }
 export async function updateCourse() { return course('c9', 'draft'); }
 export async function setCourseStatus() { return course('c9', 'published'); }
@@ -19,8 +24,15 @@ export async function enrollCourse() { return course('c1', 'published'); }
 export async function unenrollCourse() { return null; }
 export async function listEnrollments() { return []; }
 export async function deleteCourse() {}
-const lesson = (id, title) => ({ id, courseId: 'c3', title, subtitle: '', position: 1, contentMd: '', minutes: 10, level: 'beginner', color: 'blue', activity: null, activitySummary: null });
-export async function listLessons(courseId) { return courseId === 'c3' ? [lesson('l1', 'บทที่ 1'), lesson('l2', 'บทที่ 2')] : []; }
+const lesson = (id, title, courseId = 'c3') => ({
+  id, courseId, title, subtitle: '', position: 1, contentMd: '', minutes: 10, level: 'beginner', color: 'blue', activity: null,
+  activitySummary: activityStore[id] ? { exists: true, version: activityStore[id].version, referenceStatus: activityStore[id].referenceStatus } : null,
+});
+export async function listLessons(courseId) {
+  if (courseId === 'c3') return [lesson('l1', 'บทที่ 1'), lesson('l2', 'บทที่ 2')];
+  if (courseId === 'c4') return [lesson('l5', 'บทที่ 5', 'c4')];
+  return [];
+}
 export async function createLesson() { return null; }
 export async function updateLesson() { return null; }
 export async function deleteLesson() {}
@@ -33,8 +45,62 @@ export class InvalidAnswerRefsError extends Error { constructor(m, refs) { super
 export class AnswerAccessError extends Error {}
 export async function getAnswerTemplate() { return null; }
 export async function saveAnswerTemplate() { return { template: { id: '1', name: 'เฉลย', workflow: { version: 1, nodes: [], edges: [] }, updatedAt: '2026-11-01T00:00:00Z', inUseVersion: null }, inUseVersion: null, submissionCount: 0 }; }
-export async function useAsLessonAnswer() {}
-export async function getLesson(id) { return id === 'locked' ? { locked: true, lesson: { id, courseId: 'c1', title: 'Locked lesson', subtitle: '' } } : null; }
+
+// ---- หน้าออกแบบ Lab ของบท (T4) ----
+const answerNodes = [
+  { id: 'n1', type: 'image-input', data: { label: 'IMAGE-INPUT' } },
+  { id: 'n2', type: 'image-input', data: { label: 'IMAGE-INPUT' } },
+  { id: 'n3', type: 'sift', data: { label: 'SIFT' } },
+  { id: 'n4', type: 'sift', data: { label: 'SIFT' } },
+  { id: 'n5', type: 'flannmatcher', data: { label: 'FLANN Matcher' } },
+  { id: 'n6', type: 'homography-align', data: { label: 'Homography Align' } },
+];
+const answerEdges = [
+  { id: 'e1', source: 'n1', target: 'n3' }, { id: 'e2', source: 'n2', target: 'n4' },
+  { id: 'e3', source: 'n3', target: 'n5' }, { id: 'e4', source: 'n4', target: 'n5' },
+  { id: 'e5', source: 'n5', target: 'n6' },
+];
+const activityStore = {
+  l1: {
+    lessonId: 'l1', version: 1, sourceTemplateId: '1', answerCopiedAt: '2026-11-01T00:00:00Z',
+    answerWorkflow: { version: 1, nodes: answerNodes, edges: answerEdges },
+    inputRefs: [{ nodeId: 'n1', key: 'url', url: '/api/lesson-assets/1/file' }, { nodeId: 'n2', key: 'url', url: '/api/lesson-assets/2/file' }],
+    nodeStates: {}, allowedNodeTypes: [], instructionsMd: '', hints: [],
+    weights: { structure: 40, result: 60 }, tolerances: {},
+    effectiveTolerances: Object.fromEntries(answerNodes.map((n) => [n.id, n.type === 'flannmatcher' ? 25 : 10])),
+    scoreBands: null, maxScore: null, effectiveScoreBands: [[85, 10], [70, 8], [50, 5]], effectiveMaxScore: 10,
+    timeoutMinutes: null, epochLimit: null, referenceStatus: 'pending', warnings: [],
+    createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z',
+  },
+};
+window.__activityStore = activityStore;
+export async function getLessonActivity(lessonId) {
+  const found = activityStore[lessonId];
+  return found ? JSON.parse(JSON.stringify(found)) : null;
+}
+export async function updateLessonActivity(lessonId, changes) {
+  window.__lastPutChanges = changes;
+  const current = activityStore[lessonId];
+  const merged = { ...current, ...changes };
+  activityStore[lessonId] = merged;
+  return JSON.parse(JSON.stringify(merged));
+}
+export async function deleteLessonActivity(lessonId) {
+  delete activityStore[lessonId];
+  return { submissionCount: 0 };
+}
+export async function useAsLessonAnswer(lessonId, templateId) {
+  const current = activityStore[lessonId] || { ...activityStore.l1, lessonId, version: 0 };
+  const next = { ...current, version: current.version + 1, sourceTemplateId: templateId, answerCopiedAt: new Date().toISOString() };
+  activityStore[lessonId] = next;
+  return JSON.parse(JSON.stringify(next));
+}
+const LESSON_TITLES = { l1: 'บทที่ 1', l2: 'บทที่ 2', l5: 'บทที่ 5' };
+export async function getLesson(id) {
+  if (id === 'locked') return { locked: true, lesson: { id, courseId: 'c1', title: 'Locked lesson', subtitle: '' } };
+  if (LESSON_TITLES[id]) return { locked: false, lesson: lesson(id, LESSON_TITLES[id], id === 'l5' ? 'c4' : 'c3') };
+  return null;
+}
 const sub = { id: 's1', lessonId: 'l1', lessonTitle: 'L1', courseId: 'c1', courseTitle: 'C', learnerId: '9', learnerName: 'Learner', activityVersion: 1, at: '2026-11-01T00:00:00Z', result: { settings: 'k=3', metrics: [91.5, 40], metricLabels: ['Accuracy'] }, autoCheck: null, nodes: [], reflection: '', hints: 0 };
 export async function listSubmissions(scope) { return page([{ ...sub, learnerName: scope }]); }
 export async function listReviews() { return page([{ submissionId: 's1', score: 70, rubric: [{ label: 'Server rubric', max: 70, score: 70 }], feedback: 'ok', at: '2026-11-01T00:00:00Z', reviewerId: '1', reviewerName: 'T' }]); }
@@ -144,6 +210,70 @@ with sync_playwright() as p:
     ok("T3b-2 แก้เฉลยไม่มี fieldset visibility", pg.locator('.visibility-options').count() == 0)
     ok("T3b-2 แก้เฉลยยังแก้ชื่อ/คำอธิบาย/ลบได้", pg.locator('.modal input[required]').count() == 1 and pg.get_by_text("ลบ Template").count() == 1)
     ok("T3b-2 Templates mine no errors", not errs, str(errs[:2]))
+
+    # T4: หน้าออกแบบ Lab ของบท
+    pg, errs = page_for(user("user", True))
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    rows = pg.locator('.lesson-manage-row')
+    design_buttons = pg.locator('[aria-label^="ออกแบบ Lab ของ"]')
+    ok("T4 ปุ่มออกแบบ Lab มีครบทุกแถว", rows.count() == 2 and design_buttons.count() == rows.count(), f"{rows.count()} rows, {design_buttons.count()} buttons")
+    ok("T4 badge Lab v1 ของบทที่มีเฉลยแล้ว", "Lab v1" in rows.nth(0).inner_text())
+    design_buttons.first.click(); pg.wait_for_timeout(500)
+    ok("T4 ออกแบบ Lab navigates to lesson lab route", pg.url.rstrip('/').endswith('/teach/c3/lessons/l1/lab'), pg.url)
+
+    node = pg.locator('.answer-preview-node').first
+    ok("T4 โหนดเริ่มที่สถานะซ่อน", "ซ่อน" in node.inner_text())
+    node.click(); pg.wait_for_timeout(150)
+    ok("T4 คลิกครั้งที่ 1 เป็นแสดงแบบล็อก", "แสดงแบบล็อก" in node.inner_text())
+    node.click(); pg.wait_for_timeout(150)
+    ok("T4 คลิกครั้งที่ 2 เป็นแสดงแบบแก้ได้", "แสดงแบบแก้ได้" in node.inner_text())
+    node.press("Enter"); pg.wait_for_timeout(150)
+    ok("T4 กด Enter วนกลับเป็นซ่อน (คีย์บอร์ดใช้ได้)", "ซ่อน" in node.inner_text())
+
+    pg.get_by_role("button", name="แสดงทั้งหมด (ล็อก)").click(); pg.wait_for_timeout(150)
+    all_nodes_text = pg.locator('.answer-preview-node').all_inner_texts()
+    ok("T4 แสดงทั้งหมด (ล็อก) ใช้ได้", all("แสดงแบบล็อก" in t for t in all_nodes_text), str(all_nodes_text))
+    pg.get_by_role("button", name="ซ่อนทั้งหมด").click(); pg.wait_for_timeout(150)
+    all_nodes_text = pg.locator('.answer-preview-node').all_inner_texts()
+    ok("T4 ซ่อนทั้งหมดใช้ได้", all("ซ่อน" == t.split('\n')[-1] or "ซ่อน" in t for t in all_nodes_text), str(all_nodes_text))
+
+    pg.get_by_text("Feature Extraction").click(); pg.wait_for_timeout(150)
+    ok("T4 คำเตือนคลังขึ้นเมื่อไม่ติ๊ก Matching", "เพิ่มโหนด FLANN Matcher ไม่ได้" in pg.inner_text('main'))
+    pg.get_by_text("Matching", exact=True).click(); pg.wait_for_timeout(150)
+    ok("T4 คำเตือนคลังหายเมื่อติ๊กครบ", "เพิ่มโหนด FLANN Matcher ไม่ได้" not in pg.inner_text('main'))
+
+    structure_input = pg.locator('label:has-text("โครงสร้าง") input')
+    structure_input.fill("50"); pg.wait_for_timeout(150)
+    ok("T4 น้ำหนักไม่ครบ 100 ปิดปุ่มบันทึก", pg.get_by_role("button", name="บันทึก").is_disabled())
+    structure_input.fill("40"); pg.wait_for_timeout(150)
+    ok("T4 น้ำหนักครบ 100 เปิดปุ่มบันทึกอีกครั้ง", not pg.get_by_role("button", name="บันทึก").is_disabled())
+    ok("T4 designer no errors", not errs, str(errs[:2]))
+
+    # PUT ส่งเฉพาะ field ที่เปลี่ยน: เริ่มหน้าใหม่ (activityStore สดใหม่) แล้วแก้แค่น้ำหนัก
+    pg, errs = page_for(user("user", True))
+    pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
+    pg.locator('label:has-text("โครงสร้าง") input').fill("30"); pg.wait_for_timeout(50)
+    pg.locator('label:has-text("ผลลัพธ์") input').fill("70"); pg.wait_for_timeout(150)
+    pg.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(300)
+    sent = pg.evaluate("window.__lastPutChanges")
+    ok("T4 PUT ส่งเฉพาะ field ที่เปลี่ยน (weights เท่านั้น)", sent is not None and list(sent.keys()) == ["weights"], str(sent))
+    ok("T4 PUT send no errors", not errs, str(errs[:2]))
+
+    # ถามก่อนออกจากหน้าเมื่อยังไม่บันทึก
+    pg, errs = page_for(user("user", True))
+    pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
+    dialogs = []
+    pg.on("dialog", lambda dialog: (dialogs.append(dialog.message), dialog.dismiss()))
+    pg.locator(".answer-preview-node").first.click(); pg.wait_for_timeout(150)
+    pg.get_by_text("กลับหน้าคอร์ส").click(); pg.wait_for_timeout(300)
+    ok("T4 ถามก่อนออกจากหน้าที่ยังไม่บันทึก", len(dialogs) == 1 and "ทิ้งการแก้ไข" in dialogs[0], str(dialogs))
+    ok("T4 unsaved-changes guard no errors", not errs, str(errs[:2]))
+
+    # ผู้ที่ไม่ใช่ผู้จัดการคอร์สเห็น Empty "ไม่มีสิทธิ์"
+    pg, errs = page_for(user("user", True))
+    pg.goto(BASE+"/teach/c4/lessons/l5/lab"); pg.wait_for_timeout(700)
+    ok("T4 ผู้ที่ไม่ใช่ผู้จัดการเห็น Empty ไม่มีสิทธิ์", "ไม่มีสิทธิ์" in pg.inner_text('main'))
+    ok("T4 non-manager no errors", not errs, str(errs[:2]))
 
     b.close()
 print(f"{sum(res)}/{len(res)}")
