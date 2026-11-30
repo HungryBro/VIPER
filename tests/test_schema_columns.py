@@ -175,8 +175,8 @@ def test_deleted_at_is_added_to_a_table_that_already_has_the_official_columns():
     _ensure_template_columns(engine)
     _ensure_template_columns(engine)
 
-    assert read_columns(engine, "templates")[-2:] == ["deleted_at", "cover_key"]
-    assert [row[:-2] for row in read_rows(engine, "templates", "*")] == templates_before
+    assert read_columns(engine, "templates")[-4:] == ["deleted_at", "cover_key", "kind", "lesson_id"]
+    assert [row[:-4] for row in read_rows(engine, "templates", "*")] == templates_before
     assert read_rows(engine, "templates", "deleted_at") == [(None,), (None,), (None,)]
     # The column stores a timezone-aware timestamp that reads back through the ORM type.
     with engine.begin() as connection:
@@ -206,7 +206,11 @@ def _captured_alters(helper) -> dict[str, str]:
     helper(engine)
     added = {}
     for statement in statements:
-        match = re.match(r"ALTER TABLE \w+ ADD COLUMN (\w+) (.+?)(?: NOT NULL)?(?: DEFAULT \w+)?$", statement.strip())
+        match = re.match(
+            r"ALTER TABLE \w+ ADD COLUMN (\w+) (.+?)"
+            r"(?: NOT NULL)?(?: DEFAULT (?:\w+|'[^']*'))?(?: REFERENCES .+)?$",
+            statement.strip(),
+        )
         if match:
             added[match.group(1)] = match.group(2)
     return added
@@ -220,7 +224,7 @@ def test_alter_sql_types_match_the_postgresql_ddl_of_the_models():
     dialect = postgresql.dialect()
     alters = {**_captured_alters(_ensure_user_columns), **_captured_alters(_ensure_template_columns)}
     model_columns = {"can_teach": User.__table__.c.can_teach}
-    model_columns.update({name: Template.__table__.c[name] for name in ("cover_url", "is_official", "official_key", "deleted_at", "cover_key")})
+    model_columns.update({name: Template.__table__.c[name] for name in ("cover_url", "is_official", "official_key", "deleted_at", "cover_key", "kind", "lesson_id")})
 
     assert set(alters) == set(model_columns)
     for name, column in model_columns.items():
