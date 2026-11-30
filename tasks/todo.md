@@ -414,28 +414,20 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
     - `/api/templates/mine` ส่ง `kind` และ `lesson` สรุป {course_title, lesson_title, lesson_id, course_id, deleted}
   - [x] T3 `POST /activity/answer` รับเฉพาะ Template เฉลยของบทนั้น (Template ปกติได้ 422) และเทสต์เดิมที่ใช้ Template แบบ Private ปกติให้แก้ค่าที่คาด ห้ามลบเทสต์
   - [x] ไฟล์ของบทเป็น input ของ handler ได้: ฟังก์ชันใหม่ฝั่ง server แปลง `/api/lesson-assets/{id}/file` เป็น path จาก `materialize` หลังตรวจสิทธิ์ผู้เรียก (ผู้จัดการ หรือผู้ลงทะเบียน active) แล้วใช้ใน `resolve_image_path` หรือ wrapper ของ route ประมวลผลที่โหนด input ใช้ ห้ามเปิดให้คนอื่นใช้ path ใน `outputs/private/`
-  - [ ] **โหมด Lab ของบท** (ใช้ซ้ำใน T6):
+  - [x] **โหมด Lab ของบท** (ใช้ซ้ำใน T6):
     - `labBridge` เปิด `/lab` พร้อม context `{mode: 'answer' | 'lesson', lessonId}` เป็นแท็บแยก ชื่อ "เฉลย: {ชื่อบท}"
     - โหนด input เลือกได้จากไฟล์ของบท (รายการจาก `listLessonAssets`) และปุ่มอัปโหลดในโหมดนี้เรียก `uploadLessonAsset` แทน `/api/upload`
     - ปุ่ม "เก็บ Template" ถูกแทนด้วย "เก็บเฉลย" ที่เรียก PUT ข้างบน แล้วถาม "ใช้เป็นเฉลยของบทนี้เลยไหม?" (ถ้ามีงานที่ส่งแล้ว ให้บอกเรื่อง version)
     - Lab อิสระเหมือนเดิมทุกอย่าง
-  - [ ] หน้า Template ของฉัน: แสดงป้าย "เฉลย · {คอร์ส} / {บท}" (ลิงก์ไปหน้าออกแบบ) หรือ "เฉลย · บทถูกลบแล้ว" ซ่อนตัวเลือก visibility และ "เปิดใน Lab" เปิดโหมดเฉลย
-  - [ ] เทสต์:
-    - Template เฉลยเก็บภาพ input และกรอบ annotation ครบ แต่ไม่เก็บผลรัน
-    - input ที่ชี้ `/static/uploads/...` หรือไฟล์ของบทอื่นได้ 422
-    - เปลี่ยน visibility ของ Template เฉลยได้ 422 ทุกทาง
-    - Template เฉลยไม่อยู่ในรายการสาธารณะ
-    - ผู้สอนคนอื่นเปิดไม่ได้
-    - 1 บทมีได้ตัวเดียว
-    - ลบแล้วเปิดใหม่ได้ Template จากสำเนาเฉลย
-    - ผู้เรียนที่ไม่ได้ลงทะเบียนใช้ไฟล์ของบทเป็น input ของ handler ไม่ได้
-    - Lab อิสระยังบันทึก Template ปกติแบบเดิม (payload มีแค่ params)
+  - [x] หน้า Template ของฉัน: แสดงป้าย "เฉลย · {คอร์ส} / {บท}" (ลิงก์ไปหน้าออกแบบ) หรือ "เฉลย · บทถูกลบแล้ว" ซ่อนตัวเลือก visibility และ "เปิดใน Lab" เปิดโหมดเฉลย
+  - [x] เทสต์ (ฝั่ง server, T3b-1): Template เฉลยเก็บภาพ input และกรอบ annotation ครบ แต่ไม่เก็บผลรัน, input ที่ชี้ `/static/uploads/...` หรือไฟล์ของบทอื่นได้ 422, เปลี่ยน visibility ของ Template เฉลยได้ 422 ทุกทาง, Template เฉลยไม่อยู่ในรายการสาธารณะ, ผู้สอนคนอื่นเปิดไม่ได้ (403 ของคอร์สเผยแพร่แล้ว ไม่ใช่ 404 — ดูผลตรวจ T3b-2), 1 บทมีได้ตัวเดียว, ลบแล้วเปิดใหม่ได้ Template จากสำเนาเฉลย, ผู้เรียนที่ไม่ได้ลงทะเบียนใช้ไฟล์ของบทเป็น input ของ handler ไม่ได้, Lab อิสระยังบันทึก Template ปกติแบบเดิม (payload มีแค่ params)
+  - [ ] เทสต์ฝั่ง UI (`tests/`, pytest+Playwright หรือเทียบเท่า): T3b-2 นี้ตรวจผ่าน `scripts/ui_checks_phase3.py` (mock API) และเบราว์เซอร์จริงเท่านั้น ยังไม่มีเทสต์ไฟล์ถาวรแยกสำหรับ T3b-2 เอง
 - ตรวจ (uvicorn + เบราว์เซอร์บน viper_course_tmp):
   - ผู้สอนเปิด "สร้างเฉลยใน Lab" → อัปโหลดภาพ 2 ไฟล์ในโหนด input → ต่อ SIFT → FLANN → Homography → รัน → เก็บเฉลย → ตอบ "ใช้เลย"
   - activity มี `input_refs` 2 ไฟล์ที่เป็นไฟล์ของบท และภาพทั้งสองขึ้นใน "ไฟล์สำหรับ Lab" ของบท
   - Template เฉลยมีป้ายในรายการ Private
 - ไฟล์: `server/models.py`, `server/main.py`, `server/routers/templates.py`, `server/routers/lesson_activities.py`, `server/utils_io.py`, `src/platform/labBridge.ts`, `src/pages/LabPage.tsx` (เฉพาะการแยกโหมด), โหนด input, `src/platform/pages/TemplatesPage.tsx`, เทสต์
-- ขึ้นกับ: T3 · ขนาด: XL → แยกเป็น T3b-1 backend (เสร็จแล้ว, ด้านล่าง) และ T3b-2 UI (โหมด Lab ของบท + ป้าย, ยังไม่ทำ)
+- ขึ้นกับ: T3 · ขนาด: XL → แยกเป็น T3b-1 backend (เสร็จแล้ว) และ T3b-2 UI (โหมด Lab ของบท + ป้าย, เสร็จแล้ว, ผลตรวจด้านล่าง)
 
 #### ผลตรวจ T3b-1 (30 พ.ย. 2569, branch `lesson-lab`, commit `a0c7171b`, `bc87bdb9`, `3fbc9743` และ commit หลังนี้)
 
@@ -460,11 +452,51 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
   - ระหว่างตรวจเจอ backend จริงของผู้ใช้เอง (`--reload`, ต่อ `viper_db`) เปิดอยู่ที่ :8000 (ผู้ใช้เริ่มเอง ไม่ใช่ของงานนี้) `--reload` หยิบโค้ดที่แก้ไปรันกับ `viper_db` จริง ทำให้ `viper_db` มีคอลัมน์ `templates.kind`, `templates.lesson_id` และ `lesson_activities.answer_copied_at` แล้ว (ผู้ใช้ยืนยันแล้วว่าเป็นของเขาเอง ไม่ต้องแก้หรือย้อน) **จึงไม่เป็นจริงที่ `viper_db` ไม่มีคอลัมน์ใหม่ตามเกณฑ์เดิม** แต่เกิดจาก backend ของผู้ใช้เอง ไม่ใช่จากสคริปต์หรือคำสั่งใดที่รันในงานนี้
 - `.claude/launch.json` ไม่ถูกแก้ และไม่ได้รันสคริปต์ใดกับ `viper_db` โดยตรง
 
-**ยังไม่ได้ตรวจ**
-- T3b-2 ทั้งหมด (โหมด Lab ของบท, labBridge, ปุ่ม "เก็บเฉลย", ป้ายในหน้า Template ของฉัน) — ยังไม่เริ่ม
+**ยังไม่ได้ตรวจ (T3b-1)**
 - การแก้ไฟล์ของบทเป็น input พร้อมกันหลายคำขอ (race) และกับ PostgreSQL จริงนอกเหนือจากที่ทดสอบผ่าน uvicorn ด้านบน
-- เบราว์เซอร์ (Playwright) ยังไม่ได้ลองยิง `/api/feature/*` ผ่านหน้าเว็บจริงด้วยไฟล์ของบท เพราะยังไม่มี UI ให้เลือก (T3b-2)
-- คำขอแบบ chunked (ไม่มี `Content-Length`) ไปยัง route ประมวลผล — ยังไม่เจอกรณีจริงที่ใช้แบบนี้ แต่ dependency ยังตรวจขนาดจริงหลังอ่าน body เป็นด่านที่สอง
+
+#### ผลตรวจ T3b-2 (30 พ.ย. 2569, branch `lesson-lab`, ต่อจาก T3b-1)
+
+**UI ที่ทำ**
+- `src/types.ts`: `WorkflowTab.lessonContext?: LessonLabContext` ({mode, lessonId, lessonTitle, courseId}) เก็บลง localStorage ไปกับแท็บเดิม ไม่มีโค้ดอื่นต้องแก้
+- `src/platform/lessonLabContext.tsx` (ใหม่): React context ที่ `LabPage` ครอบ `FlowCanvas` ด้วยค่าของแท็บที่ active อยู่ (`null` นอกโหมดเฉลย)
+- `src/platform/labBridge.ts`: เพิ่ม `pushAnswer`/`takeAnswer`/`peekAnswer` (ชุดที่สอง คนละ state กับ `push`/`take`/`peek` เดิมของ Templates หน้าเดิม ใช้ `listeners`/`emit` ร่วมกัน) ส่ง `{template: {name, workflow} | null, lessonContext}`
+- `src/lib/learningApi.ts`: เพิ่ม `getAnswerTemplate` (404→null), `saveAnswerTemplate` (422 ที่มี `invalid_refs` throw `InvalidAnswerRefsError`), `useAsLessonAnswer`; ทุกตัว 403/404 throw `AnswerAccessError` ข้อความ "คุณไม่มีสิทธิ์แก้เฉลยของบทนี้แล้ว"
+- `src/lib/templateApi.ts`: เพิ่ม `kind`/`lesson` (`TemplateLessonSummary`) ใน `TemplateSummary`
+- `src/pages/LabPage.tsx`: `openAnswerTab` (สลับไปแท็บเดิมถ้ามี ไม่มีเปิดแท็บเปล่า) toolbar สลับ "เก็บ Template" ↔ "เก็บเฉลย" ตาม `activeLessonContext`, `handleSaveAnswer` ส่ง snapshot เต็มไม่ผ่าน `sanitizeWorkflowDocument`, 422 (`invalid_refs`) ตั้งโหนดเป็น `fault` ผ่าน `FlowCanvasHandle.setNodeFaults` (เมธอดใหม่ที่เพิ่มใน `FlowCanvas.tsx`) และแสดงข้อความรวมที่แถบ `labNotice` เดิม (**ไม่ใช่** `useToast()` — พบว่า `/lab` อยู่นอก `platform/Layout.tsx` ที่ห่อ `ToastContext.Provider` เรียก `notify()` แล้วเงียบ แก้แล้วใช้ `labNotice` แทน)
+- `src/platform/AnswerConfirmDialog.tsx` (ใหม่): Modal "ใช้เป็นเฉลยของบทนี้เลยไหม?" บอก version N+1 เมื่อมีสำเนาเดิมอยู่
+- `src/platform/pages/TeachPage.tsx`: ปุ่ม icon "เฉลยใน Lab" (aria-label `เฉลยใน Lab ของ {ชื่อบท}`) ทุกแถวบท
+- `src/platform/useOpenInLab.ts`: `kind === 'lesson_answer'` และบทยังไม่ถูกลบ → GET answer-template แล้วเปิดโหมดเฉลยแทน `loadPlatformTemplate`
+- `src/platform/pages/TemplatesPage.tsx`, `TemplateDetail.tsx`, `ProfilePage.tsx`: ป้าย "เฉลย · {คอร์ส}/{บท}" หรือ "เฉลย · บทถูกลบแล้ว" ในแท็บ "ของฉัน", ปุ่ม "เปิดใน Lab" ปิด+title "บทถูกลบแล้ว" เมื่อบทถูกลบ (ทั้ง 3 จุดที่มีปุ่มนี้)
+- `src/platform/templateAccess.ts`: `canManageTemplate` ให้ admin แก้ไอคอนดินสอของเฉลยได้ด้วย (Private ปกติของคนอื่นยังแก้ไม่ได้เหมือนเดิม)
+- `src/components/nodes/ImageInputNode.tsx`, `MultiImageInputNode.tsx`: ปุ่ม "เลือกไฟล์ของบท" (popover จาก `listLessonAssets` กรอง `contentType` ขึ้นต้น `image/`) ในโหมดเฉลยเท่านั้น และอัปโหลดในโหมดนี้เรียก `uploadLessonAsset` แทน `uploadImages` — `payload.url`/`path`/`result.image` เป็น `fileUrl` ตรงๆ ไม่มี host เสมอ (ยืนยันด้วย JS ในเบราว์เซอร์จริง) ส่วนการแสดงผล (`<img>`) ยังผ่าน `abs()`
+- `src/FlowCanvas.tsx`: เพิ่มเมธอด `setNodeFaults` บน `FlowCanvasHandle` (ตั้งเฉพาะ status/description ไม่กระทบ viewport)
+- **ตัดออก**: `yolo-dataset` (`annotations_by_image`) ไม่ได้ทำให้ใช้ไฟล์ของบทได้ในรอบนี้ — ไม่ใช่โหนดในสเปกทดสอบ (image-input×2→sift×2→flann→homography) และโครงสร้างคีย์ต่างจาก image/multi-image input พอที่จะต้องออกแบบแยก ไม่ได้แก้ไฟล์ของ node นี้เลย
+
+**บั๊กที่พบระหว่างตรวจเบราว์เซอร์จริงและแก้แล้ว (อยู่ในไฟล์ T3b-2 เอง ไม่ใช่ server)**
+1. `useToast()` ใน `LabPage.tsx` คืนค่า no-op เพราะ `/lab` ไม่ได้อยู่ใต้ `platform/Layout.tsx` — ข้อความ error (422/403/404/ไม่มีโหนด) ไม่เคยแสดงเลย แก้เป็น `labNotice` (แถบข้อความเดิมที่ LabPage ใช้อยู่แล้ว) ยืนยันด้วยภาพหน้าจอเห็นข้อความ "ไฟล์ input ต้องเป็นไฟล์ของบทนี้เท่านั้น" ที่แถบล่างจริง
+2. `openAnswerTab` ของ Template เฉลยเก่าที่เคยบันทึกไว้ตอน T3b-1 (สคริปต์ตรวจ uvicorn ของรอบก่อน) ไม่มี `position` ต่อโหนด (รูปแบบ workflow ที่ไม่ผ่าน canvas จริงจึงไม่มี position) ทำให้ React Flow ล่มทั้งหน้า (`Cannot read properties of undefined (reading 'x')`) — เป็นข้อมูลทดสอบเก่าที่หลงเหลือใน `viper_course_tmp`, ไม่ใช่สิ่งที่ "เก็บเฉลย" จริงจะสร้างได้ (snapshot จาก canvas มี position เสมอ) แต่ใส่ fallback เรียงเป็นตารางกัน crash ไว้กันข้อมูลแปลกแบบนี้ในอนาคตด้วย
+
+**ผลตรวจอัตโนมัติ**
+- `npx tsc -b` ไม่มี error · `scripts/check.sh` = CHECK PASS (BE 730, SURF ล้ม 15, node --test 12, FE lint/build ผ่าน) · `ui_checks.py` 19/19 (ข้าม A4e/A4f) · `ui_checks_touch.py` 19/19 · `ui_checks_phase3.py` 34/34 (23 เดิม + 11 ใหม่: เฉลยใน Lab ครบทุกแถว, นำไป /lab, แท็บเฉลยมี "เก็บเฉลย" ไม่มี "เก็บ Template" ×3 เงื่อนไข, ป้ายเฉลย 2 แบบในแท็บ mine, แก้เฉลยไม่มี fieldset visibility)
+- ไม่มีไฟล์เทสต์ถาวร (`.py`/`.ts`) ใหม่สำหรับ T3b-2 เอง — ยืนยันผ่าน `ui_checks_phase3.py` (เพิ่ม FAKE stub ของ `learningApi` 5 ตัวใหม่) และเบราว์เซอร์จริงเท่านั้น ตามที่ระบุ
+
+**ผลตรวจเบราว์เซอร์จริง (uvicorn, ไม่ใช้ `--reload`, ต่อ `viper_course_tmp` + vite `http://localhost:5173` — ใช้ `localhost` แทน `[::1]` ตามที่ขอ เพราะ `.env` ตั้ง `FRONTEND_URL=http://localhost:5173` ตรงกับ CORS allow_origins พอดี เปิดด้วย `[::1]` จะ mismatch origin กับ cookie และทำให้ fetch ที่ส่ง credentials ถูก CORS บล็อก จึงเบี่ยงไปใช้ host เดียวกับที่ตั้งค่าไว้จริง) — บัญชี 102/103/104 ตรวจ `/api/auth/me` ก่อนทุกครั้ง, สร้างบทใหม่ (77) ใต้คอร์ส 57 เพื่อเลี่ยงข้อมูลทดสอบเก่าของบท 76 — ครบทุกข้อ:**
+1. `/teach/57` → "เฉลยใน Lab" ของบทที่ยังไม่มีเฉลย → แท็บว่าง "เฉลย: บทเรียนที่ 2" เปิดจริง
+2. วาง image-input ×2 → อัปโหลดใหม่ 1 ไฟล์ (ผ่าน `uploadLessonAsset`, ยืนยัน request จริงไป `/api/lessons/77/assets`) และเลือกไฟล์ของบทที่มีอยู่แล้วอีก 1 ไฟล์ (เปลี่ยนเป็นไฟล์คนละภาพภายหลังเพื่อให้ matching มีความหมาย) → sift×2 → flann → homography → Start รันสำเร็จทุกโหนด (homography 38 inliers, จาก response จริงของ `/api/alignment/homography`)
+3. วัดด้วย JS ตรง `payload.url`/`path`/`result.image` ของโหนด input ทั้งสอง = `/api/lesson-assets/54/file` และ `/api/lesson-assets/55/file` (ไม่มี host ทั้งคู่)
+4. เก็บเฉลย → Modal ยืนยัน → "ใช้เลย" → toast "ใช้เป็นเฉลยของบทนี้แล้ว" → `GET /api/lessons/77/activity` ได้ `input_refs` 2 รายการตรงกับไฟล์ที่เลือก และ `GET /api/lessons/77/assets` เห็นไฟล์ทั้งสองอยู่ใน "ไฟล์สำหรับ Lab" ของบท
+5. reload `/lab` แท็บเฉลยยังอยู่ครบ (localStorage คง `lessonContext`), กดเก็บเฉลยซ้ำได้ และ Modal บอก "เฉลยจะเปลี่ยนเป็น version 2 งานที่ส่งแล้ว 0 งานยังคงคะแนนเดิม" ตรงตามจริง (กด "ยังไม่ใช้" ไม่ยืนยันจริงเพื่อไม่ขยับ version โดยไม่จำเป็น)
+6. คัดลอกโหนด image-input จากแท็บ Template ปกติ (ภาพจาก `/static/samples/1.png`) ด้วย Ctrl+C/Ctrl+V ข้ามแท็บ (clipboard ของ `useFlowHotkeys` อยู่ระดับ `FlowCanvas` เดียว ใช้ข้ามแท็บได้) มาวางในแท็บเฉลย → กด "เก็บเฉลย" ได้ 422 จริง (`invalid_refs` ชี้โหนดที่วาง) โหนดนั้นขึ้น fault (จุดสถานะ fault สว่างจริงใน DOM) และข้อความ "ไฟล์ input ต้องเป็นไฟล์ของบทนี้เท่านั้น" ขึ้นที่แถบล่าง (หลังแก้บั๊ก #1)
+7. แท็บ Lab อิสระ ("Homography Estimation"): อัปโหลดภาพยังไปที่ `/api/upload`/`/static/uploads/...` จริง (ดูใน network) ไม่มีปุ่ม "เลือกไฟล์ของบท" และ "Template" ยังเปิด `SaveTemplateDialog` เดิมได้
+8. หน้า Templates แท็บ "ของฉัน": เห็นป้าย "เฉลย · T3b-1 ไฟล์ของบท / บทเรียนที่ 2" เป็นลิงก์ไป `/teach/57`, หน้าต่างแก้ไขไม่มี fieldset visibility (ยังแก้ชื่อ/คำอธิบาย/ลบได้), "เปิดใน Lab" สลับกลับไปแท็บเฉลยเดิม (ไม่เปิดซ้ำ)
+9. ผู้สอนอีกคน (teacherb, 103) เรียก `PUT /api/lessons/77/answer-template` ตรงๆ ด้วย cookie ของตัวเอง (ผ่าน curl ไม่ผ่านเบราว์เซอร์จริง เพื่อไม่แตะ session ของ browser pane) ได้ **403** ไม่ใช่ 404 ตามที่ระบุในสเปก — นี่คือพฤติกรรมเดิมของ `_require_managed_course` (server, ไม่ได้แก้ในงานนี้): คอร์สที่เผยแพร่แล้วมองเห็นได้ (404 สงวนไว้สำหรับคอร์ส/บทที่ซ่อน) แต่ไม่ใช่ผู้จัดการ → 403 ตรงตาม pattern เดิมของทั้งระบบ (อธิบายไว้ในคอมเมนต์ของ `_require_managed_course` เอง) ไม่ใช่บั๊ก จึงไม่แก้ server ตามที่ถูกห้าม — client (`AnswerAccessError`) จับทั้ง 403 และ 404 เป็นข้อความเดียวกันอยู่แล้ว ไม่กระทบผู้ใช้จริง
+
+**ยังไม่ได้ตรวจ (T3b-2)**
+- `yolo-dataset`/`annotations_by_image` ให้ใช้ไฟล์ของบทได้ — ตัดออกตามที่อธิบายข้างบน (ไม่อยู่ในสเปกทดสอบ ไม่ใช่ T3b-2 เองตัดสินใจทำ)
+- การแก้ไฟล์ของบทพร้อมกันหลายคำขอ/concurrent save ของ "เก็บเฉลย" (race) — ไม่ได้ลองซ้อนจริง
+- เทสต์ถาวร (pytest/Playwright แยกไฟล์) เฉพาะของ T3b-2 — ยังไม่มี มีแต่ `ui_checks_phase3.py` (mock) และเบราว์เซอร์จริงที่ทำตอนนี้
+- T4 (หน้าออกแบบ) และ T6 (UI ผู้เรียน) — ยังไม่เริ่มตามที่สั่งห้าม
 
 
 ### [ ] T4 UI: ผู้สอนออกแบบ Lab ของบท
