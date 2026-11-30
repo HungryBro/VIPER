@@ -40,6 +40,8 @@ export interface FlowCanvasHandle {
   log: (message: string) => void;
   /** Add a node of this type under a screen point (a drop from the library) and fit the view. */
   addNodeAt: (nodeType: string, clientX: number, clientY: number) => void;
+  /** Mark these nodes 'fault' with a description, in place: no viewport or selection change. */
+  setNodeFaults: (faults: Array<{ nodeId: string; description: string }>) => void;
 }
 
 interface FlowCanvasProps {
@@ -439,6 +441,12 @@ const FlowCanvas = forwardRef<FlowCanvasHandle, FlowCanvasProps>(
       importWorkflow: applyWorkflow,
       log: (message: string) => addLog(message, 'info'),
       addNodeAt: addNodeAtScreenPoint,
+      setNodeFaults: (faults) => {
+        const byId = new Map(faults.map((fault) => [fault.nodeId, fault.description]));
+        setNodes((nds) => nds.map((n) => (
+          byId.has(n.id) ? { ...n, data: { ...n.data, status: 'fault', description: byId.get(n.id) } } : n
+        )));
+      },
     }), [saveWorkflow, applyWorkflow, addLog, addNodeAtScreenPoint, addNodeFromLibrary, cancelNodeById, edges, fitWorkflowToCanvas, getViewport, runNodeById, setEdges, setNodes, setViewport, nodes]);
 
     // A restore with 'fit' or an add waits until React Flow has measured every node:

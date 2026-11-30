@@ -12,13 +12,16 @@ import WorkflowTabs from '../components/WorkflowTabs';
 import LabHelpDialog from '../platform/LabHelpDialog';
 
 import { sanitizeWorkflowDocument, type TemplateDetail } from '../lib/templateApi';
+import { AnswerAccessError, InvalidAnswerRefsError, saveAnswerTemplate } from '../lib/learningApi';
 import { nodeSpec } from '../lib/nodeCatalog';
-import { labBridge } from '../platform/labBridge';
+import { labBridge, type AnswerBridgePayload } from '../platform/labBridge';
 import { STORAGE_KEY_APP_TABS, STORAGE_KEY_ACTIVE_TAB } from '../lib/labStorage';
 import { usePlatformTheme } from '../platform/theme';
 import SaveTemplateDialog from '../platform/SaveTemplateDialog';
+import AnswerConfirmDialog from '../platform/AnswerConfirmDialog';
+import { LessonLabReactContext } from '../platform/lessonLabContext';
 import type { ImportTarget, ImportedWorkflow } from '../platform/ImportWorkflowPanel';
-import type { WorkflowTab, NodeStatus } from '../types'; 
+import type { WorkflowTab, NodeStatus } from '../types';
 
 const COMPACT_MOBILE_QUERY = '(max-width: 767px), (max-height: 560px) and (pointer: coarse)';
 
@@ -42,6 +45,11 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
   const [isRunning, setIsRunning] = useState(false);
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  // เก็บเฉลยสำเร็จ: รอถามว่าจะตั้งเป็นเฉลยที่ใช้งานอยู่เลยไหม (plan ข้อ 33)
+  const [answerConfirm, setAnswerConfirm] = useState<{
+    lessonId: string; templateId: string; inUseVersion: number | null; submissionCount: number;
+  } | null>(null);
+  const [savingAnswer, setSavingAnswer] = useState(false);
   // ข้อความแจ้งสั้นๆ บน editor (เช่น เปิด template เป็นแท็บใหม่เบื้องหลังเพราะมีงานรันอยู่) หายเองใน 6 วินาที
   const [labNotice, setLabNotice] = useState<string | null>(null);
   // A4f: เพิ่มค่าเมื่อรายการ template ในคลังอาจเก่า (บันทึกจาก SAVE TEMPLATE หรือกลับมาที่ /lab)
@@ -247,6 +255,39 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
     setTimeout(() => { canvasRef.current?.restoreSnapshot(cleanNodes, template.edges, 'fit'); }, 0);
   }, [syncCanvasToCurrentTab]);
 
+  // เปิดแท็บโหมดเฉลยของบท (ปุ่ม "เฉลยใน Lab" หรือ "เปิดใน Lab" ของ Template เฉลย, T3b-2):
+  // มีแท็บเฉลยของบทนี้เปิดอยู่แล้วให้สลับไปแทน ไม่เปิดซ้ำ ไม่มี Template (บทยังไม่มีเฉลย) ให้เปิดแท็บเปล่า
+  const openAnswerTab = useCallback((payload: AnswerBridgePayload) => {
+    syncCanvasToCurrentTab();
+    const existing = tabsRef.current.find(
+      (tab) => tab.lessonContext?.mode === 'answer' && tab.lessonContext.lessonId === payload.lessonContext.lessonId,
+    );
+    if (existing) {
+      setActiveTabId(existing.id);
+      setTimeout(() => {
+        const cleanNodes = existing.nodes.map((n) => ({ ...n, data: { ...n.data, status: 'idle' as NodeStatus } }));
+        canvasRef.current?.restoreSnapshot(cleanNodes, existing.edges, existing.viewport);
+      }, 0);
+      return;
+    }
+    const newId = `tab-${Date.now()}`;
+    const nodes = payload.template?.workflow.nodes ?? [];
+    const edges = payload.template?.workflow.edges ?? [];
+    // เฉลยเก่าที่เคยบันทึกไว้ก่อนมี position ต่อโหนด (ข้อมูลทดสอบของขั้นก่อนหน้า) ต้องไม่ทำให้ canvas ล่ม
+    const cleanNodes = nodes.map((n, index) => ({
+      ...n,
+      position: n.position ?? { x: (index % 3) * 320, y: Math.floor(index / 3) * 220 },
+      data: { ...n.data, status: 'idle' as NodeStatus },
+    }));
+    const newTab: WorkflowTab = {
+      id: newId, name: `เฉลย: ${payload.lessonContext.lessonTitle}`, nodes: cleanNodes, edges,
+      viewport: { x: 0, y: 0, zoom: 1 }, lessonContext: payload.lessonContext,
+    };
+    setTabs((prev) => [...prev, newTab]);
+    setActiveTabId(newId);
+    setTimeout(() => { canvasRef.current?.restoreSnapshot(cleanNodes, edges, 'fit'); }, 0);
+  }, [syncCanvasToCurrentTab]);
+
   const handleSwitchTab = (newTabId: string) => {
     if (newTabId === activeTabId) return;
     syncCanvasToCurrentTab();
@@ -301,6 +342,43 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
   const handleStop = useCallback(() => setIsRunning(false), []);
   const activeTab = tabs.find(t => t.id === activeTabId);
   const activeTabName = activeTab?.name || 'Untitled';
+  // แท็บนี้เป็นโหมดเฉลยของบท (ไม่ใช่ Lab อิสระ): toolbar สลับปุ่ม "เก็บ Template" เป็น "เก็บเฉลย" (T3b-2)
+  const activeLessonContext = activeTab?.lessonContext?.mode === 'answer' ? activeTab.lessonContext : null;
+
+  const handleSaveAnswer = useCallback(async () => {
+    if (!activeLessonContext || savingAnswer) return;
+    const snapshot = canvasRef.current?.getSnapshot();
+    if (!snapshot || snapshot.nodes.length === 0) {
+      setLabNotice('ยังไม่มีโหนดบน canvas จะเก็บเฉลยไม่ได้');
+      return;
+    }
+    setSavingAnswer(true);
+    try {
+      // ส่ง snapshot เต็ม ไม่ผ่าน sanitizeWorkflowDocument: server ตัดผลรันเองแล้ว (T3b-2 ข้อ 6)
+      const result = await saveAnswerTemplate(activeLessonContext.lessonId, {
+        workflow: { version: 1, nodes: snapshot.nodes, edges: snapshot.edges },
+      });
+      setAnswerConfirm({
+        lessonId: activeLessonContext.lessonId,
+        templateId: result.template.id,
+        inUseVersion: result.inUseVersion,
+        submissionCount: result.submissionCount,
+      });
+    } catch (err) {
+      if (err instanceof InvalidAnswerRefsError) {
+        canvasRef.current?.setNodeFaults(
+          err.invalidRefs.map((ref) => ({ nodeId: ref.node_id, description: 'ใช้ได้เฉพาะไฟล์ของบทนี้' })),
+        );
+        setLabNotice(err.message);
+      } else if (err instanceof AnswerAccessError) {
+        setLabNotice(err.message);
+      } else {
+        setLabNotice(err instanceof Error ? err.message : 'เก็บเฉลยไม่สำเร็จ');
+      }
+    } finally {
+      setSavingAnswer(false);
+    }
+  }, [activeLessonContext, savingAnswer]);
 
   const getCurrentWorkflow = useCallback(() => {
     const snapshot = canvasRef.current?.getSnapshot();
@@ -338,6 +416,21 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
     }, 150);
     return () => clearTimeout(timer);
   }, [pendingTemplate, active]);
+
+  // แท็บเฉลยของบทที่หน้า /teach หรือ Templates ส่งมาทาง labBridge.pushAnswer (T3b-2) ทางเดียวกับข้างบน
+  const pendingAnswer = useSyncExternalStore(labBridge.subscribe, labBridge.peekAnswer);
+  const openAnswerTabRef = useRef(openAnswerTab);
+  useEffect(() => {
+    openAnswerTabRef.current = openAnswerTab;
+  }, [openAnswerTab]);
+  useEffect(() => {
+    if (!pendingAnswer || !active) return;
+    const timer = setTimeout(() => {
+      const payload = labBridge.takeAnswer();
+      if (payload) openAnswerTabRef.current(payload);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [pendingAnswer, active]);
 
   useEffect(() => {
     if (!labNotice) return;
@@ -411,17 +504,31 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
         >
           <CircleHelp size={18} />
         </button>
-        <button
-          type="button"
-          onClick={() => setSaveTemplateOpen(true)}
-          disabled={isRunning}
-          aria-label="เก็บ Template"
-          title="Template"
-          className="flex h-8 shrink-0 touch-manipulation items-center justify-center gap-1.5 rounded-md border border-[var(--lab-line)] bg-[var(--lab-panel)] px-2.5 text-xs font-semibold text-[var(--lab-ink)] hover:border-[var(--lab-blue)] hover:bg-[var(--lab-subtle)] disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          <Save size={15} />
-          <span className="hidden sm:inline">Template</span>
-        </button>
+        {activeLessonContext ? (
+          <button
+            type="button"
+            onClick={() => void handleSaveAnswer()}
+            disabled={isRunning || savingAnswer}
+            aria-label="เก็บเฉลย"
+            title="เก็บเฉลย"
+            className="flex h-8 shrink-0 touch-manipulation items-center justify-center gap-1.5 rounded-md border border-[var(--lab-line)] bg-[var(--lab-panel)] px-2.5 text-xs font-semibold text-[var(--lab-ink)] hover:border-[var(--lab-blue)] hover:bg-[var(--lab-subtle)] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <Save size={15} />
+            <span className="hidden sm:inline">{savingAnswer ? 'กำลังเก็บ…' : 'เก็บเฉลย'}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setSaveTemplateOpen(true)}
+            disabled={isRunning}
+            aria-label="เก็บ Template"
+            title="Template"
+            className="flex h-8 shrink-0 touch-manipulation items-center justify-center gap-1.5 rounded-md border border-[var(--lab-line)] bg-[var(--lab-panel)] px-2.5 text-xs font-semibold text-[var(--lab-ink)] hover:border-[var(--lab-blue)] hover:bg-[var(--lab-subtle)] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <Save size={15} />
+            <span className="hidden sm:inline">Template</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={isRunning ? handleStop : handleStart}
@@ -438,18 +545,20 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
         <a href="https://reactflow.dev" target="_blank" rel="noopener noreferrer" aria-label="React Flow attribution" className="viper-flow-attribution ml-auto text-[10px] text-[var(--lab-muted)] hover:text-[var(--lab-ink)]">React Flow</a>
       </div>
       <div className="flex flex-grow overflow-hidden relative">
-        <ReactFlowProvider>
-          <Sidebar
-            getCurrentWorkflow={getCurrentWorkflow}
-            onLoadPlatformTemplate={handleLoadPlatformTemplate}
-            onAddNode={handleAddNodeFromLibrary}
-            onAddNodeAt={handleAddNodeAt}
-            templateRefreshKey={templateRefreshKey}
-          />
-          <div className="flex-1 h-full relative">
-            <FlowCanvas ref={canvasRef} isRunning={isRunning} onPipelineDone={handleStop} onFlowChange={handleFlowChange} currentTabName={activeTabName} active={active && !saveTemplateOpen && !helpOpen} />
-          </div>
-        </ReactFlowProvider>
+        <LessonLabReactContext.Provider value={activeLessonContext}>
+          <ReactFlowProvider>
+            <Sidebar
+              getCurrentWorkflow={getCurrentWorkflow}
+              onLoadPlatformTemplate={handleLoadPlatformTemplate}
+              onAddNode={handleAddNodeFromLibrary}
+              onAddNodeAt={handleAddNodeAt}
+              templateRefreshKey={templateRefreshKey}
+            />
+            <div className="flex-1 h-full relative">
+              <FlowCanvas ref={canvasRef} isRunning={isRunning} onPipelineDone={handleStop} onFlowChange={handleFlowChange} currentTabName={activeTabName} active={active && !saveTemplateOpen && !helpOpen} />
+            </div>
+          </ReactFlowProvider>
+        </LessonLabReactContext.Provider>
       </div>
       </div>
       {labNotice && (
@@ -463,6 +572,19 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
       {helpOpen && <LabHelpDialog onClose={() => setHelpOpen(false)} />}
       {saveTemplateOpen && (
         <SaveTemplateDialog getCurrentWorkflow={getCurrentWorkflow} onSaveFile={() => canvasRef.current?.saveFile()} onImport={handleImportWorkflow} onClose={() => setSaveTemplateOpen(false)} onSaved={bumpTemplateList} />
+      )}
+      {answerConfirm && (
+        <AnswerConfirmDialog
+          lessonId={answerConfirm.lessonId}
+          templateId={answerConfirm.templateId}
+          inUseVersion={answerConfirm.inUseVersion}
+          submissionCount={answerConfirm.submissionCount}
+          onClose={() => setAnswerConfirm(null)}
+          onUsed={() => {
+            setAnswerConfirm(null);
+            setLabNotice('ใช้เป็นเฉลยของบทนี้แล้ว');
+          }}
+        />
       )}
     </div>
   );

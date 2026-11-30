@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../auth/AuthContext';
 import { loadPlatformTemplate, type TemplateSummary } from '../lib/templateApi';
+import { getAnswerTemplate } from '../lib/learningApi';
 import { loginPathFor } from './safeNext';
 import { labBridge } from './labBridge';
 import { useToast } from './toast';
@@ -28,7 +29,19 @@ export function useOpenInLab(): { openInLab: (template: TemplateSummary) => Prom
       busy.current = true;
       setOpeningId(template.id);
       try {
-        labBridge.push(await loadPlatformTemplate(template.id));
+        // Template เฉลยของบท (T3b-2, plan ข้อ 36): เปิดโหมดเฉลยเสมอ ไม่ใช่ loadPlatformTemplate ปกติ
+        // (ปุ่มนี้ถูกปิดไว้แล้วตั้งแต่บทถูกลบ ตรงนี้กันไว้อีกชั้นเฉยๆ)
+        if (template.kind === 'lesson_answer' && template.lesson && !template.lesson.deleted) {
+          const { lesson_id, course_id, lesson_title } = template.lesson;
+          const lessonId = String(lesson_id);
+          const detail = await getAnswerTemplate(lessonId);
+          labBridge.pushAnswer({
+            template: detail ? { name: detail.name, workflow: detail.workflow } : null,
+            lessonContext: { mode: 'answer', lessonId, lessonTitle: lesson_title ?? '', courseId: String(course_id) },
+          });
+        } else {
+          labBridge.push(await loadPlatformTemplate(template.id));
+        }
         navigate('/lab');
       } catch (err) {
         notify(err instanceof Error ? err.message : 'เปิด Template ใน Lab ไม่สำเร็จ');

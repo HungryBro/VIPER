@@ -14,6 +14,7 @@ import {
   GraduationCap,
   LockKeyhole,
   Pencil,
+  Play,
   Plus,
   Save,
   Trash2,
@@ -25,6 +26,7 @@ import {
   createLesson,
   deleteCourse,
   deleteLesson,
+  getAnswerTemplate,
   getCourse,
   listEnrollments,
   listLessons,
@@ -34,6 +36,7 @@ import {
   updateCourse,
   updateLesson,
 } from '../../lib/learningApi';
+import { labBridge } from '../labBridge';
 import { canTeach, isAdmin } from '../permissions';
 import { errorText, num, useLoaded } from '../useLoaded';
 import { LessonAssetsSection } from '../LessonAssets';
@@ -343,12 +346,31 @@ function LessonEditor({ lesson, onSaved, onClose }: { lesson: Lesson; onSaved: (
 
 // onChanged: ให้หน้าคอร์สโหลดคอร์สใหม่ (lessonCount และ updatedAt เปลี่ยนตามบทเรียน)
 function LessonSection({ courseId, onChanged }: { courseId: string; onChanged: () => Promise<void> }) {
+  const navigate = useNavigate();
   const notify = useToast();
   const initial = useLoaded(() => listLessons(courseId), 'โหลดบทเรียนไม่สำเร็จ');
   const [reloaded, setReloaded] = useState<Lesson[] | null>(null);
   const [editing, setEditing] = useState<Lesson | null>(null);
   // ทีละคำขอ: ปิดปุ่มทุกแถวจนกว่ารายการจะโหลดใหม่เสร็จ กันสั่งซ้ำบนลำดับเก่า
   const [busy, setBusy] = useState(false);
+  // เปิดโหมดเฉลยใน Lab (T3b-2): ไม่ผ่าน run()/reload() เพราะไม่แก้ข้อมูลบทเรียน
+  const [openingAnswerFor, setOpeningAnswerFor] = useState<string | null>(null);
+  const openAnswerInLab = async (lesson: Lesson) => {
+    if (openingAnswerFor) return;
+    setOpeningAnswerFor(lesson.id);
+    try {
+      const detail = await getAnswerTemplate(lesson.id);
+      labBridge.pushAnswer({
+        template: detail ? { name: detail.name, workflow: detail.workflow } : null,
+        lessonContext: { mode: 'answer', lessonId: lesson.id, lessonTitle: lesson.title, courseId },
+      });
+      navigate('/lab');
+    } catch (failure) {
+      report(failure);
+    } finally {
+      setOpeningAnswerFor(null);
+    }
+  };
   const lessons = reloaded ?? initial.data ?? [];
   const report = (failure: unknown) => notify(errorText(failure, 'บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง'));
   const reload = async () => {
@@ -402,6 +424,16 @@ function LessonSection({ courseId, onChanged }: { courseId: string; onChanged: (
           </div>
           <Badge>ยังไม่มี Lab</Badge>
           <div className="row-actions">
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={`เฉลยใน Lab ของ ${lesson.title}`}
+              title="เฉลยใน Lab"
+              disabled={openingAnswerFor === lesson.id}
+              onClick={() => void openAnswerInLab(lesson)}
+            >
+              <Play size={15} />
+            </button>
             <button
               type="button"
               className="icon-btn"

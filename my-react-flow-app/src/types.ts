@@ -32,11 +32,22 @@ export interface LogEntry {
   nodeId?: string;    
 }
 
+// Which lesson (if any) a Lab tab is bound to (T3b-2): 'answer' is the instructor's answer-key
+// mode (the only one T3b-2 builds); 'lesson' is reserved for the learner's own Lab (T6).
+export interface LessonLabContext {
+  mode: 'answer' | 'lesson';
+  lessonId: string;
+  lessonTitle: string;
+  courseId: string;
+}
+
 export interface WorkflowTab {
   id: string;
   name: string;
-  nodes: Node<CustomNodeData>[]; 
-  edges: Edge[];                
-  viewport: Viewport;            
-  isDirty?: boolean;             
+  nodes: Node<CustomNodeData>[];
+  edges: Edge[];
+  viewport: Viewport;
+  isDirty?: boolean;
+  /** Set only for a tab opened from "เฉลยใน Lab" (T3b-2); absent for every ordinary Lab tab. */
+  lessonContext?: LessonLabContext | null;
 }

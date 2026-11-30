@@ -2,6 +2,9 @@ import { memo, useRef, useState, type ChangeEvent } from 'react';
 import { Handle, Position, type NodeProps, useReactFlow } from 'reactflow';
 import type { CustomNodeData } from '../../types';
 import { abs, uploadImages } from '../../lib/api';
+import { listLessonAssets, uploadLessonAsset } from '../../lib/learningApi';
+import type { LessonAsset } from '../../platform/types';
+import { useLessonLabContext } from '../../platform/lessonLabContext';
 import { useNodeStatus } from '../../hooks/useNodeStatus';
 
 // จำนวนไฟล์ต่อคำขอ /api/upload (server จำกัด 200 ไฟล์และ 1 GB ต่อคำขอ)
@@ -17,9 +20,13 @@ type DatasetImage = {
 
 const MultiImageInputNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
   const { setNodes } = useReactFlow();
+  const lessonCtx = useLessonLabContext();
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerLoading, setPickerLoading] = useState(false);
+  const [lessonAssets, setLessonAssets] = useState<LessonAsset[]>([]);
   const images = (Array.isArray(data?.payload?.dataset_images) ? data.payload.dataset_images : []) as DatasetImage[];
   const { statusDot } = useNodeStatus(data);
   const isRunning = uploading || data?.status === 'running';
@@ -27,12 +34,66 @@ const MultiImageInputNode = memo(({ id, data, selected }: NodeProps<CustomNodeDa
   // สถานะถูกรีเซ็ตเป็น idle ตอนสลับแท็บ ภาพที่อัปโหลดแล้วยังพร้อมใช้ จึงนับเป็น success ด้วย
   const isSuccess = !isRunning && !isFault && data?.status !== 'start' && (data?.status === 'success' || images.length > 0);
 
+  const measure = (url: string) =>
+    new Promise<{ width: number; height: number }>((resolve) => {
+      const image = new Image();
+      image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight });
+      image.onerror = () => resolve({ width: 0, height: 0 });
+      image.src = url;
+    });
+
+  const appendImages = (added: DatasetImage[]) => {
+    setNodes((nodes) => nodes.map((node) => node.id === id ? {
+      ...node,
+      data: {
+        ...node.data,
+        status: 'success',
+        description: `${images.length + added.length} image(s) ready`,
+        payload: { ...(node.data.payload || {}), dataset_images: [...images, ...added] },
+      },
+    } : node));
+  };
+
+  // ไฟล์ของบท (โหมดเฉลยเท่านั้น): url/path เป็น fileUrl ตรงๆ ไม่มี host เหมือน ImageInputNode
+  const openPicker = async () => {
+    if (!lessonCtx) return;
+    setPickerOpen((open) => !open);
+    setPickerLoading(true);
+    try {
+      const assets = await listLessonAssets(lessonCtx.lessonId);
+      setLessonAssets(assets.filter((asset) => asset.contentType?.startsWith('image/')));
+    } catch {
+      setLessonAssets([]);
+    } finally {
+      setPickerLoading(false);
+    }
+  };
+
+  const addLessonAsset = async (asset: LessonAsset) => {
+    const fileUrl = asset.fileUrl || '';
+    const dimensions = await measure((abs(fileUrl) || fileUrl) as string);
+    appendImages([{ name: asset.name, path: fileUrl, url: fileUrl, ...dimensions }]);
+  };
+
   const onUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files ? Array.from(event.target.files) : [];
     if (!files.length) return;
     setUploading(true);
     setError('');
     try {
+      if (lessonCtx) {
+        // โหมดเฉลยของบท: อัปโหลดเป็นไฟล์ของบททีละไฟล์ (storage ของบท) ไม่ผ่าน /api/upload (plan ข้อ 34)
+        const added: DatasetImage[] = [];
+        for (const file of files) {
+          const asset = await uploadLessonAsset(lessonCtx.lessonId, file);
+          const fileUrl = asset.fileUrl || '';
+          const dimensions = await measure((abs(fileUrl) || fileUrl) as string);
+          added.push({ name: asset.name, path: fileUrl, url: fileUrl, ...dimensions });
+        }
+        appendImages(added);
+        return;
+      }
+
       // server รับไม่เกิน 200 ไฟล์ต่อคำขอ (F3) ชุดภาพ YOLO อาจมากกว่านั้น จึงส่งทีละ UPLOAD_BATCH_SIZE
       // ไฟล์ตามลำดับ แล้วต่อผลตามลำดับเดิม ชุดใดล้มให้หยุดและแจ้งบนโหนดว่าเป็นชุดไหน (ภาพเดิมของโหนดไม่ถูกแทน)
       const responseFiles: any[] = [];
@@ -54,12 +115,7 @@ const MultiImageInputNode = memo(({ id, data, selected }: NodeProps<CustomNodeDa
       }
       const uploaded = await Promise.all(responseFiles.map(async (file: any) => {
         const url = (abs(file.url) || file.url) as string;
-        const dimensions = await new Promise<{ width: number; height: number }>((resolve) => {
-          const image = new Image();
-          image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight });
-          image.onerror = () => resolve({ width: 0, height: 0 });
-          image.src = url;
-        });
+        const dimensions = await measure(url);
         return { name: file.name, path: file.path, url, ...dimensions };
       }));
       setNodes((nodes) => nodes.map((node) => node.id === id ? {
@@ -87,9 +143,41 @@ const MultiImageInputNode = memo(({ id, data, selected }: NodeProps<CustomNodeDa
       <div className="rounded-t-lg bg-gray-700 p-2 text-center font-bold text-teal-400">Multi Image Input</div>
       <div className="space-y-3 p-4">
         <p className="text-xs text-gray-300">Upload images for a YOLO training dataset.</p>
-        <button disabled={uploading} onClick={() => fileRef.current?.click()} className="nodrag w-full rounded bg-teal-600 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-500 disabled:cursor-wait disabled:bg-yellow-700">
-          {uploading ? 'Uploading…' : 'Choose multiple images'}
-        </button>
+        <div className="flex gap-2">
+          <button disabled={uploading} onClick={() => fileRef.current?.click()} className="nodrag flex-1 rounded bg-teal-600 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-500 disabled:cursor-wait disabled:bg-yellow-700">
+            {uploading ? 'Uploading…' : 'Choose multiple images'}
+          </button>
+          {lessonCtx && (
+            <div className="relative nodrag">
+              <button
+                type="button"
+                onClick={() => void openPicker()}
+                className="h-full rounded border border-teal-600 px-3 py-2 text-xs font-semibold text-teal-300 hover:bg-teal-900/40"
+              >
+                เลือกไฟล์ของบท
+              </button>
+              {pickerOpen && (
+                <div className="nodrag absolute right-0 top-full z-20 mt-1 max-h-56 w-56 overflow-y-auto rounded-md border border-gray-600 bg-gray-900 p-1 shadow-xl">
+                  {pickerLoading && <div className="px-2 py-1 text-xs text-gray-400">กำลังโหลด…</div>}
+                  {!pickerLoading && lessonAssets.length === 0 && (
+                    <div className="px-2 py-1 text-xs text-gray-400">ยังไม่มีไฟล์ของบท</div>
+                  )}
+                  {lessonAssets.map((asset) => (
+                    <button
+                      key={asset.id}
+                      type="button"
+                      onClick={() => void addLessonAsset(asset)}
+                      className="block w-full truncate rounded px-2 py-1.5 text-left text-xs text-gray-200 hover:bg-teal-800/50"
+                      title={asset.name}
+                    >
+                      {asset.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
         <input ref={fileRef} type="file" multiple accept=".jpg,.jpeg,.png,.bmp,.webp,.tif,.tiff" onChange={onUpload} className="hidden" />
         <p className="text-xs text-gray-400">{images.length ? `${images.length} image(s) ready for annotation` : 'No images uploaded yet'}</p>
         {!!images.length && <div className="max-h-24 overflow-y-auto rounded bg-gray-900 p-2 text-[10px] text-gray-300">

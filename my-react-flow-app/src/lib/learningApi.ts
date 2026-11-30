@@ -24,6 +24,7 @@ import type {
   Review,
   Submission,
 } from '../platform/types';
+import type { WorkflowDocument } from './templateApi';
 import { apiFetch } from './http';
 
 // รูปแบบคอร์สที่ server ส่งมา (CoursePublic ใน server/schemas.py)
@@ -376,6 +377,104 @@ export async function deleteLessonAsset(assetId: string): Promise<void> {
     await courseFetch(`/api/lesson-assets/${encodeURIComponent(assetId)}`, { method: 'DELETE' }),
     ASSET_ERRORS,
   );
+}
+
+// ---- เฉลยของบท (AnswerTemplateView / AnswerTemplateSaveResult ใน server/schemas.py, T3b-2) ----
+export type AnswerTemplateDetail = {
+  id: string;
+  name: string;
+  workflow: WorkflowDocument;
+  updatedAt: string;
+  inUseVersion: number | null;
+};
+
+type RawAnswerTemplate = {
+  id: number;
+  name: string;
+  workflow: WorkflowDocument;
+  updated_at: string;
+  in_use_version: number | null;
+};
+
+function toAnswerTemplate(raw: RawAnswerTemplate): AnswerTemplateDetail {
+  return {
+    id: String(raw.id),
+    name: raw.name,
+    workflow: raw.workflow,
+    updatedAt: raw.updated_at,
+    inUseVersion: raw.in_use_version,
+  };
+}
+
+// ไฟล์ input ของโหนดใดชี้ไฟล์ของบทอื่น (server ตอบ 422 พร้อม invalid_refs เมื่อบันทึกเฉลย)
+export class InvalidAnswerRefsError extends Error {
+  invalidRefs: Array<{ node_id: string; key: string }>;
+  constructor(message: string, invalidRefs: Array<{ node_id: string; key: string }>) {
+    super(message);
+    this.invalidRefs = invalidRefs;
+  }
+}
+
+// สิทธิ์แก้เฉลยของบทนี้หายไปแล้ว (ไม่ได้เป็นผู้จัดการคอร์สนี้อีก หรือบท/คอร์สถูกลบ)
+export class AnswerAccessError extends Error {}
+
+const answerTemplatePath = (lessonId: string) => `${lessonPath(lessonId)}/answer-template`;
+
+// null = บทนี้ยังไม่มีเฉลย (404)
+export async function getAnswerTemplate(lessonId: string): Promise<AnswerTemplateDetail | null> {
+  const response = await courseFetch(answerTemplatePath(lessonId));
+  if (response.status === 404) return null;
+  if (response.status === 403) throw new AnswerAccessError('คุณไม่มีสิทธิ์แก้เฉลยของบทนี้แล้ว');
+  checkResponse(response, COURSE_ERRORS);
+  return toAnswerTemplate(await response.json());
+}
+
+export async function saveAnswerTemplate(
+  lessonId: string,
+  fields: { name?: string; workflow: WorkflowDocument },
+): Promise<{ template: AnswerTemplateDetail; inUseVersion: number | null; submissionCount: number }> {
+  const response = await courseFetch(answerTemplatePath(lessonId), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...(fields.name ? { name: fields.name } : {}), workflow: fields.workflow }),
+  });
+  if (response.status === 422) {
+    const detail = (await response.clone().json().catch(() => null))?.detail;
+    if (detail && Array.isArray(detail.invalid_refs)) {
+      throw new InvalidAnswerRefsError(
+        typeof detail.message === 'string' ? detail.message : 'ใช้ได้เฉพาะไฟล์ของบทนี้เท่านั้น',
+        detail.invalid_refs,
+      );
+    }
+    throw new Error(typeof detail?.message === 'string' ? detail.message : 'บันทึกเฉลยไม่สำเร็จ');
+  }
+  if (response.status === 403 || response.status === 404) {
+    throw new AnswerAccessError('คุณไม่มีสิทธิ์แก้เฉลยของบทนี้แล้ว');
+  }
+  checkResponse(response, COURSE_ERRORS);
+  const raw = await response.json();
+  return {
+    template: toAnswerTemplate(raw.template),
+    inUseVersion: raw.in_use_version,
+    submissionCount: raw.submission_count,
+  };
+}
+
+// ตั้ง Template เฉลยของบทนี้เป็นเฉลยที่ใช้งานอยู่ (PUT ข้างบนบันทึก Template ไว้เฉยๆ ยังไม่ใช้)
+export async function useAsLessonAnswer(lessonId: string, templateId: string): Promise<void> {
+  const response = await courseFetch(`${lessonPath(lessonId)}/activity/answer`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ template_id: Number(templateId) }),
+  });
+  if (response.status === 403 || response.status === 404) {
+    throw new AnswerAccessError('คุณไม่มีสิทธิ์แก้เฉลยของบทนี้แล้ว');
+  }
+  if (response.status === 422) {
+    const detail = (await response.clone().json().catch(() => null))?.detail;
+    throw new Error(typeof detail?.message === 'string' ? detail.message : 'ใช้เป็นเฉลยไม่สำเร็จ');
+  }
+  checkResponse(response, COURSE_ERRORS);
 }
 
 // งานที่ส่ง เรียงล่าสุดก่อน: mine = ของตัวเอง, teaching = ของผู้เรียนในคอร์สที่ตัวเองสอน
