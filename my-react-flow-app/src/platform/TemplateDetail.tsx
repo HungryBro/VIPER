@@ -245,7 +245,11 @@ export default function TemplateDetail({
         <Button kind="secondary" onClick={onClose}>
           ปิด
         </Button>
-        <Button onClick={() => (onOpenLab ?? (() => navigate('/lab')))(template)}>
+        <Button
+          disabled={template.lesson?.deleted === true}
+          title={template.lesson?.deleted ? 'บทถูกลบแล้ว' : undefined}
+          onClick={() => (onOpenLab ?? (() => navigate('/lab')))(template)}
+        >
           <Play size={15} />
           เปิดใน Lab
         </Button>

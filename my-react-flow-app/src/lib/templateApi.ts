@@ -18,6 +18,15 @@ export type TemplateOwner = {
   avatar_url: string | null;
 };
 
+// Template ชนิดนี้เป็นเฉลยของบท ไม่ใช่ Template ปกติ (T3b-2) null = อยู่ของบทเดิมที่หาไม่พบแล้ว
+export type TemplateLessonSummary = {
+  lesson_id: number | null;
+  lesson_title: string | null;
+  course_id: number | null;
+  course_title: string | null;
+  deleted: boolean;
+};
+
 export type TemplateSummary = {
   id: number;
   owner_id: number;
@@ -29,6 +38,8 @@ export type TemplateSummary = {
   comments_enabled: boolean;
   is_official: boolean;
   official_key: string | null;
+  kind: 'regular' | 'lesson_answer';
+  lesson: TemplateLessonSummary | null;
   created_at: string;
   updated_at: string;
 };

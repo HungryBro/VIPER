@@ -123,7 +123,13 @@ function WorkCard({ template, onOpen, opening }: { template: TemplateSummary; on
       <div>
         <span>อัปเดต {time(template.updated_at)}</span>
       </div>
-      <button type="button" className="text-btn" disabled={opening} onClick={onOpen}>
+      <button
+        type="button"
+        className="text-btn"
+        disabled={opening || template.lesson?.deleted === true}
+        title={template.lesson?.deleted ? 'บทถูกลบแล้ว' : undefined}
+        onClick={onOpen}
+      >
         เปิดใน Lab
         <ArrowRight size={14} />
       </button>

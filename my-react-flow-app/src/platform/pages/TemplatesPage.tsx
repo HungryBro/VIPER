@@ -2,7 +2,7 @@
 // แท็บ Official / Public / ของฉัน (mockup เรียก Private: /api/templates/mine รวม public ของตัวเองด้วย)
 // สิทธิ์ปุ่มอยู่ที่ templateAccess.ts ฝั่ง server ตรวจซ้ำทุกครั้ง; การโหลดเข้า Lab เป็นงาน T13
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Clock3, Globe2, Library, LockKeyhole, MessageSquare, Pencil, Play, Plus, Save, Search, ShieldAlert, Trash2, Workflow } from 'lucide-react';
 
 import { useAuth } from '../../auth/AuthContext';
@@ -159,7 +159,9 @@ function EditDialog({
         const changes: { name?: string; description?: string; visibility?: TemplateVisibility } = {};
         if (name.trim() !== template.name) changes.name = name.trim();
         if (description !== template.description) changes.description = description;
-        if (!template.is_official && visibility !== template.visibility) changes.visibility = visibility;
+        if (!template.is_official && template.kind !== 'lesson_answer' && visibility !== template.visibility) {
+          changes.visibility = visibility;
+        }
         if (Object.keys(changes).length) await updatePlatformTemplate(template.id, changes);
         if (cover) await uploadTemplateCover(template.id, cover);
       }
@@ -203,7 +205,8 @@ function EditDialog({
               />
               {template.cover_url && !cover && <small>มีภาพปกอยู่แล้ว เลือกไฟล์ใหม่เพื่อเปลี่ยน</small>}
             </label>
-            {!template.is_official && (
+            {/* เฉลยของบทเป็น Private เสมอ เปลี่ยนไม่ได้ (plan ข้อ 35) จึงไม่มีตัวเลือกนี้ให้เห็น */}
+            {!template.is_official && template.kind !== 'lesson_answer' && (
               <fieldset className="visibility-options">
                 <legend>ใครเห็น Template นี้ได้</legend>
                 <label>
@@ -373,6 +376,19 @@ export default function TemplatesPage() {
                 <div className="template-body">
                   <div className="card-meta">
                     <VisibilityBadge kind={kindOf(template)} />
+                    {template.kind === 'lesson_answer' && (
+                      template.lesson && !template.lesson.deleted ? (
+                        <Link
+                          to={`/teach/${template.lesson.course_id}`}
+                          className="badge blue"
+                          title={`${template.lesson.course_title} / ${template.lesson.lesson_title}`}
+                        >
+                          เฉลย · {template.lesson.course_title} / {template.lesson.lesson_title}
+                        </Link>
+                      ) : (
+                        <span className="badge neutral">เฉลย · บทถูกลบแล้ว</span>
+                      )
+                    )}
                     <span>แก้ไข {time(template.updated_at)}</span>
                   </div>
                   <button type="button" className="template-title-button" onClick={() => setSelectedId(template.id)}>
@@ -407,7 +423,11 @@ export default function TemplatesPage() {
                     <Button kind="secondary" onClick={() => setSelectedId(template.id)}>
                       รายละเอียด
                     </Button>
-                    <Button disabled={openingId === template.id} onClick={() => void openInLab(template)}>
+                    <Button
+                      disabled={openingId === template.id || template.lesson?.deleted === true}
+                      title={template.lesson?.deleted ? 'บทถูกลบแล้ว' : undefined}
+                      onClick={() => void openInLab(template)}
+                    >
                       <Play size={14} />
                       เปิดใน Lab
                     </Button>

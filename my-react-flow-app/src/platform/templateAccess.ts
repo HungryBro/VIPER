@@ -10,7 +10,12 @@ import { canTeach, isAdmin } from './permissions';
 type MaybeUser = AuthUser | null | undefined;
 
 export const canManageTemplate = (user: MaybeUser, template: TemplateSummary): boolean =>
-  template.is_official ? isAdmin(user) || canTeach(user) : user?.id === template.owner_id;
+  template.is_official
+    ? isAdmin(user) || canTeach(user)
+    // เฉลยของบท: เจ้าของหรือ admin เท่านั้น (plan ข้อ 35) ส่วน Private ปกติของคนอื่นแก้ไม่ได้แม้เป็น admin
+    : template.kind === 'lesson_answer'
+      ? user?.id === template.owner_id || isAdmin(user)
+      : user?.id === template.owner_id;
 
 // ลบ: เหมือน canManageTemplate ยกเว้น Official ที่ seed ไว้ (มี official_key) ลบได้เฉพาะ admin (F16, server ตอบ 403)
 export const canDeleteTemplate = (user: MaybeUser, template: TemplateSummary): boolean =>
