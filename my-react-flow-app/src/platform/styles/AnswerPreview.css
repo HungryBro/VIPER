@@ -1,0 +1,34 @@
+/* พรีวิวเฉลยแบบอ่านอย่างเดียว (T4) */
+.viper-platform .answer-preview {
+  height: 360px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--canvas);
+  overflow: hidden;
+}
+.viper-platform .answer-preview-node {
+  min-width: 140px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 2px solid var(--line);
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.viper-platform .answer-preview-node:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.viper-platform .answer-preview-node--locked {
+  border-color: var(--blue);
+}
+.viper-platform .answer-preview-node--editable {
+  border-color: var(--teal);
+}
+.viper-platform .answer-preview-node-label {
+  font-weight: 650;
+  color: var(--ink);
+}
