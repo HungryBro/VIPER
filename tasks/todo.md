@@ -401,19 +401,19 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 
 ### [ ] T3b ★ Template เฉลยของบทและโหมดเฉลยใน Lab (plan ข้อ 29–37)
 - เกณฑ์รับ
-  - [ ] Template มีคอลัมน์ใหม่ `lesson_id` (nullable, FK lessons SET NULL) และ `kind` (`regular|lesson_answer` ค่าเริ่มต้น regular) เพิ่มด้วย ALTER แบบ `_ensure_template_columns` แล้วสร้าง unique index สำหรับ (lesson_id) ที่ kind=lesson_answer และ deleted_at IS NULL
-  - [ ] endpoint ของผู้จัดการคอร์ส:
+  - [x] Template มีคอลัมน์ใหม่ `lesson_id` (nullable, FK lessons SET NULL) และ `kind` (`regular|lesson_answer` ค่าเริ่มต้น regular) เพิ่มด้วย ALTER แบบ `_ensure_template_columns` แล้วสร้าง unique index สำหรับ (lesson_id) ที่ kind=lesson_answer และ deleted_at IS NULL
+  - [x] endpoint ของผู้จัดการคอร์ส:
     - `GET /api/lessons/{id}/answer-template`: คืน Template เฉลยของบท (workflow เต็ม) ถ้าไม่มีหรือถูกลบ ให้สร้างจากสำเนาเฉลยที่ใช้อยู่ (ถ้ามี) หรือคืน 404
     - `PUT /api/lessons/{id}/answer-template` รับ workflow เต็ม:
       - server ตัดผลรัน, status และ job id ออกด้วยรายชื่อ key ชุดเดียวกับ T3
       - ทุก url/path ของ input ต้องชี้ไฟล์ของบทนั้นเท่านั้น (`/api/lesson-assets/{id}/file` หรือ key ของ asset) ไม่งั้นตอบ 422
       - สร้างหรือทับ Template เฉลย (owner = ผู้เรียกใช้ visibility = private) แล้ว audit `answer_template.save`
-  - [ ] Template ชนิด lesson_answer:
+  - [x] Template ชนิด lesson_answer:
     - เปลี่ยน visibility หรือตั้งเป็น Official ไม่ได้ (ทุกทาง รวม admin ตอบ 422)
     - ไม่อยู่ใน `/api/templates` สาธารณะ, `/official` และคลัง Template ของ Lab
     - `/api/templates/mine` ส่ง `kind` และ `lesson` สรุป {course_title, lesson_title, lesson_id, course_id, deleted}
-  - [ ] T3 `POST /activity/answer` รับเฉพาะ Template เฉลยของบทนั้น (Template ปกติได้ 422) และเทสต์เดิมที่ใช้ Template แบบ Private ปกติให้แก้ค่าที่คาด ห้ามลบเทสต์
-  - [ ] ไฟล์ของบทเป็น input ของ handler ได้: ฟังก์ชันใหม่ฝั่ง server แปลง `/api/lesson-assets/{id}/file` เป็น path จาก `materialize` หลังตรวจสิทธิ์ผู้เรียก (ผู้จัดการ หรือผู้ลงทะเบียน active) แล้วใช้ใน `resolve_image_path` หรือ wrapper ของ route ประมวลผลที่โหนด input ใช้ ห้ามเปิดให้คนอื่นใช้ path ใน `outputs/private/`
+  - [x] T3 `POST /activity/answer` รับเฉพาะ Template เฉลยของบทนั้น (Template ปกติได้ 422) และเทสต์เดิมที่ใช้ Template แบบ Private ปกติให้แก้ค่าที่คาด ห้ามลบเทสต์
+  - [x] ไฟล์ของบทเป็น input ของ handler ได้: ฟังก์ชันใหม่ฝั่ง server แปลง `/api/lesson-assets/{id}/file` เป็น path จาก `materialize` หลังตรวจสิทธิ์ผู้เรียก (ผู้จัดการ หรือผู้ลงทะเบียน active) แล้วใช้ใน `resolve_image_path` หรือ wrapper ของ route ประมวลผลที่โหนด input ใช้ ห้ามเปิดให้คนอื่นใช้ path ใน `outputs/private/`
   - [ ] **โหมด Lab ของบท** (ใช้ซ้ำใน T6):
     - `labBridge` เปิด `/lab` พร้อม context `{mode: 'answer' | 'lesson', lessonId}` เป็นแท็บแยก ชื่อ "เฉลย: {ชื่อบท}"
     - โหนด input เลือกได้จากไฟล์ของบท (รายการจาก `listLessonAssets`) และปุ่มอัปโหลดในโหมดนี้เรียก `uploadLessonAsset` แทน `/api/upload`
@@ -435,7 +435,37 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
   - activity มี `input_refs` 2 ไฟล์ที่เป็นไฟล์ของบท และภาพทั้งสองขึ้นใน "ไฟล์สำหรับ Lab" ของบท
   - Template เฉลยมีป้ายในรายการ Private
 - ไฟล์: `server/models.py`, `server/main.py`, `server/routers/templates.py`, `server/routers/lesson_activities.py`, `server/utils_io.py`, `src/platform/labBridge.ts`, `src/pages/LabPage.tsx` (เฉพาะการแยกโหมด), โหนด input, `src/platform/pages/TemplatesPage.tsx`, เทสต์
-- ขึ้นกับ: T3 · ขนาด: XL → **ให้แยกเป็น T3b-1 backend (Template ชนิดเฉลย + ไฟล์ของบทเป็น input) และ T3b-2 UI (โหมด Lab ของบท + ป้าย)**
+- ขึ้นกับ: T3 · ขนาด: XL → แยกเป็น T3b-1 backend (เสร็จแล้ว, ด้านล่าง) และ T3b-2 UI (โหมด Lab ของบท + ป้าย, ยังไม่ทำ)
+
+#### ผลตรวจ T3b-1 (30 พ.ย. 2569, branch `lesson-lab`, commit `a0c7171b`, `bc87bdb9`, `3fbc9743` และ commit หลังนี้)
+
+**ก่อนเริ่ม: ช่องโหว่ `dataset_yaml`** (`a0c7171b`, นอกขอบเขตเดิมของ T3b-1 แต่พบระหว่างอ่าน handler ก่อนแก้ไฟล์ของบทเป็น input) — `/api/detection/train`, `/train/start` และ `/api/evaluation/detection` อ่าน `dataset_yaml` โดยไม่ผ่าน `resolve_image_path` จึงรับ path ใดก็ได้บนเครื่องและข้อความ error มีเนื้อไฟล์/path เต็มหลุดออกมา มีมาตั้งแต่ก่อนแผนนี้ (commit `84537cb9` 31 ก.ค. และ `86e748df` 31 ส.ค. 2569) แก้ด้วย `utils_io.require_dataset_yaml` (ไฟล์เองและทุก path ข้างในต้องอยู่ใต้ `outputs/`) เรียกที่ทั้งสาม router ข้อความ error เป็น "Dataset YAML ใช้ไม่ได้" เสมอ รายละเอียดลง log เท่านั้น บันทึกไว้ในหัวข้อความปลอดภัยของ `tasks/plan.md` ให้ตรวจ log ย้อนหลังได้
+
+**ผล `check.sh` ของ WIP `bc87bdb9` ก่อนแก้:** CHECK FAIL — pytest ล้มเพิ่ม 2 รายการนอกชุดเดิม (`test_schema_columns.py::test_alter_sql_types_match_the_postgresql_ddl_of_the_models` และ `test_deleted_at_is_added_to_a_table_that_already_has_the_official_columns`) เพราะคอลัมน์ใหม่ `kind VARCHAR(20) DEFAULT 'regular'` (มีเครื่องหมายคำพูด) และ `lesson_id INTEGER REFERENCES ...` ทำให้ regex ของเทสต์ตัวช่วย (ที่เทียบ SQL ของ ALTER กับชนิดคอลัมน์ของโมเดล) จับไม่ครบ แก้โดยขยาย regex ให้รู้จัก `DEFAULT '...'` และ `REFERENCES ...` (commit `3fbc9743`)
+
+**T3b-1 (commit หลัง `3fbc9743`)**
+- **วิธีที่ใช้แทน ContextVar:** ยืนยันด้วยการทดลองจริง (dependency แบบ sync ตั้งค่า แล้ว handler แบบ sync อ่านค่าเดิมไม่ได้ แม้รันในเธรดเดียวกัน เพราะ Starlette รันแต่ละ sync call ผ่าน `contextvars.copy_context()` คนละชุด) จึงเปลี่ยนมาใช้:
+  1. `require_lesson_asset_access` เป็น **async def** dependency (รันบน event loop ตรง ไม่ผ่าน threadpool) อ่าน `await request.body()` เฉพาะ `Content-Type: application/json`, เดินทุก string ในโครงสร้างแบบ recursive, ตรวจแต่ละ reference ด้วย DB แล้ว **raise 404/413 เองก่อนที่ handler จะเริ่ม** — ไม่ส่งค่าอะไรให้ handler ทางอ้อมเลย
+  2. `utils_io.resolve_image_path`/`locate_file` รู้จัก `/api/lesson-assets/{id}/file` แล้วเรียก `materialize(key)` โดย id→key มาจาก callback `set_lesson_asset_lookup` (ตั้งใน `main.py`) ไม่ import models เข้า utils_io ไม่ตรวจสิทธิ์ซ้ำ (เชื่อว่า dependency ข้อ 1 ตรวจแล้ว)
+  - ยืนยันด้วยเทสต์จริงผ่าน TestClient ทั้งฝั่งอนุญาตและฝั่งปฏิเสธ (`tests/test_answer_templates.py`) และยืนยันว่า handler ยังอ่าน body ของตัวเองได้ปกติหลัง dependency อ่านไปแล้ว (Starlette cache `request._body`)
+- **helper สิทธิ์:** ดึง `can_read_asset(db, asset, user) -> bool` ออกจากของเดิมใน `lesson_assets.py` (T1) ใช้ร่วมกันทั้ง `GET .../file` และ dependency ใหม่ ไม่มีกติกาสิทธิ์ชุดที่สอง
+- **กันเดา path cache:** `_private_cache_key` normalize แบบเดียวกับ `hide_private_cache` (`posixpath.normpath` + `casefold`) รับทั้ง `/static/private/...` และ path จริงใต้ `PRIVATE_CACHE_DIR` แล้วแปลงกลับเป็น `storage_key` ไปตรวจสิทธิ์เหมือน asset id — ปฏิเสธ `..`, `//` และตัวพิมพ์ต่าง
+- **จำกัดขนาด body:** เกิน 2 MB ตอบ 413 ก่อนอ่าน (เช็ก `Content-Length` ก่อน แล้วเช็กขนาดจริงอีกรอบกันกรณีไม่มี header)
+- **เพิ่มจากสเปก:** พบว่า `viper_course_tmp` มีตาราง `lesson_activities` เก่าจากการตรวจ T3 ค้างอยู่ (ไม่มีคอลัมน์ `answer_copied_at` ที่เพิ่มใน `bc87bdb9`) — เพิ่ม `_ensure_lesson_activity_columns` (ALTER แบบเดียวกับ `_ensure_template_columns`) เพราะคอลัมน์ใหม่บนตารางที่มีอยู่แล้วไม่ได้มาเองจาก `create_all` พร้อมเทสต์ 2 ตัวใน `test_schema_columns.py`
+
+**ผลตรวจ**
+- `test_answer_templates.py` 36, `test_lesson_activities.py` 140, `test_templates_api.py` 23, `test_lesson_assets.py` 95 รวมผ่าน 723/723 (ของทั้งโครงการ นับจาก `check.sh`) · `check.sh` CHECK PASS (BE ผ่าน 723 = 686 + 37 นับจากก่อนแก้ WIP, SURF ล้ม 15, node --test 12) · `npx tsc -b` ไม่มี error · `ui_checks.py` 19/19 (ข้าม A4e/A4f), `ui_checks_phase3.py` 23/23, `ui_checks_touch.py` 19/19
+- **ยืนยันว่าเทสต์จับได้จริง:** ปิด `require_lesson_asset_access` ในหน่วยความจำ (ไม่มีผล เพราะ `Depends()` จับ reference ฟังก์ชันไว้ตั้งแต่ตอน import) แล้วเปลี่ยนมาบังคับ `can_read_asset` ให้คืน `True` เสมอแทน — เทสต์ 5 ตัวที่ตรวจการปฏิเสธล้มพอดี (ตัวอื่นผ่านเหมือนเดิม) ยืนยันว่า dependency ทำงานจริงไม่ใช่ผ่านเฉยๆ
+- uvicorn จริง :8000 บน `viper_course_tmp` (บัญชี 102, 104, 105 ตรวจ `/api/auth/me`) **8/8**: อัปโหลดภาพของบท 2 ไฟล์ → `PUT answer-template` (image-input ×2 → sift ×2 → flann → homography) → เรียก sift, flann, homography ต่อกันด้วยไฟล์ของบทได้ผลจริง (9 inliers / 13 good matches) → `POST /activity/answer` ได้ `input_refs` 2 ไฟล์ → ผู้เรียนที่ไม่ได้ลงทะเบียนเรียก sift ไฟล์เดียวกันได้ 404 → Lab อิสระยังรัน sift ด้วย `/static/samples/...` ได้เหมือนเดิม
+  - ระหว่างตรวจเจอ backend จริงของผู้ใช้เอง (`--reload`, ต่อ `viper_db`) เปิดอยู่ที่ :8000 (ผู้ใช้เริ่มเอง ไม่ใช่ของงานนี้) `--reload` หยิบโค้ดที่แก้ไปรันกับ `viper_db` จริง ทำให้ `viper_db` มีคอลัมน์ `templates.kind`, `templates.lesson_id` และ `lesson_activities.answer_copied_at` แล้ว (ผู้ใช้ยืนยันแล้วว่าเป็นของเขาเอง ไม่ต้องแก้หรือย้อน) **จึงไม่เป็นจริงที่ `viper_db` ไม่มีคอลัมน์ใหม่ตามเกณฑ์เดิม** แต่เกิดจาก backend ของผู้ใช้เอง ไม่ใช่จากสคริปต์หรือคำสั่งใดที่รันในงานนี้
+- `.claude/launch.json` ไม่ถูกแก้ และไม่ได้รันสคริปต์ใดกับ `viper_db` โดยตรง
+
+**ยังไม่ได้ตรวจ**
+- T3b-2 ทั้งหมด (โหมด Lab ของบท, labBridge, ปุ่ม "เก็บเฉลย", ป้ายในหน้า Template ของฉัน) — ยังไม่เริ่ม
+- การแก้ไฟล์ของบทเป็น input พร้อมกันหลายคำขอ (race) และกับ PostgreSQL จริงนอกเหนือจากที่ทดสอบผ่าน uvicorn ด้านบน
+- เบราว์เซอร์ (Playwright) ยังไม่ได้ลองยิง `/api/feature/*` ผ่านหน้าเว็บจริงด้วยไฟล์ของบท เพราะยังไม่มี UI ให้เลือก (T3b-2)
+- คำขอแบบ chunked (ไม่มี `Content-Length`) ไปยัง route ประมวลผล — ยังไม่เจอกรณีจริงที่ใช้แบบนี้ แต่ dependency ยังตรวจขนาดจริงหลังอ่าน body เป็นด่านที่สอง
+
 
 ### [ ] T4 UI: ผู้สอนออกแบบ Lab ของบท
 - เกณฑ์รับ
