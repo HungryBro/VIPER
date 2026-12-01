@@ -5,6 +5,7 @@ import { TEMPLATE_INFO, type TemplateInfo } from '../lib/templateInfo';
 import { listOfficialTemplates, loadPlatformTemplate, type CurrentWorkflow, type TemplateDetail } from '../lib/templateApi';
 import { sidebarGroups } from '../lib/nodeCatalog';
 import AlgorithmInfoModal from './modals/AlgorithmInfoModal';
+import { useLessonLabContext } from '../platform/lessonLabContext';
 import TemplatePlatformLibrary, { type PlatformTemplateView } from './TemplatePlatformLibrary';
 
 interface TemplateJobGroup {
@@ -219,7 +220,18 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
     e.dataTransfer.effectAllowed = 'move';
   };
 
-  const jobs = useMemo(sidebarGroups, []);
+  // แท็บ Lab ของบท (lesson/preview, T6b): คลังแสดงเฉพาะชนิดที่ผู้สอนอนุญาต (answer และ Lab อิสระเห็นครบเหมือนเดิม)
+  const lessonCtx = useLessonLabContext();
+  const restrictedTo = lessonCtx && lessonCtx.mode !== 'answer' ? (lessonCtx.panel?.allowedNodeTypes ?? []) : null;
+  const restrictedKey = restrictedTo ? restrictedTo.join('|') : null;
+  const jobs = useMemo(() => {
+    const groups = sidebarGroups();
+    if (restrictedKey === null) return groups;
+    const allowed = new Set(restrictedKey ? restrictedKey.split('|') : []);
+    return groups
+      .map((group) => ({ ...group, algorithms: group.algorithms.filter((alg) => allowed.has(alg.type)) }))
+      .filter((group) => group.algorithms.length > 0);
+  }, [restrictedKey]);
 
   const templateJobs = useMemo(() => {
     const groups: Record<string, TemplateJobGroup> = {};
@@ -384,6 +396,10 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
                   </div>
                 );
               })}
+
+            {activeTab === 'nodes' && restrictedTo && jobs.length === 0 && (
+              <p role="status" className="px-1 pt-2 text-xs leading-relaxed text-[var(--lab-muted)]">บทนี้ไม่ให้เพิ่มโหนด</p>
+            )}
 
             {activeTab === 'nodes' && (
               <p className="px-1 pt-2 text-xs leading-relaxed text-[var(--lab-muted)]">ลากโหนดจากคลังลงบน Canvas แล้วลากสายเชื่อมเอง (บนจอสัมผัสแตะที่ปุ่มโหนดเพื่อเพิ่ม)</p>

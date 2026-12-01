@@ -20,7 +20,11 @@ async function handleResponse(resp: Response) {
     const detail = Array.isArray(errBody.detail)
       ? errBody.detail.map((d: { loc?: unknown[]; msg?: string }) => `${d.loc?.at(-1) ?? 'input'}: ${d.msg}`).join('; ')
       : errBody.detail;
-    const msg = detail || `Request failed with status ${resp.status}`;
+    // detail ของ server อาจเป็น object {message, limit} (เพดาน epoch ของบท): แสดง message ไม่ใช่ "[object Object]"
+    const detailText = detail && typeof detail === 'object' && typeof detail.message === 'string'
+      ? `${detail.message}${detail.limit != null ? ` (สูงสุด ${detail.limit})` : ''}`
+      : detail;
+    const msg = detailText || `Request failed with status ${resp.status}`;
     throw new Error(msg);
   }
   return resp.json();

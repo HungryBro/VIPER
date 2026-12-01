@@ -1,0 +1,24 @@
+/* โหนด locked ของ Lab ของบท (T6b) */
+.lesson-locked-node {
+  position: relative;
+  width: fit-content;
+}
+.lesson-locked-badge {
+  position: absolute;
+  z-index: 5;
+  top: -10px;
+  left: -10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--lab-blue, #3b82f6);
+  border-radius: 999px;
+  background: var(--lab-panel, #1f2937);
+  color: var(--lab-blue, #3b82f6);
+}
+.lesson-locked-node [data-lesson-lock] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

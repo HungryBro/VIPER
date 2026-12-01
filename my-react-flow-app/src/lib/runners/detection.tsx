@@ -85,7 +85,20 @@ export async function runDetectionNode(node: RF, setNodes: SetNodes, nodes: RF[]
       throw new Error('Connect a YOLO Dataset Builder or set a Dataset YAML path before training.');
     }
     const trainParams = { ...params, dataset_yaml: dataset };
-    const started = await startYOLOTrain(trainParams, signal);
+    // ในแท็บ lesson FlowCanvas ใส่ data.lessonId มาให้ (ผ่าน context ของการรัน ไม่ใช่ตัวแปร global)
+    // server ใช้ตรวจเพดาน epoch ของบทและผูกงานกับบท ; ถ้าถูกปฏิเสธ ข้อความขึ้นที่โหนด
+    const lessonId = node.data?.lessonId;
+    let started;
+    try {
+      started = await startYOLOTrain(lessonId ? { ...trainParams, lesson_id: Number(lessonId) } : trainParams, signal);
+    } catch (error) {
+      if (lessonId) {
+        const message = error instanceof Error ? error.message : String(error);
+        setNodes((current) => current.map((candidate) => candidate.id === node.id
+          ? { ...candidate, data: { ...candidate.data, description: message } } : candidate));
+      }
+      throw error;
+    }
     const jobId = started.job_id;
     if (!jobId) throw new Error('Could not start the YOLO training job.');
 

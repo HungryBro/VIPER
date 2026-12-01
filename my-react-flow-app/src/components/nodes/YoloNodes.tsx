@@ -8,6 +8,7 @@ import { NODE_DEFAULTS } from '../../lib/nodeDefaults';
 import Modal from '../common/Modal';
 import { SettingsSlidersIcon } from './SettingsSlidersIcon';
 import { useNodeStatus } from '../../hooks/useNodeStatus';
+import { useLessonLabContext } from '../../platform/lessonLabContext';
 
 
 type Mode = 'train' | 'detect' | 'gradcam';
@@ -93,6 +94,9 @@ function YoloNode({ id, data, selected, mode }: NodeProps<CustomNodeData> & { mo
   const rf = useReactFlow();
   const edges = useEdges();
   const nodes = useNodes<CustomNodeData>();
+  // เพดาน epoch ของบท (T6b): แสดงในแท็บ lesson/preview ; ฝั่ง server เป็นผู้ตัดสิน (422 ตอนรัน)
+  const lessonCtx = useLessonLabContext();
+  const epochLimit = lessonCtx && lessonCtx.mode !== 'answer' ? (lessonCtx.panel?.epochLimit ?? null) : null;
   const [availableModels, setAvailableModels] = useState<{ path: string; name: string }[]>([]);
   const [modelsLoading, setModelsLoading] = useState(mode === 'train');
   const [modelsError, setModelsError] = useState('');
@@ -270,6 +274,14 @@ function YoloNode({ id, data, selected, mode }: NodeProps<CustomNodeData> & { mo
                 <Field label="Batch" type="number" value={form.batch} onChange={(v) => setParam('batch', v)} />
               </div>
               <p className="text-[10px] text-gray-500">Set Epochs to the number of training rounds you want.</p>
+              {epochLimit != null && (
+                <p className="text-[10px] text-gray-300">บทนี้ตั้งได้สูงสุด {epochLimit} epoch</p>
+              )}
+              {epochLimit != null && Number(form.epochs) > epochLimit && (
+                <p role="alert" className="text-[10px] font-semibold text-yellow-400">
+                  ⚠ epoch เกินเพดานของบทนี้ ({epochLimit}) server จะไม่ยอมให้เทรน
+                </p>
+              )}
             </>
           )}
 

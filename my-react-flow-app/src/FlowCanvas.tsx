@@ -12,8 +12,10 @@ import { defaultEdgeOptions } from './lib/flowConfig';
 import type { CustomNodeData, LogEntry, NodeStatus } from './types';
 
 // ---------- Nodes ----------
+import { nodeRunner, nodeTypes as baseNodeTypes } from './lib/nodeRegistry';
+import { useLessonLabContext } from './platform/lessonLabContext';
+import { withLessonLock } from './platform/lessonLockedNode';
 import { nodeSpec } from './lib/nodeCatalog';
-import { nodeRunner, nodeTypes } from './lib/nodeRegistry';
 import { defaultParams } from './lib/nodeDefaults';
 import { markStartThenRunning } from './lib/runners/utils';
 import { cancelYOLOTrainJob } from './lib/api';
@@ -53,6 +55,9 @@ interface FlowCanvasProps {
   active?: boolean;
 }
 
+// โหนด locked ของ Lab ของบท (T6b) ห่อที่นี่ที่เดียว: โหนดอื่นและ Lab อิสระได้ component เดิมโดยไม่ห่อ
+const nodeTypes = withLessonLock(baseNodeTypes);
+
 const getId = () => `node_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
 
 function cleanErrorMessage(rawMsg: string): string {
@@ -90,6 +95,16 @@ const FlowCanvas = forwardRef<FlowCanvasHandle, FlowCanvasProps>(
   ({ isRunning, onPipelineDone, onFlowChange, currentTabName, active = true }, ref) => {
 
     const { screenToFlowPosition, fitView, getViewport, setViewport, getNodes, getEdges } = useReactFlow();
+
+    // แท็บ Lab ของบท (T6b): ชนิดโหนดที่เพิ่มได้ถูกจำกัด และการรันส่ง lesson_id ให้ server คุมเพดาน epoch
+    const lessonCtx = useLessonLabContext();
+    const lessonCtxRef = useRef(lessonCtx);
+    lessonCtxRef.current = lessonCtx;
+    const isNodeTypeAllowed = useCallback((nodeType: string) => {
+      const ctx = lessonCtxRef.current;
+      if (!ctx || ctx.mode === 'answer') return true;
+      return (ctx.panel?.allowedNodeTypes ?? []).includes(nodeSpec(nodeType)?.type ?? nodeType);
+    }, []);
 
     const lastMousePosRef = useRef<{ x: number; y: number } | null>(null);
     const onMouseMove = useCallback((event: React.MouseEvent) => {
@@ -133,9 +148,12 @@ const FlowCanvas = forwardRef<FlowCanvasHandle, FlowCanvasProps>(
 
     const handleClearWorkflow = useCallback(() => {
       if (nodes.length === 0) return;
-      setNodes([]); setEdges([]);
+      // โหนด locked (deletable: false) ลบไม่ได้แม้ด้วย Clear
+      const kept = nodes.filter((n) => n.deletable === false);
+      const keptIds = new Set(kept.map((n) => n.id));
+      setNodes(kept); setEdges(edges.filter((e) => keptIds.has(e.source) && keptIds.has(e.target)));
       addLog('Workflow cleared.', 'warning');
-    }, [nodes, setNodes, setEdges, addLog]);
+    }, [nodes, edges, setNodes, setEdges, addLog]);
 
     const setIncomingEdgesStatus = useCallback((nodeId: string, status: 'default' | 'error') => {
       setEdges((eds) => eds.map((e) => e.target === nodeId ? {
@@ -199,9 +217,11 @@ const FlowCanvas = forwardRef<FlowCanvasHandle, FlowCanvasProps>(
         // A node never opened in its settings dialog has no saved params; it
         // runs with the defaults the dialog shows.
         const savedParams = node.data.payload?.params ?? node.data.params ?? {};
+        // lessonId: เฉพาะแท็บ lesson ให้ runner ของ YOLO Train ส่ง lesson_id (preview และ Lab อิสระไม่ส่ง)
+        const runLessonId = lessonCtxRef.current?.mode === 'lesson' ? lessonCtxRef.current.lessonId : undefined;
         const nodeToRun = {
           ...node,
-          data: { ...node.data, payload: { ...node.data.payload, params: { ...defaultParams(node.type), ...savedParams } } },
+          data: { ...node.data, ...(runLessonId ? { lessonId: runLessonId } : {}), payload: { ...node.data.payload, params: { ...defaultParams(node.type), ...savedParams } } },
         };
 
         const run = nodeRunner(node.type);
@@ -292,6 +312,7 @@ const FlowCanvas = forwardRef<FlowCanvasHandle, FlowCanvasProps>(
     const fitPendingRef = useRef<false | 'restore' | 'add'>(false);
 
     const addNodeFromLibrary = useCallback((nodeType: string) => {
+      if (!isNodeTypeAllowed(nodeType)) { addLog(`บทนี้ไม่อนุญาตให้เพิ่มโหนด ${nodeType}`, 'warning'); return; }
       const id = getId();
       const existing = getNodes();
       let position = screenToFlowPosition({
@@ -316,9 +337,10 @@ const FlowCanvas = forwardRef<FlowCanvasHandle, FlowCanvasProps>(
       }));
       fitPendingRef.current = 'add';
       addLog(`Added ${nodeType}`, 'info', id);
-    }, [addLog, cancelNodeById, getNodes, runNodeById, screenToFlowPosition, setNodes]);
+    }, [addLog, cancelNodeById, getNodes, isNodeTypeAllowed, runNodeById, screenToFlowPosition, setNodes]);
 
     const addNodeAtScreenPoint = useCallback((type: string, clientX: number, clientY: number) => {
+      if (!isNodeTypeAllowed(type)) { addLog(`บทนี้ไม่อนุญาตให้เพิ่มโหนด ${type}`, 'warning'); return; }
       const id = getId();
       setNodes((nds) => nds.concat({
         id, type, position: screenToFlowPosition({ x: clientX, y: clientY }),
@@ -326,7 +348,7 @@ const FlowCanvas = forwardRef<FlowCanvasHandle, FlowCanvasProps>(
       }));
       fitPendingRef.current = 'add';
       addLog(`Added ${type}`, 'info', id);
-    }, [addLog, cancelNodeById, runNodeById, screenToFlowPosition, setNodes]);
+    }, [addLog, cancelNodeById, isNodeTypeAllowed, runNodeById, screenToFlowPosition, setNodes]);
 
     const fitWorkflowToCanvas = useCallback((maxZoomCap?: number) => {
       const isCompactMobile = document.querySelector('.viper-app')?.classList.contains('compact-mobile');
@@ -425,7 +447,10 @@ const FlowCanvas = forwardRef<FlowCanvasHandle, FlowCanvasProps>(
       getSnapshot: () => ({ nodes, edges, viewport: getViewport() }),
       restoreSnapshot: (newNodes, newEdges, newViewport) => {
         const nodesWithFunc = newNodes.map(withResult).map(n => ({
-          ...n, data: { ...n.data, onRunNode: (id: string) => runNodeById(id), onCancelNode: (id: string) => cancelNodeById(id) }
+          ...n,
+          // โหนด locked ของบท ลบไม่ได้ (Backspace, Delete, Clear)
+          ...(n.data?.lesson_state === 'locked' ? { deletable: false } : {}),
+          data: { ...n.data, onRunNode: (id: string) => runNodeById(id), onCancelNode: (id: string) => cancelNodeById(id) }
         }));
         setNodes(nodesWithFunc);
         setEdges(newEdges);

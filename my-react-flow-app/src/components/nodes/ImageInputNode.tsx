@@ -162,13 +162,14 @@ const ImageInputNode = memo(({ id, data, selected }: Props) => {
         <div className="text-sm text-gray-300">Select an image to upload:</div>
 
         <div className="flex gap-2">
-          <button
+          {/* ผู้เรียน (แท็บ lesson/preview) อัปโหลดไม่ได้: เลือกได้เฉพาะไฟล์ของบท (plan Q18) */}
+          {!(lessonCtx && lessonCtx.mode !== 'answer') && <button
             disabled={uploading}
             onClick={onPick}
             className={['flex-1 rounded-lg px-3 py-2 font-semibold transition-colors text-white', uploading ? 'bg-yellow-600 cursor-wait opacity-80' : 'bg-teal-600 hover:bg-teal-700'].join(' ')}
           >
             {uploading ? 'Uploading...' : 'Choose Image'}
-          </button>
+          </button>}
           {lessonCtx && (
             <div className="relative nodrag">
               <button

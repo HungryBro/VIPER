@@ -107,6 +107,7 @@ export function useFlowHotkeys(opts: UseFlowHotkeysOptions) {
         return {
           ...n,
           id: newId,
+          deletable: undefined,
           selected: true,
           position: {
             x: n.position.x + dx,
@@ -114,6 +115,7 @@ export function useFlowHotkeys(opts: UseFlowHotkeysOptions) {
           },
           data: {
             ...(n.data || {}),
+            lesson_state: undefined, // ตัวที่วางเป็นโหนดใหม่ ไม่ใช่โหนด locked/editable ของเฉลย
             status: 'idle',
             onRunNode: (id: string) => runNodeById(id),
           },
@@ -147,7 +149,8 @@ export function useFlowHotkeys(opts: UseFlowHotkeysOptions) {
   const doDelete = useCallback(() => {
     const nodes = getNodes();
     const edges = getEdges();
-    const selectedNodes = nodes.filter((n) => n.selected);
+    // deletable: false = โหนด locked ของ Lab ของบท (T6b) ลบไม่ได้
+    const selectedNodes = nodes.filter((n) => n.selected && n.deletable !== false);
     const selectedEdges = edges.filter((e) => e.selected);
     if (selectedNodes.length === 0 && selectedEdges.length === 0) return;
 

@@ -144,9 +144,9 @@ const MultiImageInputNode = memo(({ id, data, selected }: NodeProps<CustomNodeDa
       <div className="space-y-3 p-4">
         <p className="text-xs text-gray-300">Upload images for a YOLO training dataset.</p>
         <div className="flex gap-2">
-          <button disabled={uploading} onClick={() => fileRef.current?.click()} className="nodrag flex-1 rounded bg-teal-600 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-500 disabled:cursor-wait disabled:bg-yellow-700">
+          {!(lessonCtx && lessonCtx.mode !== 'answer') && <button disabled={uploading} onClick={() => fileRef.current?.click()} className="nodrag flex-1 rounded bg-teal-600 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-500 disabled:cursor-wait disabled:bg-yellow-700">
             {uploading ? 'Uploading…' : 'Choose multiple images'}
-          </button>
+          </button>}
           {lessonCtx && (
             <div className="relative nodrag">
               <button
