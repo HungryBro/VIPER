@@ -610,6 +610,8 @@ def test_hints_open_one_at_a_time_and_asking_past_the_end_is_not_an_error(env):
 
     assert seen == [(0, "one", 1, 3), (1, "two", 2, 3), (2, "three", 3, 3), (2, "three", 3, 3), (2, "three", 3, 3)]
     assert next_hint(env, 99).json()["opened"] == 3
+    # T5: the server counts in the learner's draft, so a client that claims fewer gets nothing back
+    assert next_hint(env, 0).json() == {"index": 2, "hint": "three", "opened": 3, "total": 3}
     assert next_hint(env, -1).status_code == 422
 
 

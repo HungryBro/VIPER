@@ -5,15 +5,17 @@ view is built field by field (_learner_view) and never by removing fields from t
 manager view.
 """
 import copy
+import json
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..auth import optional_active_user, require_active_user, utc_now
 from ..database import get_db
-from ..models import Course, Lesson, LessonActivity, LessonAsset, Template, User
+from ..models import Course, Lesson, LessonActivity, LessonAsset, LessonDraft, Template, User
 from ..node_catalog import LESSON_NODE_TYPES, TRAINING_NODE_TYPES
 from ..schemas import (
     ActivityAnswerUpdate,
@@ -26,6 +28,8 @@ from ..schemas import (
     AnswerTemplateSaveResult,
     AnswerTemplateUpdate,
     AnswerTemplateView,
+    DraftUpdate,
+    DraftView,
 )
 from .courses import (
     _active_enrollment,
@@ -44,6 +48,11 @@ router = APIRouter(prefix="/api/lessons/{lesson_id}/activity", tags=["lesson-act
 # activity record itself. Kept in this file because it shares answer_from_workflow and the
 # same manager-only access rule.
 answer_template_router = APIRouter(prefix="/api/lessons/{lesson_id}/answer-template", tags=["lesson-activities"])
+# The learner's own working copy of the Lab (todo T5), keyed by the signed-in user: there is
+# no user id in the URL, so nobody can ask for another person's draft.
+draft_router = APIRouter(prefix="/api/lessons/{lesson_id}/draft", tags=["lesson-activities"])
+
+MAX_DRAFT_BYTES = 1024 * 1024
 
 # An input file of a lesson answer must be one of that lesson's own files, never a path the
 # client can point anywhere: only this shape is accepted.
@@ -467,10 +476,147 @@ def next_hint(
     total = len(activity.hints)
     if not total:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This activity has no hints")
-    # The client says how many it has opened: nothing is stored, and a hint costs no points.
-    # Todo T5 moves the count into the learner's draft.
-    index = min(payload.opened, total - 1)
-    return ActivityHint(index=index, hint=activity.hints[index], opened=min(payload.opened + 1, total), total=total)
+    # The count lives in the learner's draft (todo T5), read and raised in one transaction:
+    # payload.opened is ignored. A hint costs no points. Past the end the last hint repeats.
+    draft = _locked_draft(db, activity, user)
+    index = min(draft.hints_opened, total - 1)
+    draft.hints_opened = min(draft.hints_opened + 1, total)
+    result = ActivityHint(index=index, hint=activity.hints[index], opened=draft.hints_opened, total=total)
+    db.commit()
+    return result
+
+
+# ---- Draft ของผู้เรียน (T5) ----
+
+def _draft_access(db: Session, lesson_id: int, user: User) -> tuple[Lesson, Course, LessonActivity]:
+    lesson, course = _get_visible_lesson(db, lesson_id, user)
+    activity = _live_activity(db, lesson.id)
+    if activity is None or not (_can_manage(user, course) or _active_enrollment(db, course.id, user) is not None):
+        raise _activity_not_found()
+    return lesson, course, activity
+
+
+def _draft_row(db: Session, lesson_id: int, user: User) -> LessonDraft | None:
+    return db.scalar(
+        select(LessonDraft).where(LessonDraft.lesson_id == lesson_id, LessonDraft.user_id == user.id).with_for_update()
+    )
+
+
+def _locked_draft(db: Session, activity: LessonActivity, user: User) -> LessonDraft:
+    """The user's draft row, locked; made from the starter when there is none yet."""
+    draft = _draft_row(db, activity.lesson_id, user)
+    if draft is None:
+        try:
+            with db.begin_nested():
+                draft = LessonDraft(
+                    lesson_id=activity.lesson_id, user_id=user.id, workflow=_starter_workflow(activity),
+                    hints_opened=0, activity_version=activity.version,
+                )
+                db.add(draft)
+                db.flush()
+        except IntegrityError:  # another request of the same user made it first
+            draft = _draft_row(db, activity.lesson_id, user)
+    return draft
+
+
+def _draft_view(activity: LessonActivity, draft: LessonDraft | None) -> DraftView:
+    # saved: a row exists (a first hint also makes one, from the starter).
+    if draft is None:
+        return DraftView(
+            workflow=_starter_workflow(activity), hints_opened=0, activity_version=activity.version,
+            saved=False, updated_at=None,
+        )
+    return DraftView(
+        workflow=draft.workflow, hints_opened=draft.hints_opened, activity_version=draft.activity_version,
+        saved=True, updated_at=draft.updated_at,
+    )
+
+
+def _clean_draft_workflow(db: Session, activity: LessonActivity, workflow: dict) -> dict:
+    """What a learner may keep: locked nodes as the answer has them, editable nodes of the
+    answer's own type, other nodes only of an allowed type; no run results."""
+    nodes = workflow.get("nodes")
+    if not isinstance(nodes, list) or not all(
+        isinstance(node, dict) and isinstance(node.get("id"), str) and node["id"] and isinstance(node.get("type"), str)
+        for node in nodes
+    ) or len({node["id"] for node in nodes}) != len(nodes):
+        raise _unsupported("Draft มีโหนดที่ข้อมูลไม่ครบหรือ id ซ้ำกัน")
+
+    starter = {node["id"]: node for node in _starter_workflow(activity)["nodes"]}
+    states = {node_id: starter[node_id]["data"]["lesson_state"] for node_id in starter}
+    allowed = set(activity.allowed_node_types)
+    answer_types = {node["id"]: node["type"] for node in activity.answer_workflow["nodes"]}
+
+    wrong_editable = [n["id"] for n in nodes if states.get(n["id"]) == EDITABLE and n["type"] != answer_types[n["id"]]]
+    if wrong_editable:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"message": "เปลี่ยนชนิดของโหนดที่แก้ได้ไม่ได้", "node_ids": wrong_editable},
+        )
+    not_allowed = [n["id"] for n in nodes if n["id"] not in states and n["type"] not in allowed]
+    if not_allowed:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"message": "ใช้โหนดนี้ในบทนี้ไม่ได้", "node_ids": not_allowed},
+        )
+
+    cleaned = answer_from_workflow(workflow) if nodes else {"version": 1, "nodes": [], "edges": []}
+    kept = [n for n in cleaned["nodes"] if states.get(n["id"]) != LOCKED]
+    invalid = _check_asset_refs(db, activity.lesson_id, {"nodes": kept, "edges": []})
+    if invalid:
+        raise _invalid_input_refs("ไฟล์ input ต้องเป็นไฟล์ของบทนี้เท่านั้น", invalid)
+
+    own = {n["id"]: n for n in cleaned["nodes"]}
+    result_nodes = []
+    for node in kept:
+        if states.get(node["id"]) == EDITABLE:
+            node["data"]["lesson_state"] = EDITABLE  # only the server says what a node is
+        result_nodes.append(node)
+    for node_id, state in states.items():
+        if state != LOCKED:
+            continue
+        locked = copy.deepcopy(starter[node_id])
+        mine = own.get(node_id)
+        if mine is not None and isinstance(mine.get("position"), dict):
+            locked["position"] = mine["position"]  # the learner may move it, never change it
+        result_nodes.append(locked)
+    cleaned["nodes"] = result_nodes
+    return cleaned
+
+
+@draft_router.get("", response_model=DraftView)
+def get_draft(
+    lesson_id: int,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    _, _, activity = _draft_access(db, lesson_id, user)
+    return _draft_view(activity, _draft_row(db, activity.lesson_id, user))
+
+
+@draft_router.put("", response_model=DraftView)
+def put_draft(
+    lesson_id: int,
+    payload: DraftUpdate,
+    request: Request,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    _, _, activity = _draft_access(db, lesson_id, user)
+    if len(json.dumps(payload.workflow, ensure_ascii=False).encode("utf-8")) > MAX_DRAFT_BYTES:
+        raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="Draft ใหญ่เกิน 1 MB")
+    cleaned = _clean_draft_workflow(db, activity, payload.workflow)
+    draft = _locked_draft(db, activity, user)
+    draft.workflow = cleaned
+    draft.activity_version = activity.version
+    draft.updated_at = utc_now()
+    _add_audit(
+        db, actor_id=user.id, action="draft.save", target_type="lesson_draft", target_id=draft.id,
+        request=request, details={"lesson_id": activity.lesson_id, "nodes": len(cleaned["nodes"])},
+    )
+    db.commit()
+    db.refresh(draft)
+    return _draft_view(activity, draft)
 
 
 # ---- Template เฉลยของบท (T3b): the one Template a lesson owns, with its own files as input ----

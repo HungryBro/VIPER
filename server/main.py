@@ -254,6 +254,7 @@ app.include_router(courses.lessons_router)
 app.include_router(lesson_assets.router)
 app.include_router(lesson_activities.router)
 app.include_router(lesson_activities.answer_template_router)
+app.include_router(lesson_activities.draft_router)
 processing_audit_required = [Depends(audit_processing_activity)]
 # The lesson-asset check runs first (T3b-1): it must reject before audit_processing_activity
 # starts timing the request, and well before the handler itself runs. Not on /api/upload,

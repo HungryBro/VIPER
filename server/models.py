@@ -3,6 +3,7 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -318,6 +319,47 @@ class LessonActivity(Base):
     reference_results = Column(NULLABLE_JSON, nullable=True)
     created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     deleted_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+
+class LessonDraft(Base):
+    """A learner's own working copy of a lesson's Lab (todo T5): one row per lesson and user."""
+
+    __tablename__ = "lesson_drafts"
+    __table_args__ = (UniqueConstraint("lesson_id", "user_id", name="uq_lesson_drafts_lesson_user"),)
+
+    id = Column(Integer, primary_key=True)
+    lesson_id = Column(Integer, ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    workflow = Column(JSON_DOCUMENT, nullable=False)
+    # How many hints this learner has opened: counted here, never trusted from the client.
+    hints_opened = Column(Integer, nullable=False, default=0, server_default="0")
+    activity_version = Column(Integer, nullable=False, default=1, server_default="1")
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+
+class TrainingJob(Base):
+    """A YOLO training job (todo T5). The database is the record; a running job also keeps
+    its cancel flag in memory so the training loop does not open a session per batch."""
+
+    __tablename__ = "training_jobs"
+
+    id = Column(Integer, primary_key=True)
+    job_id = Column(String(64), nullable=False, unique=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    lesson_id = Column(Integer, ForeignKey("lessons.id", ondelete="SET NULL"), nullable=True)
+    # queued | running | success | fault | canceled (the names the web app reads)
+    status = Column(String(16), nullable=False, default="queued")
+    epochs = Column(Integer, nullable=False, default=0)
+    current_epoch = Column(Integer, nullable=False, default=0)
+    total_epochs = Column(Integer, nullable=False, default=0)
+    progress = Column(Float, nullable=False, default=0.0)
+    message = Column(Text, nullable=False, default="")
+    error = Column(Text, nullable=True)
+    cancel_requested = Column(Boolean, nullable=False, default=False, server_default=false())
+    result = Column(NULLABLE_JSON, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 

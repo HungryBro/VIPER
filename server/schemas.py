@@ -575,6 +575,8 @@ class ActivityDeleted(BaseModel):
 class ActivityHintRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    # Still accepted so an older client gets no 422, but ignored (todo T5): the server counts
+    # the hints in the learner's draft.
     opened: int = Field(default=0, ge=0, le=1000, strict=True)
 
 
@@ -583,6 +585,21 @@ class ActivityHint(BaseModel):
     hint: str
     opened: int
     total: int
+
+
+# ---- Draft ของผู้เรียน (T5) ----
+class DraftUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    workflow: dict[str, Any]
+
+
+class DraftView(BaseModel):
+    workflow: dict[str, Any]
+    hints_opened: int
+    activity_version: int
+    saved: bool
+    updated_at: datetime | None
 
 
 # ---- Template เฉลยของบท (T3b) ----
