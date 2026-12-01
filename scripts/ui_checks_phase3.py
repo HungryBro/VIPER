@@ -123,25 +123,34 @@ window.__draftPuts = [];
 window.__hintCalls = 0;
 export async function getLessonLearnerActivity(lessonId) {
   if (window.__asManager) throw new ManagerViewError('manager');
+  const newer = (window.__activityVersion || 1) > 1;
+  const newLocked = { id: 'n9', type: 'otsu', position: { x: 900, y: 0 }, data: { label: 'OTSU', payload: {}, lesson_state: 'locked' } };
   return {
-    lessonId, version: 1, instructionsMd: 'โจทย์ทดสอบ **สำคัญ**', hintCount: 2,
+    lessonId, version: window.__activityVersion || 1, instructionsMd: 'โจทย์ทดสอบ **สำคัญ**', hintCount: 2,
     allowedNodeTypes: ['flannmatcher', 'homography-align'],
-    starterWorkflow: { version: 1, nodes: starterNodes(), edges: starterEdges() },
+    starterWorkflow: { version: 1, nodes: newer ? [...starterNodes(), newLocked] : starterNodes(), edges: starterEdges() },
     epochLimit: 12, maxScore: 10, scoreBands: [],
   };
 }
 export async function getLessonDraft() {
   const extra = { id: 'n7', type: 'yolo-train', position: { x: 0, y: 300 }, data: { label: 'YOLO Train', payload: {}, lesson_state: 'editable' } };
+  if (window.__bigDraft) extra.data.payload = { params: { blob: 'x'.repeat(70000) } };
   return {
     workflow: { version: 1, nodes: [...starterNodes(), extra], edges: starterEdges() },
-    hintsOpened: 0, openedHints: [], activityVersion: 1, saved: false, updatedAt: null,
+    hintsOpened: (window.__openedHintsSrv || []).length, openedHints: window.__openedHintsSrv || [],
+    activityVersion: window.__draftVersion || 1, saved: !!window.__draftVersion, updatedAt: null,
   };
 }
 export async function saveLessonDraft(lessonId, workflow) {
   window.__draftPuts.push(JSON.parse(JSON.stringify(workflow)));
+  const nodes = workflow.nodes.map((n) => (LESSON_STATES[n.id] ? { ...n, data: { ...n.data, lesson_state: LESSON_STATES[n.id] } } : n));
+  if (window.__addLockedOnSave && !nodes.some((n) => n.id === 'n9')) {
+    nodes.push({ id: 'n9', type: 'otsu', position: { x: 900, y: 0 }, data: { label: 'OTSU', payload: {}, lesson_state: 'locked' } });
+  }
   return {
-    workflow: { ...workflow, nodes: workflow.nodes.map((n) => (LESSON_STATES[n.id] ? { ...n, data: { ...n.data, lesson_state: LESSON_STATES[n.id] } } : n)) },
-    hintsOpened: 0, openedHints: [], activityVersion: 1, saved: true, updatedAt: new Date().toISOString(),
+    workflow: { ...workflow, nodes },
+    hintsOpened: (window.__openedHintsSrv || []).length, openedHints: window.__openedHintsSrv || [],
+    activityVersion: window.__activityVersion || 1, saved: true, updatedAt: new Date().toISOString(),
   };
 }
 export async function openNextHint() {
@@ -440,6 +449,95 @@ with sync_playwright() as p:
     client_starter = pg.evaluate("([wf, st]) => import('/src/platform/starterWorkflow.ts').then(m => m.starterWorkflowOf(wf, st))", [sample_answer, sample_states])
     ok("T6 starter ฝั่ง client ตรงกับ _starter_workflow ของ server", json.loads(json.dumps(server_starter)) == client_starter, json.dumps(client_starter)[:200])
     ok("T6 starter ไม่มี id เส้นเชื่อมเดิม และไม่มีโหนด hidden", "secret" not in json.dumps(client_starter) and '"c"' not in json.dumps([n["id"] for n in client_starter["nodes"]]))
+
+
+    # ---- T6: บันทึก draft ตอนออกจากหน้า และแจ้งเมื่อ Lab เปลี่ยนเวอร์ชัน ----
+    FETCH_LOG = """window.__fetchLog = []; const __of = window.fetch;
+      window.fetch = function (u, i) { try { if (String(u).includes('/draft')) window.__fetchLog.push({ url: String(u), method: (i && i.method) || 'GET', keepalive: !!(i && i.keepalive), credentials: i && i.credentials, body: i && i.body }); } catch (e) {} return __of.apply(this, arguments); };"""
+    def hide_page(pg):
+        pg.evaluate("Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange'))")
+    def lesson_page(init=""):
+        pg, errs = page_for(user("user", True))
+        pg.add_init_script(FETCH_LOG + init)
+        keep_reqs = []
+        pg.route("**/api/lessons/*/draft", lambda r, q: (keep_reqs.append(q.method), r.fulfill(json={"ok": True})))
+        pg.goto(BASE+"/lessons/l1"); pg.wait_for_timeout(700)
+        pg.get_by_role("button", name="เปิด Lab ของบทนี้").click(); pg.wait_for_timeout(1500)
+        return pg, errs, keep_reqs
+    def edit_one_edge(pg):
+        pg.locator('.react-flow__node[data-id="n4"]').click(position={"x": 3, "y": 3}); pg.wait_for_timeout(100)
+        pg.keyboard.press("Backspace"); pg.wait_for_timeout(200)
+
+    pg, errs, keep_reqs = lesson_page()
+    edit_one_edge(pg)
+    ok("T6 ก่อน flush ยังไม่มี PUT (แก้ค้างอยู่ใน debounce)", pg.evaluate("window.__draftPuts.length") == 0 and keep_reqs == [])
+    hide_page(pg); pg.wait_for_timeout(400)
+    log = [e for e in pg.evaluate("window.__fetchLog") if e["method"] == "PUT"]
+    ok("T6 visibilitychange hidden ส่ง PUT แบบ keepalive + credentials include", len(log) == 1 and log[0]["keepalive"] is True and log[0]["credentials"] == "include", str(log)[:200])
+    ok("T6 PUT keepalive ถึง route จริง ครั้งเดียว และ body ไม่มีโหนดที่ลบ", keep_reqs == ["PUT"] and '"n4"' not in (log[0]["body"] if log else ""), str(keep_reqs))
+    pg.wait_for_timeout(4000)
+    ok("T6 หลัง flush แล้ว debounce ไม่ส่งซ้ำ", pg.evaluate("window.__draftPuts.length") == 0 and keep_reqs == ["PUT"])
+    ok("T6 flush hidden no errors", not errs, str(errs[:2]))
+
+    pg, errs, keep_reqs = lesson_page()
+    edit_one_edge(pg)
+    pg.evaluate("window.dispatchEvent(new Event('pagehide'))"); pg.wait_for_timeout(300)
+    ok("T6 pagehide ส่ง PUT keepalive", keep_reqs == ["PUT"] and [e for e in pg.evaluate("window.__fetchLog") if e["method"] == "PUT" and e["keepalive"]] != [])
+
+    pg, errs, keep_reqs = lesson_page()
+    edit_one_edge(pg)
+    pg.get_by_text("Workflow 1").first.click(); pg.wait_for_timeout(300)
+    ok("T6 สลับไปแท็บ workflow อื่น flush ทันที (PUT ปกติ 1 ครั้งภายใน 1 วินาที)", pg.evaluate("window.__draftPuts.length") == 1, str(pg.evaluate("window.__draftPuts.length")))
+
+    pg, errs, keep_reqs = lesson_page()
+    edit_one_edge(pg)
+    pg.get_by_role("link", name="Dashboard").first.click(); pg.wait_for_timeout(500)
+    ok("T6 ออกจาก /lab ภายในแอป flush ทันที", pg.evaluate("window.__draftPuts.length") == 1, pg.url)
+
+    # draft ใหญ่เกิน 60 KB: ไม่ส่ง keepalive แต่ beforeunload ถามผู้ใช้
+    pg, errs, keep_reqs = lesson_page("window.__bigDraft = true;")
+    edit_one_edge(pg)
+    hide_page(pg); pg.wait_for_timeout(300)
+    ok("T6 draft > 60 KB ไม่ส่ง keepalive", keep_reqs == [] and [e for e in pg.evaluate("window.__fetchLog") if e["method"] == "PUT"] == [])
+    prevented = pg.evaluate("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()")
+    ok("T6 draft > 60 KB beforeunload ถามก่อนออก", prevented is True)
+    pg, errs, keep_reqs = lesson_page()
+    ok("T6 draft ปัจจุบัน (ไม่เก่า) ไม่มีแถบแจ้ง", "ผู้สอนแก้ Lab นี้แล้ว" not in pg.locator('.lesson-lab-panel').inner_text())
+    ok("T6 ไม่มีการแก้ค้าง beforeunload ไม่ถาม", pg.evaluate("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()") is False)
+
+    # preview และ answer ไม่ flush อะไร
+    pg, errs = page_for(user("user", True))
+    pg.add_init_script(FETCH_LOG + "window.__activityPatch = {nodeStates:{n1:'locked',n2:'locked',n3:'locked',n4:'editable'}};")
+    pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(900)
+    pg.get_by_role("button", name="พรีวิวแบบผู้เรียน").click(); pg.wait_for_timeout(1500)
+    pg.locator('.react-flow__node[data-id="n4"]').click(position={"x": 3, "y": 3}); pg.keyboard.press("Backspace"); pg.wait_for_timeout(200)
+    hide_page(pg); pg.evaluate("window.dispatchEvent(new Event('pagehide'))"); pg.wait_for_timeout(300)
+    ok("T6 แท็บ preview ไม่ส่งอะไรตอนออกจากหน้า", [e for e in pg.evaluate("window.__fetchLog") if e["method"] == "PUT"] == [] and pg.evaluate("window.__draftPuts.length") == 0)
+
+    # draft จาก Lab เวอร์ชันเก่า
+    STALE = "window.__draftVersion = 1; window.__activityVersion = 2; window.__openedHintsSrv = ['ใบ้ที่เปิดแล้ว']; window.__addLockedOnSave = true;"
+    pg, errs, keep_reqs = lesson_page(STALE)
+    panel = pg.locator('.lesson-lab-panel')
+    ok("T6 draft เก่าแสดงแถบแจ้ง (v1 → v2) พร้อมสองปุ่ม", "ผู้สอนแก้ Lab นี้แล้ว (v1 → v2)" in panel.inner_text() and panel.get_by_role("button", name="เริ่มใหม่จากโจทย์ล่าสุด").count() == 1 and panel.get_by_role("button", name="ทำต่อจากงานเดิม").count() == 1, panel.inner_text()[:120])
+    ok("T6 คำใบ้ที่เปิดไว้แสดงอยู่ก่อนเลือก", "ใบ้ที่เปิดแล้ว" in panel.inner_text())
+    panel.get_by_role("button", name="ทำต่อจากงานเดิม").click(); pg.wait_for_timeout(800)
+    puts = pg.evaluate("window.__draftPuts")
+    ids = [n["id"] for n in puts[0]["nodes"]] if puts else []
+    ok("T6 ทำต่อจากงานเดิม: PUT draft เดิม 1 ครั้ง (มี n7 ของผู้เรียน)", len(puts) == 1 and "n7" in ids and "n9" not in ids, str(ids))
+    ok("T6 ทำต่อ: โหนดใหม่ที่ server เติม (n9) ปรากฏ และแถบหาย", pg.locator('.react-flow__node[data-id="n9"]').count() == 1 and "ผู้สอนแก้ Lab นี้แล้ว" not in panel.inner_text())
+    ok("T6 ทำต่อ: คำใบ้ที่เปิดไว้ยังอยู่", "ใบ้ที่เปิดแล้ว" in panel.inner_text())
+
+    pg, errs, keep_reqs = lesson_page(STALE)
+    dialogs = []
+    pg.on("dialog", lambda d: (dialogs.append(d.message), d.dismiss()))
+    pg.locator('.lesson-lab-panel').get_by_role("button", name="เริ่มใหม่จากโจทย์ล่าสุด").click(); pg.wait_for_timeout(500)
+    ok("T6 เริ่มใหม่ มีกล่องยืนยัน และกดยกเลิกแล้วไม่ PUT", len(dialogs) == 1 and "เริ่มใหม่จากโจทย์ล่าสุด" in dialogs[0] and pg.evaluate("window.__draftPuts.length") == 0)
+    pg, errs, keep_reqs = lesson_page(STALE)
+    pg.on("dialog", lambda d: d.accept())
+    pg.locator('.lesson-lab-panel').get_by_role("button", name="เริ่มใหม่จากโจทย์ล่าสุด").click(); pg.wait_for_timeout(1000)
+    puts = pg.evaluate("window.__draftPuts"); ids = [n["id"] for n in puts[0]["nodes"]] if puts else []
+    ok("T6 เริ่มใหม่: PUT starter ล่าสุด (n1-n4 + n9 ไม่มี n7)", len(puts) == 1 and sorted(ids) == ["n1", "n2", "n3", "n4", "n9"], str(ids))
+    ok("T6 เริ่มใหม่: canvas แทนที่ด้วย starter ใหม่ แถบหาย คำใบ้ยังอยู่", pg.locator('.react-flow__node').count() == 5 and pg.locator('.react-flow__node[data-id="n7"]').count() == 0 and "ผู้สอนแก้ Lab นี้แล้ว" not in pg.locator('.lesson-lab-panel').inner_text() and "ใบ้ที่เปิดแล้ว" in pg.locator('.lesson-lab-panel').inner_text(), str(pg.locator('.react-flow__node').count()))
 
 
     # T6: ภาพหน้าจอและการวัดของแท็บบท (1440/375 ธีมสว่าง/มืด) ภาพเก็บที่ $T6_SHOTS ถ้าตั้งไว้ ไม่เช่นนั้นไม่บันทึกภาพ

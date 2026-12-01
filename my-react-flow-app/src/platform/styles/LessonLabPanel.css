@@ -88,6 +88,20 @@
 .lesson-lab-panel-error {
   color: var(--lab-danger);
 }
+.lesson-lab-panel-stale {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid #ca8a04;
+  border-radius: 6px;
+  background: color-mix(in srgb, #facc15 18%, var(--lab-panel));
+}
+.lesson-lab-panel-stale-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 @media (max-width: 767px) {
   /* จอแคบ: แถบลอยด้านล่าง พับได้ ไม่เกิน 40% ของพื้นที่ canvas */
   .lesson-lab-panel,

@@ -17,10 +17,12 @@ export default function LessonLabPanel({
   context,
   draftStatus,
   onHintOpened,
+  onResolveStale,
 }: {
   context: LessonLabContext;
   draftStatus: DraftStatus;
   onHintOpened: (hint: NextHint) => void;
+  onResolveStale: (choice: 'continue' | 'restart') => Promise<void>;
 }) {
   const panel = context.panel;
   const isPreview = context.mode === 'preview';
@@ -28,6 +30,7 @@ export default function LessonLabPanel({
   const [open, setOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 768);
   const [hintBusy, setHintBusy] = useState(false);
   const [hintError, setHintError] = useState('');
+  const [staleBusy, setStaleBusy] = useState(false);
   if (!panel) return null;
 
   const opened = isPreview ? (panel.allHints?.length ?? 0) : panel.openedHints.length;
@@ -60,6 +63,36 @@ export default function LessonLabPanel({
       </button>
       {open && (
         <div className="lesson-lab-panel-body">
+          {panel.staleDraft && !isPreview && (
+            <div className="lesson-lab-panel-stale" role="status">
+              <strong>ผู้สอนแก้ Lab นี้แล้ว (v{panel.staleDraft.from} → v{panel.staleDraft.to})</strong>
+              <div className="lesson-lab-panel-stale-actions">
+                <button
+                  type="button"
+                  className="lesson-lab-panel-button"
+                  disabled={staleBusy}
+                  onClick={() => {
+                    if (!window.confirm('เริ่มใหม่จากโจทย์ล่าสุด? งานที่ทำไว้ในแท็บนี้จะถูกแทนที่ (คำใบ้ที่เปิดแล้วยังอยู่)')) return;
+                    setStaleBusy(true);
+                    void onResolveStale('restart').finally(() => setStaleBusy(false));
+                  }}
+                >
+                  เริ่มใหม่จากโจทย์ล่าสุด
+                </button>
+                <button
+                  type="button"
+                  className="lesson-lab-panel-button"
+                  disabled={staleBusy}
+                  onClick={() => {
+                    setStaleBusy(true);
+                    void onResolveStale('continue').finally(() => setStaleBusy(false));
+                  }}
+                >
+                  ทำต่อจากงานเดิม
+                </button>
+              </div>
+            </div>
+          )}
           <div className="lesson-lab-panel-status" role="status">
             {isPreview ? 'พรีวิวแบบผู้เรียน: ไม่บันทึกอะไรและไม่นับคำใบ้' : draftStatusText(draftStatus)}
           </div>

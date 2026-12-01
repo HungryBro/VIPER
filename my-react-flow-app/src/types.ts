@@ -44,6 +44,8 @@ export interface LessonPanelData {
   allHints?: string[];
   allowedNodeTypes: string[];
   epochLimit: number | null;
+  /** draft ถูกสร้างจาก Lab เวอร์ชันเก่า (T6): แสดงแถบให้เลือกเริ่มใหม่หรือทำต่อ */
+  staleDraft?: { from: number; to: number };
 }
 
 export interface LessonLabContext {

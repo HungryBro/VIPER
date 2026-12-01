@@ -51,6 +51,8 @@ export async function openLessonInLab(navigate: NavigateFunction, params: Params
           openedHints: draft.openedHints,
           allowedNodeTypes: activity.allowedNodeTypes,
           epochLimit: activity.epochLimit,
+          // draft เก่ากว่าเวอร์ชันของ Lab ตอนนี้ (ผู้สอนแก้เฉลยหลังผู้เรียนเริ่มทำ)
+          ...(draft.activityVersion < activity.version ? { staleDraft: { from: draft.activityVersion, to: activity.version } } : {}),
         },
       },
     });

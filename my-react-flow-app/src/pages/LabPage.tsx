@@ -12,7 +12,8 @@ import WorkflowTabs from '../components/WorkflowTabs';
 import LabHelpDialog from '../platform/LabHelpDialog';
 
 import { sanitizeWorkflowDocument, type TemplateDetail } from '../lib/templateApi';
-import { AnswerAccessError, DraftRejectedError, InvalidAnswerRefsError, saveAnswerTemplate, saveLessonDraft } from '../lib/learningApi';
+import { AnswerAccessError, DraftRejectedError, InvalidAnswerRefsError, getLessonLearnerActivity, saveAnswerTemplate, saveLessonDraft } from '../lib/learningApi';
+import { KEEPALIVE_LIMIT_BYTES, draftBody, sendDraftKeepalive } from '../lib/draftKeepalive';
 import { nodeSpec } from '../lib/nodeCatalog';
 import { labBridge, type AnswerBridgePayload } from '../platform/labBridge';
 import { STORAGE_KEY_APP_TABS, STORAGE_KEY_ACTIVE_TAB } from '../lib/labStorage';
@@ -56,6 +57,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
   const [savingAnswer, setSavingAnswer] = useState(false);
   // บันทึก draft อัตโนมัติของแท็บ lesson (T6a): sig ล่าสุดที่ตรงกับ server ของแต่ละแท็บ และสถานะที่แสดงในแผงโจทย์
   const draftSigRef = useRef<Record<string, string>>({});
+  const flushDraftRef = useRef<() => void>(() => {}); // flushLessonDraft (ประกาศไว้ด้านล่าง) ให้ callback ที่อยู่ก่อนหน้าเรียกได้
   const [draftStatus, setDraftStatus] = useState<DraftStatus>({ state: 'idle' });
   // ข้อความแจ้งสั้นๆ บน editor (เช่น เปิด template เป็นแท็บใหม่เบื้องหลังเพราะมีงานรันอยู่) หายเองใน 6 วินาที
   const [labNotice, setLabNotice] = useState<string | null>(null);
@@ -266,6 +268,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
   // มีแท็บของบทนี้ในโหมดเดียวกันเปิดอยู่แล้วให้สลับไปแทน ไม่เปิดซ้ำ ไม่มี Template (answer ที่บทยังไม่มีเฉลย) ให้เปิดแท็บเปล่า
   // โหมด lesson: workflow จาก server (draft) ชนะแท็บเก่าใน localStorage ถ้าต่างกัน ถ้าเหมือนกันคงแท็บเดิมไว้ (ผลรันไม่หาย)
   const openAnswerTab = useCallback((payload: AnswerBridgePayload) => {
+    flushDraftRef.current();
     syncCanvasToCurrentTab();
     const mode = payload.lessonContext.mode;
     const existing = tabsRef.current.find(
@@ -308,6 +311,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
 
   const handleSwitchTab = (newTabId: string) => {
     if (newTabId === activeTabId) return;
+    flushLessonDraft();
     syncCanvasToCurrentTab();
     const targetTab = tabs.find((t) => t.id === newTabId);
     if (targetTab && canvasRef.current) {
@@ -320,6 +324,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
   };
 
   const handleAddTab = () => {
+    flushLessonDraft();
     syncCanvasToCurrentTab();
     const newId = `tab-${Date.now()}`;
     const newTab: WorkflowTab = {
@@ -332,6 +337,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
 
   const handleCloseTab = (targetId: string) => {
     if (tabs.length <= 1) { alert("At least one workflow must remain open."); return; }
+    if (targetId === activeTabId) flushLessonDraft();
     const targetIndex = tabs.findIndex(t => t.id === targetId);
     const newTabs = tabs.filter(t => t.id !== targetId);
     setTabs(newTabs);
@@ -454,6 +460,65 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
     return () => clearTimeout(timer);
   }, [pendingAnswer, active]);
 
+  // บันทึก draft ของแท็บ lesson ทันที (T6a): ใช้ทั้งตอน debounce ครบและตอน flush (ออกจากหน้า สลับแท็บ)
+  // อ่านโหนดจาก canvas จริงเมื่อเป็นแท็บที่ active เพราะ tabs ตามหลัง canvas อยู่ ~1 วินาที
+  const saveDraftNow = useCallback(async (tabId: string, lessonId: string) => {
+    const isActiveTab = activeTabIdRef.current === tabId;
+    const snapshot = isActiveTab ? canvasRef.current?.getSnapshot() : undefined;
+    const known = tabsRef.current.find((t) => t.id === tabId);
+    const nodes = snapshot?.nodes ?? known?.nodes;
+    const edges = snapshot?.edges ?? known?.edges;
+    if (!nodes || !edges) return;
+    const sent = draftSignature(nodes, edges);
+    if (draftSigRef.current[tabId] === sent) return;
+    setDraftStatus({ state: 'saving' });
+    try {
+      const saved = await saveLessonDraft(lessonId, draftWorkflowOf(nodes, edges));
+      draftSigRef.current[tabId] = sent;
+      setDraftStatus({ state: 'saved', at: new Date() });
+      // server อาจแทนโหนด locked ด้วยค่าเฉลย: เปลี่ยนเฉพาะโหนดนั้น ผลรันของโหนดอื่นอยู่ครบ
+      if (activeTabIdRef.current === tabId && canvasRef.current) {
+        const current = canvasRef.current.getSnapshot();
+        const merged = mergeServerLocked(current.nodes, saved.workflow);
+        if (merged) {
+          canvasRef.current.restoreSnapshot(merged, current.edges, current.viewport);
+          draftSigRef.current[tabId] = draftSignature(merged, current.edges);
+        }
+      }
+    } catch (err) {
+      setDraftStatus({ state: 'error', message: err instanceof Error ? err.message : 'ไม่ทราบสาเหตุ' });
+      if (err instanceof DraftRejectedError && activeTabIdRef.current === tabId) {
+        const faultIds = [...err.nodeIds, ...err.invalidRefs.map((ref) => ref.node_id)];
+        if (faultIds.length > 0) {
+          canvasRef.current?.setNodeFaults(faultIds.map((nodeId) => ({ nodeId, description: err.message })));
+        }
+      }
+    }
+  }, []);
+
+  // แท็บ lesson ที่ active ตอนนี้ และมีการแก้ที่ยังไม่ถึง server หรือไม่ (dirty)
+  const activeLessonDraftState = useCallback(() => {
+    const tab = tabsRef.current.find((t) => t.id === activeTabIdRef.current);
+    const context = tab?.lessonContext;
+    if (!tab || context?.mode !== 'lesson') return null;
+    const snapshot = canvasRef.current?.getSnapshot();
+    const nodes = snapshot?.nodes ?? tab.nodes;
+    const edges = snapshot?.edges ?? tab.edges;
+    const known = draftSigRef.current[tab.id];
+    const signature = draftSignature(nodes, edges);
+    return { tabId: tab.id, lessonId: context.lessonId, nodes, edges, signature, dirty: known !== undefined && known !== signature };
+  }, []);
+
+  // flush ทันที (ไม่รอ debounce) ก่อนสลับ/ปิดแท็บ หรือออกจาก /lab: เฉพาะแท็บ lesson ที่มีการแก้ค้าง
+  const flushLessonDraft = useCallback(() => {
+    const state = activeLessonDraftState();
+    if (state?.dirty) void saveDraftNow(state.tabId, state.lessonId);
+  }, [activeLessonDraftState, saveDraftNow]);
+
+  useEffect(() => {
+    flushDraftRef.current = flushLessonDraft;
+  }, [flushLessonDraft]);
+
   // บันทึก draft อัตโนมัติ (T6a): เมื่อ "โครงสร้าง" ของแท็บ lesson เปลี่ยน (โหนด เส้น params ไฟล์ input ตำแหน่ง)
   // รอ 2 วินาทีแล้ว PUT ครั้งเดียว ผลรัน/สถานะไม่นับ จึงไม่ยิงถี่ระหว่างรัน
   useEffect(() => {
@@ -466,38 +531,96 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
       return;
     }
     if (draftSigRef.current[tab.id] === signature) return;
-    const timer = setTimeout(() => {
-      void (async () => {
-        const latest = tabsRef.current.find((t) => t.id === tab.id);
-        if (!latest) return;
-        const sent = draftSignature(latest.nodes, latest.edges);
-        setDraftStatus({ state: 'saving' });
-        try {
-          const saved = await saveLessonDraft(context.lessonId, draftWorkflowOf(latest.nodes, latest.edges));
-          draftSigRef.current[tab.id] = sent;
-          setDraftStatus({ state: 'saved', at: new Date() });
-          // server อาจแทนโหนด locked ด้วยค่าเฉลย: เปลี่ยนเฉพาะโหนดนั้น ผลรันของโหนดอื่นอยู่ครบ
-          if (activeTabIdRef.current === tab.id && canvasRef.current) {
-            const snapshot = canvasRef.current.getSnapshot();
-            const merged = mergeServerLocked(snapshot.nodes, saved.workflow);
-            if (merged) {
-              canvasRef.current.restoreSnapshot(merged, snapshot.edges, snapshot.viewport);
-              draftSigRef.current[tab.id] = draftSignature(merged, snapshot.edges);
-            }
-          }
-        } catch (err) {
-          setDraftStatus({ state: 'error', message: err instanceof Error ? err.message : 'ไม่ทราบสาเหตุ' });
-          if (err instanceof DraftRejectedError && activeTabIdRef.current === tab.id) {
-            const faultIds = [...err.nodeIds, ...err.invalidRefs.map((ref) => ref.node_id)];
-            if (faultIds.length > 0) {
-              canvasRef.current?.setNodeFaults(faultIds.map((nodeId) => ({ nodeId, description: err.message })));
-            }
-          }
-        }
-      })();
-    }, 2000);
+    const timer = setTimeout(() => void saveDraftNow(tab.id, context.lessonId), 2000);
     return () => clearTimeout(timer);
-  }, [tabs, activeTabId]);
+  }, [tabs, activeTabId, saveDraftNow]);
+
+  // ออกจากหน้า (T6): แท็บถูกซ่อน/ปิด -> ส่ง draft ที่ค้างด้วย fetch keepalive (ไม่ใช้ sendBeacon: ส่งได้แค่ POST)
+  // ใหญ่เกิน 60 KB ส่งแบบนี้ไม่ได้ จึงให้เบราว์เซอร์ถามก่อนปิดแทน (beforeunload) แท็บ preview/answer ไม่เกี่ยว
+  useEffect(() => {
+    const flushKeepalive = () => {
+      const state = activeLessonDraftState();
+      if (!state?.dirty) return;
+      const { body, bytes } = draftBody(draftWorkflowOf(state.nodes, state.edges));
+      if (bytes > KEEPALIVE_LIMIT_BYTES) return;
+      sendDraftKeepalive(state.lessonId, body);
+      draftSigRef.current[state.tabId] = state.signature;
+    };
+    const onVisibility = () => { if (document.visibilityState === 'hidden') flushKeepalive(); };
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      const state = activeLessonDraftState();
+      if (!state?.dirty) return;
+      if (draftBody(draftWorkflowOf(state.nodes, state.edges)).bytes <= KEEPALIVE_LIMIT_BYTES) return; // pagehide ส่งให้
+      event.preventDefault();
+      event.returnValue = 'ยังบันทึกไม่เสร็จ ออกจากหน้านี้ไหม?';
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flushKeepalive);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flushKeepalive);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+    };
+  }, [activeLessonDraftState]);
+
+  // ออกจาก route /lab ภายในแอป (LabHost เก็บ editor ไว้แต่ซ่อน -> active เป็น false): flush ทันที
+  useEffect(() => {
+    if (!active) flushLessonDraft();
+  }, [active, flushLessonDraft]);
+
+  // ผู้สอนแก้ Lab หลังผู้เรียนมี draft (T6): เลือกเริ่มใหม่จาก starter ล่าสุด หรือทำต่อจากงานเดิม
+  // ทั้งสองทาง PUT draft แล้วใช้ผลจาก server (โหนด locked ถูกปรับ, version ของ draft อัปเดต) คำใบ้ที่เปิดแล้วอยู่ที่ server ไม่หาย
+  const resolveStaleDraft = useCallback(async (choice: 'continue' | 'restart') => {
+    const tab = tabsRef.current.find((t) => t.id === activeTabIdRef.current);
+    const context = tab?.lessonContext;
+    if (!tab || context?.mode !== 'lesson' || !context.panel) return;
+    try {
+      const activity = await getLessonLearnerActivity(context.lessonId);
+      const snapshot = canvasRef.current?.getSnapshot();
+      let saved: Awaited<ReturnType<typeof saveLessonDraft>>;
+      if (choice === 'restart') {
+        saved = await saveLessonDraft(context.lessonId, activity.starterWorkflow);
+        const nodes = saved.workflow.nodes.map((n, index) => ({
+          ...n,
+          position: n.position ?? { x: (index % 3) * 320, y: Math.floor(index / 3) * 220 },
+          data: { ...n.data, status: 'idle' as NodeStatus },
+        }));
+        canvasRef.current?.restoreSnapshot(nodes, saved.workflow.edges, 'fit');
+        setTabs((prev) => prev.map((t) => (t.id === tab.id ? { ...t, nodes, edges: saved.workflow.edges } : t)));
+        draftSigRef.current[tab.id] = draftSignature(nodes, saved.workflow.edges);
+      } else {
+        const nodes = snapshot?.nodes ?? tab.nodes;
+        const edges = snapshot?.edges ?? tab.edges;
+        saved = await saveLessonDraft(context.lessonId, draftWorkflowOf(nodes, edges));
+        const merged = mergeServerLocked(nodes, saved.workflow);
+        if (merged) canvasRef.current?.restoreSnapshot(merged, edges, snapshot?.viewport ?? 'fit');
+        draftSigRef.current[tab.id] = draftSignature(merged ?? nodes, edges);
+      }
+      setDraftStatus({ state: 'saved', at: new Date() });
+      setTabs((prev) => prev.map((t) => {
+        if (t.id !== tab.id || !t.lessonContext?.panel) return t;
+        return {
+          ...t,
+          lessonContext: {
+            ...t.lessonContext,
+            panel: {
+              ...t.lessonContext.panel,
+              version: activity.version,
+              instructionsMd: activity.instructionsMd,
+              hintCount: activity.hintCount,
+              openedHints: saved.openedHints,
+              allowedNodeTypes: activity.allowedNodeTypes,
+              epochLimit: activity.epochLimit,
+              staleDraft: undefined,
+            },
+          },
+        };
+      }));
+    } catch (err) {
+      setLabNotice(err instanceof Error ? err.message : 'ปรับงานให้ตรงกับ Lab ล่าสุดไม่สำเร็จ');
+    }
+  }, []);
 
   // คำใบ้ที่เพิ่งเปิด: เก็บในแผงของแท็บนั้น (server นับเอง ที่นี่แค่แสดง)
   const handleHintOpened = useCallback((hint: NextHint) => {
@@ -638,7 +761,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
             </div>
             {/* แผงโจทย์เป็นคอลัมน์ข้าง canvas (จอแคบเป็นแถบลอยด้านล่าง) ไม่ทับโหนด */}
             {hasLessonPanel && activeLessonContext && (
-              <LessonLabPanel context={activeLessonContext} draftStatus={draftStatus} onHintOpened={handleHintOpened} />
+              <LessonLabPanel context={activeLessonContext} draftStatus={draftStatus} onHintOpened={handleHintOpened} onResolveStale={resolveStaleDraft} />
             )}
           </ReactFlowProvider>
         </LessonLabReactContext.Provider>
