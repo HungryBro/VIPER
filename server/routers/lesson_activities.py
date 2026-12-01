@@ -523,11 +523,12 @@ def _draft_view(activity: LessonActivity, draft: LessonDraft | None) -> DraftVie
     # saved: a row exists (a first hint also makes one, from the starter).
     if draft is None:
         return DraftView(
-            workflow=_starter_workflow(activity), hints_opened=0, activity_version=activity.version,
-            saved=False, updated_at=None,
+            workflow=_starter_workflow(activity), hints_opened=0, opened_hints=[],
+            activity_version=activity.version, saved=False, updated_at=None,
         )
     return DraftView(
-        workflow=draft.workflow, hints_opened=draft.hints_opened, activity_version=draft.activity_version,
+        workflow=draft.workflow, hints_opened=draft.hints_opened,
+        opened_hints=activity.hints[: draft.hints_opened], activity_version=draft.activity_version,
         saved=True, updated_at=draft.updated_at,
     )
 

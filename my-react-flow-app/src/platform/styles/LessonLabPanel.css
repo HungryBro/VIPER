@@ -1,0 +1,97 @@
+/* แผงโจทย์ของแท็บ Lab ของบท (T6a): ลอยบน canvas ใช้ตัวแปร --lab-* ของ Lab */
+.lesson-lab-panel {
+  position: absolute;
+  z-index: 20;
+  top: 52px;
+  right: 12px;
+  width: min(340px, calc(100% - 24px));
+  max-height: calc(100% - 230px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--lab-line);
+  border-radius: 8px;
+  background: var(--lab-panel);
+  color: var(--lab-ink);
+  font-size: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+.lesson-lab-panel-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.lesson-lab-panel-toggle span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lesson-lab-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 10px 10px;
+  overflow-y: auto;
+}
+.lesson-lab-panel-status {
+  color: var(--lab-muted);
+}
+.lesson-lab-panel-instructions p,
+.lesson-lab-panel-hint p {
+  margin: 4px 0;
+  white-space: pre-wrap;
+}
+.lesson-lab-panel-hint {
+  padding: 6px 8px;
+  border: 1px solid var(--lab-line);
+  border-radius: 6px;
+  background: var(--lab-subtle);
+}
+.lesson-lab-panel-badge {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid var(--lab-blue);
+  border-radius: 999px;
+  color: var(--lab-blue);
+  font-size: 11px;
+}
+.lesson-lab-panel-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--lab-line);
+  border-radius: 6px;
+  background: var(--lab-panel);
+  color: var(--lab-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.lesson-lab-panel-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.lesson-lab-panel-error {
+  color: var(--lab-danger);
+}
+@media (max-width: 767px) {
+  .lesson-lab-panel {
+    top: auto;
+    right: 8px;
+    left: 8px;
+    bottom: 8px;
+    width: auto;
+    max-height: 40%;
+  }
+}

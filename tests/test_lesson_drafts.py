@@ -261,3 +261,16 @@ def test_each_learner_counts_their_own_hints(env):
     assert get_draft(env).json()["hints_opened"] == 1
     assert get_draft(env, "a").json()["hints_opened"] == 0
     assert next_hint(env, who="a").status_code == 404  # a manager is no learner
+
+
+def test_a_draft_returns_only_the_hints_already_opened(env):
+    setup_lab(env, hints=["first-secret", "second-secret", "third-secret"])
+    assert get_draft(env).json()["opened_hints"] == []
+    next_hint(env)
+
+    got = get_draft(env)
+    saved = put_draft(env, got.json()["workflow"])
+
+    for body in (got.json(), saved.json()):
+        assert body["opened_hints"] == ["first-secret"] and body["hints_opened"] == 1
+    assert "second-secret" not in got.text + saved.text and "third-secret" not in got.text + saved.text

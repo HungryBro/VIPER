@@ -236,3 +236,29 @@ export type PlatformNotification = {
 
 // ขอบเขตรายการงานที่ส่ง/คะแนน: mine = ของตัวเอง, teaching = ของผู้เรียนในคอร์สที่ตัวเองสอน (ผู้ดูแลเห็นทั้งหมด)
 export type LearningScope = 'mine' | 'teaching';
+
+// ---- Lab ของบท ฝั่งผู้เรียน (T6) ----
+// ActivityLearnerView ของ server: ไม่มีข้อมูลอะไรของโหนดที่ซ่อนอยู่ในเฉลย
+export type LessonLearnerActivity = {
+  lessonId: string;
+  version: number;
+  instructionsMd: string;
+  hintCount: number;
+  allowedNodeTypes: string[];
+  starterWorkflow: WorkflowDocument;
+  epochLimit: number | null;
+  maxScore: number;
+  scoreBands: ScoreBand[];
+};
+
+// DraftView ของ server. saved = "มีแถว draft อยู่" (เปิดคำใบ้ก่อนบันทึกก็ได้ saved=true) ห้ามใช้เป็นสถานะว่าผู้เรียนบันทึกแล้ว
+export type LessonDraft = {
+  workflow: WorkflowDocument;
+  hintsOpened: number;
+  openedHints: string[];
+  activityVersion: number;
+  saved: boolean;
+  updatedAt: string | null;
+};
+
+export type NextHint = { index: number; hint: string; opened: number; total: number };

@@ -20,13 +20,17 @@ import { canTeach, isAdmin } from '../permissions';
 import { loginPathFor } from '../safeNext';
 import { errorText, useLoaded } from '../useLoaded';
 import { LessonDocuments } from '../LessonAssets';
+import { openLessonInLab } from '../openLessonInLab';
 import { useToast } from '../toast';
 import { Badge, Button, Empty, Markdown, cx } from '../ui';
 
 // ตอนนี้ไม่มีที่ใช้ในหน้านี้ เก็บไว้ใช้กับปุ่มของระบบที่ยังไม่มี
 const COMING_LATER = 'ระบบคอร์สจะเพิ่มภายหลัง';
 void COMING_LATER;
+// T6 เปิดปุ่ม "เปิด Lab ของบทนี้" แล้ว (บทที่มี Lab) ค่าคงที่นี้เก็บไว้ ไม่ได้ใช้แล้ว
 const LESSON_LAB_LATER = 'Lab ของบทเรียนจะเพิ่มรอบหน้า';
+void LESSON_LAB_LATER;
+const NO_LESSON_LAB = 'บทนี้ยังไม่มี Lab';
 const ENROLLED_TOAST = 'ลงทะเบียนแล้ว เริ่มเรียนได้เลย';
 const ENROLL_FAILED = 'บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง';
 
@@ -327,6 +331,35 @@ export function CourseRoute() {
   return <CourseView key={courseId} courseId={courseId} />;
 }
 
+// ปุ่มเปิด Lab ของบท (T6): เปิดได้เมื่อบทมี activity (server ส่งสรุปให้เฉพาะผู้ที่อ่านบทได้ คือผู้ลงทะเบียน active หรือผู้จัดการ)
+function LessonLabEntry({ lessonId, lessonTitle, courseId, hasLab }: { lessonId: string; lessonTitle: string; courseId: string; hasLab: boolean }) {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const open = async () => {
+    setBusy(true);
+    try {
+      await openLessonInLab(navigate, { lessonId, lessonTitle, courseId });
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'เปิด Lab ของบทนี้ไม่สำเร็จ');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="panel lesson-reading">
+      <Badge tone="blue">Lab ของบทนี้</Badge>
+      <div className="course-heading-actions">
+        <Button disabled={!hasLab || busy} title={hasLab ? undefined : NO_LESSON_LAB} onClick={() => void open()}>
+          <Play size={16} />
+          {busy ? 'กำลังเปิด…' : 'เปิด Lab ของบทนี้'}
+          <ArrowRight size={15} />
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 function LessonView({ lessonId }: { lessonId: string }) {
   const lesson = useLoaded(() => getLesson(lessonId), 'โหลดบทเรียนไม่สำเร็จ');
   if (lesson.loading) return <div className="page"><p className="muted small" role="status">กำลังโหลด...</p></div>;
@@ -393,15 +426,9 @@ function LessonView({ lessonId }: { lessonId: string }) {
               <Badge tone="blue">Guided Lab · ทดลองและส่งงาน</Badge>
               <h2>{found.activity.title || 'โจทย์ของบทนี้'}</h2>
               <p style={{ whiteSpace: 'pre-wrap' }}>{found.activity.instructions}</p>
-              <div className="course-heading-actions">
-                <Button disabled title={LESSON_LAB_LATER}>
-                  <Play size={16} />
-                  เปิด Lab ของบทนี้
-                  <ArrowRight size={15} />
-                </Button>
-              </div>
             </section>
           )}
+          <LessonLabEntry lessonId={found.id} lessonTitle={found.title} courseId={found.courseId} hasLab={Boolean(found.activitySummary)} />
         </div>
       </div>
     </div>

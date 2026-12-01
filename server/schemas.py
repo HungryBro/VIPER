@@ -597,6 +597,9 @@ class DraftUpdate(BaseModel):
 class DraftView(BaseModel):
     workflow: dict[str, Any]
     hints_opened: int
+    # activity.hints[:hints_opened]: only the hints this learner has opened (todo T6), so the
+    # panel can show them again without a hint that is still closed ever leaving the server.
+    opened_hints: list[str]
     activity_version: int
     saved: bool
     updated_at: datetime | None

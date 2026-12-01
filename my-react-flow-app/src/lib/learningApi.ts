@@ -15,6 +15,9 @@ import type {
   LearningScope,
   Lesson,
   LessonActivityDetail,
+  LessonDraft,
+  LessonLearnerActivity,
+  NextHint,
   LessonActivityChanges,
   LessonActivitySummary,
   LessonAsset,
@@ -588,6 +591,93 @@ export async function useAsLessonAnswer(lessonId: string, templateId: string): P
   }
   checkResponse(response, COURSE_ERRORS);
   return toActivityDetail(await response.json());
+}
+
+// ---- Lab ของบท ฝั่งผู้เรียน (T6): learner view, draft และคำใบ้ ----
+// ผู้จัดการได้ manager view จาก GET activity: ฟังก์ชันของผู้เรียนต้องไม่ใช้มัน (หน้าออกแบบพรีวิวแทน)
+export class ManagerViewError extends Error {}
+
+export async function getLessonLearnerActivity(lessonId: string): Promise<LessonLearnerActivity> {
+  const response = await courseFetch(`${lessonPath(lessonId)}/activity`);
+  if (response.status === 403 || response.status === 404) throw new AnswerAccessError('บทนี้ยังไม่มี Lab หรือคุณไม่ได้ลงทะเบียนคอร์สนี้');
+  checkResponse(response, COURSE_ERRORS);
+  const raw = await response.json();
+  if (raw.role !== 'learner') throw new ManagerViewError('ผู้จัดการคอร์สไม่ใช่ผู้เรียน');
+  return {
+    lessonId: String(raw.lesson_id),
+    version: raw.version,
+    instructionsMd: raw.instructions_md,
+    hintCount: raw.hint_count,
+    allowedNodeTypes: raw.allowed_node_types,
+    starterWorkflow: raw.starter_workflow,
+    epochLimit: raw.epoch_limit,
+    maxScore: raw.max_score,
+    scoreBands: raw.score_bands,
+  };
+}
+
+// 422 (ไม่ผ่านการตรวจ) และ 413 (ใหญ่เกิน 1 MB) ของ PUT draft ส่งต่อพร้อมรายละเอียดให้ผู้เรียกตั้งโหนดเป็น fault
+export class DraftRejectedError extends Error {
+  status: number;
+  nodeIds: string[];
+  invalidRefs: Array<{ node_id: string; key: string }>;
+  constructor(message: string, status: number, nodeIds: string[], invalidRefs: Array<{ node_id: string; key: string }>) {
+    super(message);
+    this.status = status;
+    this.nodeIds = nodeIds;
+    this.invalidRefs = invalidRefs;
+  }
+}
+
+function toLessonDraft(raw: Record<string, any>): LessonDraft {
+  return {
+    workflow: raw.workflow,
+    hintsOpened: raw.hints_opened,
+    openedHints: raw.opened_hints,
+    activityVersion: raw.activity_version,
+    saved: raw.saved,
+    updatedAt: raw.updated_at,
+  };
+}
+
+export async function getLessonDraft(lessonId: string): Promise<LessonDraft> {
+  const response = await courseFetch(`${lessonPath(lessonId)}/draft`);
+  if (response.status === 404) throw new AnswerAccessError('บทนี้ยังไม่มี Lab หรือคุณไม่ได้ลงทะเบียนคอร์สนี้');
+  checkResponse(response, COURSE_ERRORS);
+  return toLessonDraft(await response.json());
+}
+
+export async function saveLessonDraft(lessonId: string, workflow: WorkflowDocument): Promise<LessonDraft> {
+  const response = await courseFetch(`${lessonPath(lessonId)}/draft`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ workflow }),
+  });
+  if (response.status === 413) throw new DraftRejectedError('งานใหญ่เกิน 1 MB บันทึกไม่ได้', 413, [], []);
+  if (response.status === 422) {
+    const detail = (await response.clone().json().catch(() => null))?.detail;
+    throw new DraftRejectedError(
+      typeof detail?.message === 'string' ? detail.message : 'บันทึกไม่ผ่านการตรวจ',
+      422,
+      Array.isArray(detail?.node_ids) ? detail.node_ids : [],
+      Array.isArray(detail?.invalid_refs) ? detail.invalid_refs : [],
+    );
+  }
+  if (response.status === 404) throw new AnswerAccessError('คุณไม่มีสิทธิ์ใช้ Lab ของบทนี้แล้ว');
+  checkResponse(response, COURSE_ERRORS);
+  return toLessonDraft(await response.json());
+}
+
+// server นับคำใบ้ที่เปิดแล้วเอง (T5) จึงไม่ส่งจำนวนที่ client จำไว้
+export async function openNextHint(lessonId: string): Promise<NextHint> {
+  const response = await courseFetch(`${lessonPath(lessonId)}/activity/hints/next`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  if (response.status === 404) throw new AnswerAccessError('เปิดคำใบ้ไม่ได้: บทนี้ไม่มีคำใบ้หรือคุณไม่ได้ลงทะเบียน');
+  checkResponse(response, COURSE_ERRORS);
+  return (await response.json()) as NextHint;
 }
 
 // งานที่ส่ง เรียงล่าสุดก่อน: mine = ของตัวเอง, teaching = ของผู้เรียนในคอร์สที่ตัวเองสอน

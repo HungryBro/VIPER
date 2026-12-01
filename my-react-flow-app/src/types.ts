@@ -34,11 +34,25 @@ export interface LogEntry {
 
 // Which lesson (if any) a Lab tab is bound to (T3b-2): 'answer' is the instructor's answer-key
 // mode (the only one T3b-2 builds); 'lesson' is reserved for the learner's own Lab (T6).
+// 'lesson' = Lab ของผู้เรียน (T6, บันทึก draft ที่ server) 'preview' = ผู้สอนลองดูแบบผู้เรียน (T6, ไม่บันทึกอะไร)
+export interface LessonPanelData {
+  version: number;
+  instructionsMd: string;
+  hintCount: number;
+  openedHints: string[];
+  /** เฉพาะ preview: คำใบ้ทั้งหมดจาก manager view (ผู้เรียนไม่เคยได้ field นี้) */
+  allHints?: string[];
+  allowedNodeTypes: string[];
+  epochLimit: number | null;
+}
+
 export interface LessonLabContext {
-  mode: 'answer' | 'lesson';
+  mode: 'answer' | 'lesson' | 'preview';
   lessonId: string;
   lessonTitle: string;
   courseId: string;
+  /** แผงโจทย์ของแท็บ lesson และ preview ; ไม่มีในโหมด answer */
+  panel?: LessonPanelData;
 }
 
 export interface WorkflowTab {

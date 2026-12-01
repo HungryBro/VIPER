@@ -32,6 +32,7 @@ import { nodeSpec, NODE_CATALOG, NODE_GROUPS } from '../../lib/nodeCatalog';
 import AnswerPreview from '../AnswerPreview';
 import { nextNodeState } from '../nodeState';
 import { openAnswerInLab } from '../openAnswerInLab';
+import { openPreviewInLab } from '../openLessonInLab';
 import { errorText, useLoaded } from '../useLoaded';
 import { useToast } from '../toast';
 import type { LessonActivityChanges, LessonActivityDetail, NodeState, ScoreBand } from '../types';
@@ -521,6 +522,16 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
             <Play size={15} />
             {activity || answerTemplate ? 'แก้เฉลยใน Lab' : 'สร้างเฉลยใน Lab'}
           </Button>
+          {activity && (
+            <Button
+              kind="secondary"
+              title="ดูแบบผู้เรียนตามที่บันทึกไว้ (ไม่บันทึก draft และไม่นับคำใบ้)"
+              onClick={() => openPreviewInLab(navigate, { lessonId, lessonTitle: lessonTitle ?? '', courseId }, activity)}
+            >
+              <Eye size={15} />
+              พรีวิวแบบผู้เรียน
+            </Button>
+          )}
           {activity && answerTemplate && new Date(answerTemplate.updatedAt) > new Date(activity.answerCopiedAt ?? 0) && (
             <Button kind="secondary" onClick={() => setUpdatingFromTemplate(true)}>
               <RefreshCw size={15} />
