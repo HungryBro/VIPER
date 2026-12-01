@@ -550,29 +550,50 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 **ยังไม่ได้ตรวจ**
 - การแก้ activity พร้อมกันหลายคำขอ (race) บน PostgreSQL จริง
 - ภาพหน้าจอ Empty "ไม่มีสิทธิ์" ของผู้สอนอีกคนในเบราว์เซอร์จริง (ติดข้อจำกัดคุกกี้ HttpOnly ตามที่อธิบายข้างบน ยืนยันด้วย curl + เทสต์อัตโนมัติแทน)
-- T5 (draft/งานเทรนใน DB) และ T6 (UI ผู้เรียน) — ยังไม่เริ่มตามที่สั่งห้าม
+- T5 (draft/งานเทรนใน DB) ทำแล้ว (ดูผลตรวจ T5) และ T6 (UI ผู้เรียน) — ยังไม่เริ่มตามที่สั่งห้าม
 
-### [ ] T5 ★ Backend: draft และงานเทรนที่เก็บใน DB
+### [x] T5 ★ Backend: draft และงานเทรนที่เก็บใน DB
 - เกณฑ์รับ
-  - [ ] (TODO จาก T3) เก็บจำนวนคำใบ้ที่เปิดไว้ใน draft: `hints/next` เลิกเชื่อ `opened` จาก client แล้วอ่านและเขียน `lesson_drafts.hints_opened`
-  - [ ] model `LessonDraft` (unique lesson_id + user_id) พร้อม endpoint `GET/PUT /api/lessons/{id}/draft` (เฉพาะเจ้าของ draft ที่เป็นผู้ลงทะเบียน active หรือผู้จัดการ) ตอน PUT ให้ server ตรวจว่า:
+  - [x] (TODO จาก T3) เก็บจำนวนคำใบ้ที่เปิดไว้ใน draft: `hints/next` เลิกเชื่อ `opened` จาก client แล้วอ่านและเขียน `lesson_drafts.hints_opened`
+  - [x] model `LessonDraft` (unique lesson_id + user_id) พร้อม endpoint `GET/PUT /api/lessons/{id}/draft` (เฉพาะเจ้าของ draft ที่เป็นผู้ลงทะเบียน active หรือผู้จัดการ) ตอน PUT ให้ server ตรวจว่า:
     - โหนดที่ locked ตรงกับเฉลย (ถ้าไม่ตรง แทนด้วยค่าจากเฉลย)
     - ทุกโหนดเป็นชนิดที่อยู่ในคลังของบท หรือเป็นโหนดที่แสดงจากเฉลย (ไม่งั้นตอบ 422)
     - ไฟล์ input อ้างเฉพาะไฟล์ของบทนั้น
-  - [ ] model `TrainingJob` ย้ายสถานะงานเทรนจาก `_training_jobs` (`detection.py:24`) ไปเก็บใน DB:
+  - [x] model `TrainingJob` ย้ายสถานะงานเทรนจาก `_training_jobs` (`detection.py:24`) ไปเก็บใน DB:
     - เก็บ user_id, lesson_id (nullable), สถานะ, epochs, model_path และ metrics
     - งานที่ไม่ได้มาจากบทยังทำงานเหมือนเดิม
-    - ตอน server เริ่ม งานที่ค้างสถานะ running ให้เปลี่ยนเป็น `failed` พร้อมเหตุผล
-  - [ ] ในบทเรียน `POST /api/detection/train/start` ต้องรับ `lesson_id` และบังคับ `epochs ≤ ceil(epoch ในเฉลย × 1.15)` ถ้าเกินตอบ 422 พร้อมเพดาน
-  - [ ] เทสต์:
+    - ตอน server เริ่ม งานที่ค้างสถานะ running ให้เปลี่ยนเป็น `failed` พร้อมเหตุผล *(ใช้ชื่อ `fault` แทน เพราะหน้าเว็บอ่านเฉพาะ `fault`/`canceled` ที่ detection.tsx:104–109)*
+  - [x] ในบทเรียน `POST /api/detection/train/start` ต้องรับ `lesson_id` และบังคับ `epochs ≤ ceil(epoch ในเฉลย × 1.15)` ถ้าเกินตอบ 422 พร้อมเพดาน
+  - [x] เทสต์:
     - draft ของคนอื่นเปิดไม่ได้
     - แก้โหนด locked แล้วถูกแทนด้วยค่าเฉลย
     - ใช้ชนิดโหนดนอกคลังได้ 422
     - เทรนเกินเพดานได้ 422
     - งานเทรนยังอยู่หลังสร้าง app ใหม่ (จำลองการรีสตาร์ต)
     - Lab อิสระยังเทรนได้เหมือนเดิม
-- ไฟล์: `server/models.py`, `server/schemas.py`, `server/routers/lesson_activities.py`, `server/routers/detection.py`, `tests/test_lesson_drafts.py`
+- ไฟล์: `server/models.py`, `server/schemas.py`, `server/routers/lesson_activities.py`, `server/routers/detection.py`, `tests/test_lesson_drafts.py`, `tests/test_training_jobs.py`, `tests/test_yolo_adapter.py` (แก้ 2 เทสต์เดิมให้ส่ง user และใช้ฐานของเทสต์), `tests/test_lesson_activities.py` (เพิ่ม assert), `server/main.py` (router + lifespan)
 - ขึ้นกับ: T3 · ขนาด: M
+
+#### ผลตรวจ T5
+- **ตารางใหม่:** `lesson_drafts` (unique lesson_id+user_id, hints_opened, activity_version, workflow) และ `training_jobs` (job_id unique, user_id, lesson_id SET NULL, status, epochs, current/total_epochs, progress, message, error, cancel_requested, result) สร้างด้วย create_all ไม่แตะตารางเดิม จึงไม่ต้องมี `_ensure_*_columns` ใหม่
+- **endpoint ใหม่:** `GET/PUT /api/lessons/{id}/draft` · `POST /train/start` รับ `lesson_id` และต้องล็อกอิน · GET/cancel ของ job เฉพาะเจ้าของหรือ admin (คนอื่น 404 ข้อความเดียวกับไม่มีงาน) · `/train` แบบรอผลรับ `lesson_id` ไม่ได้ (422 บอกให้ใช้ `/train/start`)
+- **draft:** PUT ตัดผลรัน (ใช้ `answer_from_workflow`) → ตรวจ 413 (>1 MB) → โหนด editable ต้อง type ตรงเฉลย → โหนดอื่นต้องอยู่ใน `allowed_node_types` → `_check_asset_refs` (ข้ามโหนด locked) → แทนโหนด locked ด้วยค่า `_starter_workflow` แต่เก็บ position ของผู้เรียน และเติมกลับถ้าหาย · `lesson_state` มาจาก server เท่านั้น · audit `draft.save` details มีแค่ lesson_id และจำนวนโหนด
+- **hints/next:** นับใน draft ใน transaction เดียวกัน (สร้าง draft จาก starter ถ้ายังไม่มี) ไม่ใช้ `opened` ของ client ผู้จัดการยังได้ 404 · **`saved` ใน GET = มีแถวอยู่** ดังนั้นผู้เรียนที่เปิดคำใบ้ก่อนบันทึกจะเห็น `saved=true` (workflow ยังเป็น starter) T6 ต้องรู้เรื่องนี้
+- **งานเทรน:** DB เป็นที่เก็บหลัก ใช้ session สั้นของตัวเองผ่าน `dependency_overrides` เหมือน `_lesson_asset_storage_key` · `cancel_requested` อยู่ในหน่วยความจำของงานที่รัน (ไม่เปิด DB ทุก batch) เขียน DB เมื่อจบแต่ละ epoch · snapshot ยังมี key ชุดเดิม (`job_id,status,current_epoch,total_epochs,progress,message` + `error`/`result`/`cancel_requested` เมื่อมีค่า) ไม่มี user_id/lesson_id · ชื่อสถานะ `fault`/`canceled` เดิม
+- **เพดาน epoch:** 404 (บทมองไม่เห็น/ไม่ใช่ผู้ลงทะเบียน/ไม่มี activity) → 422 "บทนี้ไม่มีการเทรน" → 422 `{message, limit}` ช่วง 1–300 ของ Lab อิสระไม่เปลี่ยน
+- **เริ่ม server:** `fail_interrupted_jobs()` ใน lifespan เปลี่ยน queued/running เป็น `fault` ข้อความ "server เริ่มใหม่ระหว่างเทรน กรุณาเทรนใหม่" ทำงานแม้ `AUTO_CREATE_TABLES=false` (ข้ามเงียบถ้ายังไม่มีตาราง)
+- **เทสต์:** `test_lesson_drafts.py` 21 + `test_training_jobs.py` 11 = 32 ใหม่ · คำสั่งตามที่สั่ง (5 ไฟล์) ผ่าน **168** · แก้เทสต์เดิมโดยไม่ลบ: `test_yolo_adapter.py` 2 ตัวที่เรียกฟังก์ชันตรงๆ (ส่ง user และใช้ฐาน SQLite ของเทสต์เพราะงานอยู่ใน DB แล้ว) และเพิ่ม assert ใน test hints ของ `test_lesson_activities.py` (ค่า `opened` จาก client ไม่มีผล)
+- **ย้อนโค้ดแล้วเทสต์ล้มจริง:** ปิดการแทน/เติมโหนด locked → ล้ม 2 (`test_a_changed_locked_node_is_put_back_but_its_position_stays`, `test_a_deleted_locked_node_comes_back`) · ปิดการตรวจเพดาน epoch → ล้ม 1 (`test_epochs_over_the_ceiling_are_422_with_the_limit`) คืนโค้ดแล้ว
+- **check.sh:** `CHECK PASS` BE ผ่าน 762 (730+32) ล้ม 15 (SURF เท่าเดิม) lint 0/0 build 0 node --test 12 · `npx tsc -b` ไม่มี error · ui_checks 19/19 (ข้าม A4e/A4f) · phase3 54/54 · touch 19/19 (ไม่ได้แก้ frontend)
+- **uvicorn จริงบน `viper_course_tmp` (ไม่ใช้ --reload, curl, ตรวจ `/api/auth/me` ทุกบทบาท: teachera=102, teacherb=103):**
+  1. teacherb (ผู้เรียนที่ลงทะเบียนคอร์ส 57) GET draft บท 76 → starter (img1 locked, feat1 editable) `saved=false`
+  2. PUT โดยเปลี่ยน img1 เป็น sift + url `/static/uploads/evil.png` + ย้ายตำแหน่ง → 200 ได้ `image-input` `locked` ค่าเฉลย position {55,66} คงอยู่ ไม่มี "evil"
+  3. hints/next ส่ง `opened:99` 2 ครั้ง → ได้ข้อ 0 แล้วข้อ 1 · `hints_opened=2`
+  4. Lab อิสระ `/train/start` (dataset ตัวอย่าง epochs=1, size 64) → success ใน ~10 วินาที (รวมโหลดโมเดล)
+  5. งาน epochs=40 สถานะ running → `kill -9` uvicorn → เปิดใหม่ → GET ได้ `fault` พร้อมข้อความ "server เริ่มใหม่ระหว่างเทรน กรุณาเทรนใหม่" (งาน success ก่อนหน้ายังอยู่ครบหลังรีสตาร์ต)
+  6. teacherb GET job ของ teachera → 404 "Training job not found" · เทรนด้วย `lesson_id=76` (ไม่มี yolo-train) → 422 "บทนี้ไม่มีการเทรน"
+  - ปิด :8000 แล้ว · `viper_db` ไม่มีตาราง `lesson_drafts` และ `training_jobs` (ตรวจชื่อตารางอย่างเดียว ไม่เขียน)
+- **ยังไม่ได้ตรวจ:** (1) เทสต์ที่ job thread เขียน DB พร้อมกับ request ใช้ SQLite StaticPool การเขียนพร้อมกันจริงบน PostgreSQL ตรวจแค่ในการรัน uvicorn ข้างบน (2) การแย่งสร้าง draft พร้อมกันของผู้ใช้เดียวกัน (มี IntegrityError fallback แต่ไม่มีเทสต์) (3) เพดาน epoch กับ yolo-train ผ่าน uvicorn จริง ตรวจด้วยเทสต์เท่านั้น (4) ยังไม่มีงานเก่าที่มาจาก dict ในหน่วยความจำให้ย้าย · T6 ยังไม่เริ่ม
 
 ### [ ] T6 UI: Lab ของบท (ฝั่งผู้เรียน)
 - เกณฑ์รับ
