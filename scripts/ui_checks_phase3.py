@@ -102,6 +102,52 @@ export async function getLesson(id) {
   return null;
 }
 const sub = { id: 's1', lessonId: 'l1', lessonTitle: 'L1', courseId: 'c1', courseTitle: 'C', learnerId: '9', learnerName: 'Learner', activityVersion: 1, at: '2026-11-01T00:00:00Z', result: { settings: 'k=3', metrics: [91.5, 40], metricLabels: ['Accuracy'] }, autoCheck: null, nodes: [], reflection: '', hints: 0 };
+
+// ---- Lab ของบทฝั่งผู้เรียน (T6) ----
+Object.assign(activityStore.l1, window.__activityPatch || {});
+export class ManagerViewError extends Error {}
+export class DraftRejectedError extends Error {
+  constructor(m, status, nodeIds, invalidRefs) { super(m); this.status = status; this.nodeIds = nodeIds; this.invalidRefs = invalidRefs; }
+}
+const LESSON_STATES = { n1: 'locked', n2: 'locked', n3: 'locked', n4: 'editable' };
+function starterNodes() {
+  return answerNodes.filter((n) => LESSON_STATES[n.id]).map((n, i) => ({
+    ...JSON.parse(JSON.stringify(n)), position: { x: i * 320, y: 0 },
+    data: { ...n.data, payload: {}, lesson_state: LESSON_STATES[n.id] },
+  }));
+}
+function starterEdges() {
+  return answerEdges.filter((e) => LESSON_STATES[e.source] && LESSON_STATES[e.target]).map((e, i) => ({ ...e, id: 'lesson-edge-' + (i + 1) }));
+}
+window.__draftPuts = [];
+window.__hintCalls = 0;
+export async function getLessonLearnerActivity(lessonId) {
+  if (window.__asManager) throw new ManagerViewError('manager');
+  return {
+    lessonId, version: 1, instructionsMd: 'โจทย์ทดสอบ **สำคัญ**', hintCount: 2,
+    allowedNodeTypes: ['flannmatcher', 'homography-align'],
+    starterWorkflow: { version: 1, nodes: starterNodes(), edges: starterEdges() },
+    epochLimit: 12, maxScore: 10, scoreBands: [],
+  };
+}
+export async function getLessonDraft() {
+  const extra = { id: 'n7', type: 'yolo-train', position: { x: 0, y: 300 }, data: { label: 'YOLO Train', payload: {}, lesson_state: 'editable' } };
+  return {
+    workflow: { version: 1, nodes: [...starterNodes(), extra], edges: starterEdges() },
+    hintsOpened: 0, openedHints: [], activityVersion: 1, saved: false, updatedAt: null,
+  };
+}
+export async function saveLessonDraft(lessonId, workflow) {
+  window.__draftPuts.push(JSON.parse(JSON.stringify(workflow)));
+  return {
+    workflow: { ...workflow, nodes: workflow.nodes.map((n) => (LESSON_STATES[n.id] ? { ...n, data: { ...n.data, lesson_state: LESSON_STATES[n.id] } } : n)) },
+    hintsOpened: 0, openedHints: [], activityVersion: 1, saved: true, updatedAt: new Date().toISOString(),
+  };
+}
+export async function openNextHint() {
+  window.__hintCalls += 1;
+  return { index: Math.min(window.__hintCalls, 2) - 1, hint: 'ใบ้ข้อ ' + window.__hintCalls, opened: Math.min(window.__hintCalls, 2), total: 2 };
+}
 export async function listSubmissions(scope) { return page([{ ...sub, learnerName: scope }]); }
 export async function listReviews() { return page([{ submissionId: 's1', score: 70, rubric: [{ label: 'Server rubric', max: 70, score: 70 }], feedback: 'ok', at: '2026-11-01T00:00:00Z', reviewerId: '1', reviewerName: 'T' }]); }
 export async function listGrades() { return page([]); }
@@ -274,6 +320,127 @@ with sync_playwright() as p:
     pg.goto(BASE+"/teach/c4/lessons/l5/lab"); pg.wait_for_timeout(700)
     ok("T4 ผู้ที่ไม่ใช่ผู้จัดการเห็น Empty ไม่มีสิทธิ์", "ไม่มีสิทธิ์" in pg.inner_text('main'))
     ok("T4 non-manager no errors", not errs, str(errs[:2]))
+
+    # ---- T6: Lab ของบทฝั่งผู้เรียน ----
+    # ปุ่มเปิด Lab ในหน้าบท: ปิดเมื่อไม่มี activity เปิดได้เมื่อมี
+    pg, errs = page_for(user("user", True))
+    pg.goto(BASE+"/lessons/l2"); pg.wait_for_timeout(700)
+    lab_button = pg.get_by_role("button", name="เปิด Lab ของบทนี้")
+    ok("T6 ปุ่มเปิด Lab ปิดเมื่อบทไม่มี activity", lab_button.is_disabled() and lab_button.get_attribute("title") == "บทนี้ยังไม่มี Lab")
+    pg.goto(BASE+"/lessons/l1"); pg.wait_for_timeout(700)
+    lab_button = pg.get_by_role("button", name="เปิด Lab ของบทนี้")
+    ok("T6 ปุ่มเปิด Lab เปิดได้เมื่อบทมี activity", not lab_button.is_disabled())
+    lab_button.click(); pg.wait_for_timeout(1500)
+    ok("T6 กดแล้วไป /lab", pg.url.rstrip('/').endswith('/lab'), pg.url)
+    ok("T6 แท็บชื่อ 'บท: บทที่ 1'", pg.get_by_text("บท: บทที่ 1").count() >= 1)
+    panel = pg.locator('.lesson-lab-panel')
+    ok("T6 แท็บบทมีแผงโจทย์", panel.count() == 1 and "โจทย์ทดสอบ" in panel.inner_text(), panel.inner_text() if panel.count() else "")
+    ok("T6 แผงโจทย์ ปุ่มส่งงานปิดพร้อม title", panel.get_by_role("button", name="ส่งงาน").is_disabled() and panel.get_by_role("button", name="ส่งงาน").get_attribute("title") == "การส่งงานจะเปิดในระยะถัดไป")
+    ok("T6 มี 5 โหนด (4 starter + YOLO Train) ตาม draft", pg.locator('.react-flow__node').count() == 5, str(pg.locator('.react-flow__node').count()))
+
+    # คลังถูกกรองตาม allowed_node_types
+    pg.get_by_role("button", name="Open all").click(); pg.wait_for_timeout(200)
+    ok("T6 คลังมีเฉพาะชนิดที่อนุญาต", pg.locator('[aria-label="เพิ่ม FLANN Matcher ลง canvas"]').count() == 1 and pg.locator('[aria-label^="เพิ่ม SIFT"]').count() == 0 and pg.locator('[aria-label^="เพิ่ม Image"]').count() == 0)
+
+    # โหนด locked: ลบไม่ได้ ตั้งค่าถูกปิด มีกุญแจ ไม่มีปุ่มอัปโหลด
+    before = pg.locator('.react-flow__node').count()
+    pg.locator('.react-flow__node[data-id="n1"]').click(position={"x": 3, "y": 3}); pg.wait_for_timeout(150)
+    pg.keyboard.press("Backspace"); pg.wait_for_timeout(300)
+    ok("T6 Backspace ลบโหนด locked ไม่ได้", pg.locator('.react-flow__node').count() == before and pg.locator('.react-flow__node[data-id="n1"]').count() == 1)
+    ok("T6 โหนด locked มีไอคอนกุญแจ", pg.locator('.react-flow__node[data-id="n3"] .lesson-locked-badge').count() == 1)
+    locked_settings = pg.locator('.react-flow__node[data-id="n3"] svg[data-settings-icon]').locator('xpath=ancestor::button')
+    open_settings = pg.locator('.react-flow__node[data-id="n4"] svg[data-settings-icon]').locator('xpath=ancestor::button')
+    ok("T6 ปุ่มตั้งค่าของโหนด locked ถูกปิด", locked_settings.is_disabled())
+    ok("T6 ปุ่มตั้งค่าของโหนด editable ยังใช้ได้", not open_settings.is_disabled())
+    ok("T6 ไม่มีปุ่มอัปโหลด Choose Image ในแท็บบท", pg.get_by_text("Choose Image").count() == 0)
+
+    # เพดาน epoch
+    pg.locator('.react-flow__node[data-id="n7"] svg[data-settings-icon]').locator('xpath=ancestor::button').click(); pg.wait_for_timeout(400)
+    ok("T6 แสดงเพดาน epoch ใต้ช่อง Epochs", "บทนี้ตั้งได้สูงสุด 12 epoch" in pg.inner_text('body'))
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+
+    # คำใบ้ k/n (server นับเอง)
+    hint_button = panel.get_by_role("button", name="ดูคำใบ้ถัดไป")
+    ok("T6 คำใบ้ 0/2 ก่อนเปิด", "(0/2)" in hint_button.inner_text())
+    hint_button.click(); pg.wait_for_timeout(300)
+    ok("T6 คำใบ้ 1/2 และเห็นข้อความ", "(1/2)" in hint_button.inner_text() and "ใบ้ข้อ 1" in panel.inner_text())
+    hint_button.click(); pg.wait_for_timeout(300)
+    ok("T6 คำใบ้ 2/2 แล้วปุ่มปิด", "(2/2)" in hint_button.inner_text() and hint_button.is_disabled())
+
+    # บันทึก draft อัตโนมัติ: แก้โครงสร้าง (ลบโหนด editable) แล้วรอ debounce ได้ PUT ครั้งเดียว
+    ok("T6 ยังไม่มี PUT draft ก่อนแก้", pg.evaluate("window.__draftPuts.length") == 0)
+    pg.locator('.react-flow__node[data-id="n4"]').click(position={"x": 3, "y": 3}); pg.wait_for_timeout(150)
+    pg.keyboard.press("Backspace"); pg.wait_for_timeout(1400)
+    ok("T6 PUT draft ยังไม่ถูกเรียกก่อน debounce", pg.evaluate("window.__draftPuts.length") == 0)
+    pg.wait_for_timeout(3000)
+    puts = pg.evaluate("window.__draftPuts")
+    ok("T6 PUT draft ถูกเรียกหลัง debounce ครั้งเดียว", len(puts) == 1, str(len(puts)))
+    sent_text = json.dumps(puts[0]) if puts else ""
+    ok("T6 PUT ไม่มีผลรันหรือ status ในเอกสาร", "status" not in sent_text and "result_image_url" not in sent_text)
+    ok("T6 แผงโจทย์ขึ้นสถานะ 'บันทึกแล้ว'", "บันทึกแล้ว" in panel.inner_text(), panel.inner_text())
+    ok("T6 แท็บบทไม่มีปุ่มเก็บ Template และเก็บเฉลย", pg.get_by_role("button", name="เก็บ Template").count() == 0 and pg.get_by_role("button", name="เก็บเฉลย").count() == 0)
+    ok("T6 lesson tab no errors", not errs, str(errs[:3]))
+
+    # โหมดเฉลยยังอัปโหลดได้ และไม่มีแผงโจทย์
+    pg.evaluate("""import('/src/platform/labBridge.ts').then(m => m.labBridge.pushAnswer({
+      template: { name: 'x', workflow: { version: 1, nodes: [{ id: 'a1', type: 'image-input', position: { x: 0, y: 0 }, data: { label: 'IMG' } }], edges: [] } },
+      lessonContext: { mode: 'answer', lessonId: 'l1', lessonTitle: 'บทที่ 1', courseId: 'c3' } }))""")
+    pg.wait_for_timeout(1500)
+    ok("T6 แท็บเฉลยยังมีปุ่มอัปโหลด Choose Image", pg.get_by_text("Choose Image").count() == 1)
+    ok("T6 แท็บเฉลยไม่มีแผงโจทย์ และมีปุ่มเก็บเฉลย", pg.locator('.lesson-lab-panel').count() == 0 and pg.get_by_role("button", name="เก็บเฉลย").count() == 1)
+
+    # Lab อิสระ: ไม่มีแผง คลังครบ
+    pg, errs = page_for(user("user", True))
+    pg.goto(BASE+"/lab"); pg.wait_for_timeout(900)
+    pg.get_by_role("button", name="Open all").click(); pg.wait_for_timeout(200)
+    ok("T6 Lab อิสระไม่มีแผงโจทย์", pg.locator('.lesson-lab-panel').count() == 0)
+    ok("T6 Lab อิสระคลังครบ (มี SIFT และ FLANN)", pg.locator('[aria-label^="เพิ่ม SIFT"]').count() == 1 and pg.locator('[aria-label="เพิ่ม FLANN Matcher ลง canvas"]').count() == 1)
+    ok("T6 Lab อิสระมีปุ่ม Template", pg.get_by_role("button", name="เก็บ Template").count() == 1)
+
+    # พรีวิวแบบผู้เรียนจากหน้าออกแบบ: ไม่ PUT draft ไม่เรียก hints/next
+    pg, errs = page_for(user("user", True))
+    pg.add_init_script("window.__activityPatch = {nodeStates:{n1:'locked',n2:'locked',n3:'locked',n4:'editable'}, hints:['ใบ้ A','ใบ้ B'], instructionsMd:'โจทย์จากผู้สอน', allowedNodeTypes:['flannmatcher'], epochLimit: null};")
+    pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(900)
+    pg.get_by_role("button", name="พรีวิวแบบผู้เรียน").click(); pg.wait_for_timeout(1500)
+    ok("T6 พรีวิวไป /lab แท็บชื่อ 'พรีวิว: บทที่ 1'", pg.url.rstrip('/').endswith('/lab') and pg.get_by_text("พรีวิว: บทที่ 1").count() >= 1, pg.url)
+    panel = pg.locator('.lesson-lab-panel')
+    ok("T6 พรีวิวมี 4 โหนดของผู้เรียน", pg.locator('.react-flow__node').count() == 4, str(pg.locator('.react-flow__node').count()))
+    ok("T6 พรีวิวแผงมีป้ายพรีวิวและคำใบ้ทั้งหมด", "พรีวิว" in panel.inner_text() and "ใบ้ A" in panel.inner_text() and "ใบ้ B" in panel.inner_text() and "โจทย์จากผู้สอน" in panel.inner_text())
+    ok("T6 พรีวิวไม่มีปุ่มดูคำใบ้ถัดไป", panel.get_by_role("button", name="ดูคำใบ้ถัดไป").count() == 0)
+    pg.locator('.react-flow__node[data-id="n4"]').click(position={"x": 3, "y": 3}); pg.wait_for_timeout(150)
+    pg.keyboard.press("Backspace"); pg.wait_for_timeout(4500)
+    ok("T6 พรีวิวแก้แล้วไม่เรียก PUT draft และไม่เรียก hints/next", pg.evaluate("window.__draftPuts.length") == 0 and pg.evaluate("window.__hintCalls") == 0)
+    ok("T6 preview no errors", not errs, str(errs[:3]))
+
+    # ผู้จัดการกดปุ่มในหน้าบทได้พรีวิว (ไม่ใช่ draft)
+    pg, errs = page_for(user("user", True))
+    pg.add_init_script("window.__asManager = true;")
+    pg.goto(BASE+"/lessons/l1"); pg.wait_for_timeout(700)
+    pg.get_by_role("button", name="เปิด Lab ของบทนี้").click(); pg.wait_for_timeout(1500)
+    ok("T6 ผู้จัดการกดปุ่มในหน้าบทได้แท็บพรีวิว", pg.get_by_text("พรีวิว: บทที่ 1").count() >= 1 and pg.locator('.lesson-lab-panel').count() == 1)
+
+    # starter ฝั่ง client ต้องตรงกับ _starter_workflow ของ server
+    import os, sys
+    os.environ["DATABASE_URL"] = "sqlite://"; os.environ["AUTO_CREATE_TABLES"] = "false"
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from types import SimpleNamespace
+    from server.routers.lesson_activities import _starter_workflow
+    sample_answer = {"version": 1,
+        "nodes": [
+            {"id": "a", "type": "image-input", "position": {"x": 1, "y": 2}, "data": {"label": "IMG", "payload": {"url": "/api/lesson-assets/1/file", "name": "1.png"}}},
+            {"id": "b", "type": "sift", "data": {"label": "SIFT", "payload": {"params": {"nfeatures": 5}}}},
+            {"id": "c", "type": "flannmatcher", "position": {"x": 9, "y": 9}, "data": {"payload": {"params": {"lowe_ratio": 0.4}}}},
+            {"id": "d", "type": "homography-align", "position": {"x": 3, "y": 3}, "data": {"payload": {}}}],
+        "edges": [
+            {"id": "secret-a-b", "source": "a", "target": "b", "animated": True, "style": {"stroke": "red"}},
+            {"id": "secret-b-c", "source": "b", "target": "c", "sourceHandle": "out", "targetHandle": "file1"},
+            {"id": "secret-c-d", "source": "c", "target": "d"}]}
+    sample_states = {"a": "locked", "b": "editable", "c": "hidden", "d": "locked", "zzz": "locked"}
+    server_starter = _starter_workflow(SimpleNamespace(answer_workflow=sample_answer, node_states=sample_states))
+    client_starter = pg.evaluate("([wf, st]) => import('/src/platform/starterWorkflow.ts').then(m => m.starterWorkflowOf(wf, st))", [sample_answer, sample_states])
+    ok("T6 starter ฝั่ง client ตรงกับ _starter_workflow ของ server", json.loads(json.dumps(server_starter)) == client_starter, json.dumps(client_starter)[:200])
+    ok("T6 starter ไม่มี id เส้นเชื่อมเดิม และไม่มีโหนด hidden", "secret" not in json.dumps(client_starter) and '"c"' not in json.dumps([n["id"] for n in client_starter["nodes"]]))
+
 
     b.close()
 print(f"{sum(res)}/{len(res)}")

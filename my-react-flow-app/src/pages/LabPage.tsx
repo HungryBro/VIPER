@@ -634,11 +634,12 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
               templateRefreshKey={templateRefreshKey}
             />
             <div className="flex-1 h-full relative">
-              {hasLessonPanel && activeLessonContext && (
-                <LessonLabPanel context={activeLessonContext} draftStatus={draftStatus} onHintOpened={handleHintOpened} />
-              )}
               <FlowCanvas ref={canvasRef} isRunning={isRunning} onPipelineDone={handleStop} onFlowChange={handleFlowChange} currentTabName={activeTabName} active={active && !saveTemplateOpen && !helpOpen} />
             </div>
+            {/* แผงโจทย์เป็นคอลัมน์ข้าง canvas (จอแคบเป็นแถบลอยด้านล่าง) ไม่ทับโหนด */}
+            {hasLessonPanel && activeLessonContext && (
+              <LessonLabPanel context={activeLessonContext} draftStatus={draftStatus} onHintOpened={handleHintOpened} />
+            )}
           </ReactFlowProvider>
         </LessonLabReactContext.Provider>
       </div>
