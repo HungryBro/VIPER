@@ -3,9 +3,10 @@
 // แสดง label จาก nodeCatalog และป้ายสถานะ — ห้ามใช้ component ของโหนดจริง (ImageInputNode ฯลฯ)
 // เพราะต้องมี RunProvider/context ของ Lab ที่หน้านี้ไม่มี
 import { memo, useMemo } from 'react';
-import ReactFlow, { Background, type Edge, type Node, type NodeProps } from 'reactflow';
+import ReactFlow, { Background, Handle, Position, type Edge, type Node, type NodeProps } from 'reactflow';
 import 'reactflow/dist/style.css';
 
+import { defaultEdgeOptions } from '../lib/flowConfig';
 import { nodeSpec } from '../lib/nodeCatalog';
 import type { NodeState } from './types';
 import { Badge, type BadgeTone } from './ui';
@@ -14,10 +15,25 @@ import './styles/AnswerPreview.css';
 const STATUS_LABEL: Record<NodeState, string> = { hidden: 'ซ่อน', locked: 'แสดงแบบล็อก', editable: 'แสดงแบบแก้ได้' };
 const STATUS_TONE: Record<NodeState, BadgeTone> = { hidden: 'neutral', locked: 'blue', editable: 'teal' };
 
-type PreviewNodeData = { label: string; state: NodeState; onCycle: (id: string) => void };
+// สีของกลุ่มโหนด (ตรงกับ GROUP_PALETTE ของคลังใน Lab: fill = สีเส้นขอบ/หัว dark = สีชื่อบนหัวมืด) ไม่ใช้ component ของโหนดจริง
+const GROUP_COLORS: Record<string, { border: string; title: string }> = {
+  'Input': { border: '#0d9488', title: '#2dd4bf' },
+  'Feature Extraction': { border: '#16a34a', title: '#4ade80' },
+  'Matching': { border: '#ea580c', title: '#fb923c' },
+  'Object Alignment': { border: '#9333ea', title: '#c084fc' },
+  'Classification': { border: '#db2777', title: '#f472b6' },
+  'Evaluation': { border: '#d97706', title: '#fbbf24' },
+  'Object Detection & XAI': { border: '#0891b2', title: '#22d3ee' },
+  'Quality Assessment': { border: '#2563eb', title: '#60a5fa' },
+  'Saver': { border: '#4b5563', title: '#9ca3af' },
+};
+const FALLBACK_COLORS = { border: '#4b5563', title: '#9ca3af' };
+
+type PreviewNodeData = { label: string; group: string; state: NodeState; onCycle: (id: string) => void };
 
 const PreviewNode = memo(({ id, data }: NodeProps<PreviewNodeData>) => {
   const cycle = () => data.onCycle(id);
+  const colors = GROUP_COLORS[data.group] ?? FALLBACK_COLORS;
   return (
     <div
       role="button"
@@ -31,9 +47,15 @@ const PreviewNode = memo(({ id, data }: NodeProps<PreviewNodeData>) => {
         }
       }}
       className={`answer-preview-node answer-preview-node--${data.state}`}
+      style={{ borderColor: colors.border }}
     >
-      <div className="answer-preview-node-label">{data.label}</div>
-      <Badge tone={STATUS_TONE[data.state]}>{STATUS_LABEL[data.state]}</Badge>
+      {/* handle เริ่มต้นซ้าย/ขวา อ่านอย่างเดียว: ให้ React Flow วาดเส้นเชื่อมได้ ผู้ใช้ต่อเส้นเองไม่ได้ */}
+      <Handle type="target" position={Position.Left} isConnectable={false} />
+      <Handle type="source" position={Position.Right} isConnectable={false} />
+      <div className="answer-preview-node-head" style={{ color: colors.title }}>{data.label}</div>
+      <div className="answer-preview-node-body">
+        <Badge tone={STATUS_TONE[data.state]}>{STATUS_LABEL[data.state]}</Badge>
+      </div>
     </div>
   );
 });
@@ -64,6 +86,7 @@ export default function AnswerPreview({
         position: node.position ?? { x: (index % 3) * 220, y: Math.floor(index / 3) * 140 },
         data: {
           label: node.data?.label || nodeSpec(node.type)?.label || node.type || node.id,
+          group: nodeSpec(node.type)?.group ?? '',
           state: nodeStates[node.id] ?? 'hidden',
           onCycle,
         },
@@ -71,9 +94,20 @@ export default function AnswerPreview({
     [rawNodes, nodeStates, onCycle],
   );
 
+  // ทิ้ง sourceHandle/targetHandle ของเฉลย (โหนดพรีวิวมี handle เดียวต่อด้าน) ใช้ลักษณะเส้นเดียวกับ Lab ;
+  // เส้นที่ต่อกับโหนดซ่อนเป็นเส้นประ
   const edges = useMemo<Edge[]>(
-    () => rawEdges.map((edge, index) => ({ id: edge.id ?? `answer-preview-edge-${index}`, source: edge.source, target: edge.target })),
-    [rawEdges],
+    () => rawEdges.map((edge, index) => {
+      const hiddenEnd = (nodeStates[edge.source] ?? 'hidden') === 'hidden' || (nodeStates[edge.target] ?? 'hidden') === 'hidden';
+      return {
+        ...defaultEdgeOptions,
+        id: edge.id ?? `answer-preview-edge-${index}`,
+        source: edge.source,
+        target: edge.target,
+        style: { ...defaultEdgeOptions.style, ...(hiddenEnd ? { strokeDasharray: '6 4', opacity: 0.6 } : {}) },
+      };
+    }),
+    [rawEdges, nodeStates],
   );
 
   return (
@@ -85,6 +119,7 @@ export default function AnswerPreview({
         nodesDraggable={false}
         nodesConnectable={false}
         fitView
+        fitViewOptions={{ padding: 0.25 }}
         minZoom={0.3}
         proOptions={{ hideAttribution: true }}
       >
