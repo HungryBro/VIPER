@@ -442,5 +442,49 @@ with sync_playwright() as p:
     ok("T6 starter ไม่มี id เส้นเชื่อมเดิม และไม่มีโหนด hidden", "secret" not in json.dumps(client_starter) and '"c"' not in json.dumps([n["id"] for n in client_starter["nodes"]]))
 
 
+    # T6: ภาพหน้าจอและการวัดของแท็บบท (1440/375 ธีมสว่าง/มืด) ภาพเก็บที่ $T6_SHOTS ถ้าตั้งไว้ ไม่เช่นนั้นไม่บันทึกภาพ
+    import os as _os
+    shots_dir = _os.environ.get("T6_SHOTS")
+    for width, height in ((1440, 900), (375, 812)):
+        for theme_name in ("light", "dark"):
+            ctx = b.new_context(viewport={"width": width, "height": height})
+            ctx.add_init_script(f"localStorage.setItem('viper.platform.theme', '{theme_name}')")
+            pg = ctx.new_page(); errs = []
+            pg.on("pageerror", lambda e: errs.append(str(e)))
+            pg.route("**/api/**", lambda r, q: r.fulfill(json=user("user", True)) if q.url.split('?')[0].endswith('/api/auth/me') else r.fulfill(json=[]))
+            pg.route("**/src/lib/learningApi.ts*", lambda r, q: r.fulfill(body=FAKE, content_type="application/javascript"))
+            pg.goto(BASE+"/lessons/l1"); pg.wait_for_timeout(700)
+            pg.get_by_role("button", name="เปิด Lab ของบทนี้").click(); pg.wait_for_timeout(1500)
+            tag = f"{width}-{theme_name}"
+            if width < 768:
+                toggle = pg.locator('.lesson-lab-panel-toggle')
+                ok(f"T6 {tag} แผงเริ่มแบบพับบนจอแคบ", toggle.get_attribute("aria-expanded") == "false")
+                toggle.click(); pg.wait_for_timeout(300)
+            m = pg.evaluate("""() => {
+              const rect = (sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
+              const small = [...document.querySelectorAll('.lesson-lab-panel button')].map((b) => { const r = b.getBoundingClientRect(); return Math.min(r.width, r.height); });
+              const panel = document.querySelector('.lesson-lab-panel');
+              const cs = getComputedStyle(panel);
+              return { panel: rect('.lesson-lab-panel'), canvas: rect('.react-flow'), vh: innerHeight, vw: innerWidth,
+                       scrollW: document.documentElement.scrollWidth, minBtn: Math.min(...small), bg: cs.backgroundColor, fg: cs.color, theme: document.querySelector('[data-lab-theme]').dataset.labTheme };
+            }""")
+            ok(f"T6 {tag} ไม่มี scroll แนวนอน", m["scrollW"] <= m["vw"], f"scrollW={m['scrollW']} vw={m['vw']}")
+            ok(f"T6 {tag} ปุ่มในแผงสูง/กว้าง >= 32px", m["minBtn"] >= 32, f"min={m['minBtn']}")
+            if width < 768:
+                visible = m["canvas"]["h"] - m["panel"]["h"]
+                ok(f"T6 {tag} canvas เหลือพื้นที่ >= 50% ของความสูงจอ", visible >= 0.5 * m["vh"], f"canvas {m['canvas']['h']:.0f} - panel {m['panel']['h']:.0f} = {visible:.0f} / vh {m['vh']}")
+            else:
+                ok(f"T6 {tag} แผงเป็นคอลัมน์ข้าง canvas ไม่ทับ", m["panel"]["x"] >= m["canvas"]["x"] + m["canvas"]["w"] - 1, f"panel.x={m['panel']['x']:.0f} canvas.right={m['canvas']['x'] + m['canvas']['w']:.0f}")
+            print("    measure", tag, json.dumps({k: m[k] for k in ("panel", "canvas", "bg", "fg", "theme")}))
+            if shots_dir:
+                pg.screenshot(path=f"{shots_dir}/lesson-{tag}.png")
+            if width >= 1440:
+                # โหนด locked พร้อมกุญแจ และคลังที่จำกัด (ภาพประกอบ)
+                pg.get_by_role("button", name="Open all").click(); pg.wait_for_timeout(200)
+                if shots_dir:
+                    pg.screenshot(path=f"{shots_dir}/lesson-locked-library-{tag}.png")
+            ok(f"T6 {tag} no errors", not errs, str(errs[:2]))
+            ctx.close()
+
     b.close()
 print(f"{sum(res)}/{len(res)}")

@@ -595,21 +595,21 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
   - ปิด :8000 แล้ว · `viper_db` ไม่มีตาราง `lesson_drafts` และ `training_jobs` (ตรวจชื่อตารางอย่างเดียว ไม่เขียน)
 - **ยังไม่ได้ตรวจ:** (1) เทสต์ที่ job thread เขียน DB พร้อมกับ request ใช้ SQLite StaticPool การเขียนพร้อมกันจริงบน PostgreSQL ตรวจแค่ในการรัน uvicorn ข้างบน (2) การแย่งสร้าง draft พร้อมกันของผู้ใช้เดียวกัน (มี IntegrityError fallback แต่ไม่มีเทสต์) (3) เพดาน epoch กับ yolo-train ผ่าน uvicorn จริง ตรวจด้วยเทสต์เท่านั้น (4) ยังไม่มีงานเก่าที่มาจาก dict ในหน่วยความจำให้ย้าย · T6 ยังไม่เริ่ม
 
-### [ ] T6 UI: Lab ของบท (ฝั่งผู้เรียน)
+### [~] T6 UI: Lab ของบท (ฝั่งผู้เรียน)
 - เกณฑ์รับ
-  - [ ] ใช้กลไก "โหมด Lab ของบท" จาก T3b (mode=lesson) ห้ามสร้างกลไกเปิด Lab แยกใหม่ โหนด input ของผู้เรียนเลือกได้เฉพาะไฟล์ของบท ซึ่งรวมไฟล์ที่ผู้สอนใช้ในเฉลย ผู้เรียนจึงใช้ input ชุดเดียวกับผู้สอน (plan ข้อ 34)
-  - [ ] ปุ่ม "เปิด Lab ของบทนี้" ใน `/lessons/:id` (ตอนนี้ปิดด้วย `LAB_DESIGNER_LATER`) เปิดใช้ได้เมื่อบทมี activity และผู้เปิดเป็นผู้ลงทะเบียน active หรือผู้จัดการ แล้วเปิด `/lab` ใน **โหมดบทเรียน** ผ่าน `labBridge`:
+  - [x] ใช้กลไก "โหมด Lab ของบท" จาก T3b (mode=lesson) ห้ามสร้างกลไกเปิด Lab แยกใหม่ โหนด input ของผู้เรียนเลือกได้เฉพาะไฟล์ของบท ซึ่งรวมไฟล์ที่ผู้สอนใช้ในเฉลย ผู้เรียนจึงใช้ input ชุดเดียวกับผู้สอน (plan ข้อ 34)
+  - [x] ปุ่ม "เปิด Lab ของบทนี้" ใน `/lessons/:id` (ตอนนี้ปิดด้วย `LESSON_LAB_LATER` ที่ CoursesPage.tsx:29 ซึ่ง todo เดิมเขียนผิดเป็น `LAB_DESIGNER_LATER`) เปิดใช้ได้เมื่อบทมี activity และผู้เปิดเป็นผู้ลงทะเบียน active หรือผู้จัดการ แล้วเปิด `/lab` ใน **โหมดบทเรียน** ผ่าน `labBridge`:
     - แท็บ workflow แยกของบท ชื่อ "บท: {ชื่อบท}"
     - โหลด draft จาก server ถ้าไม่มี ให้โหลด workflow เริ่มต้น
     - บันทึก draft อัตโนมัติ (debounce 2 วินาที) และมีสถานะ "บันทึกแล้ว"
-  - [ ] ในโหมดบทเรียน:
+  - [x] ในโหมดบทเรียน:
     - คลังโหนดแสดงเฉพาะชนิดที่อนุญาต
     - โหนด locked ลบไม่ได้และแก้พารามิเตอร์ไม่ได้ (มีไอคอนกุญแจ)
     - โหนดที่ใช้ input เลือกได้เฉพาะไฟล์ของบท (ซ่อนปุ่มอัปโหลด)
     - ช่อง epoch แสดง "บทนี้ตั้งได้สูงสุด N epoch"
-  - [ ] แผงโจทย์ข้าง canvas แสดงโจทย์ (Markdown) ปุ่ม "ดูคำใบ้ถัดไป" (k/n) และปุ่ม "ส่งงาน" ซึ่งยังปิดอยู่จนถึง T10 โดยตั้ง title "การส่งงานจะเปิดในระยะถัดไป"
-  - [ ] ผู้สอนกด "พรีวิวแบบผู้เรียน" จากหน้าออกแบบ แล้วเห็นเหมือนผู้เรียน แต่ไม่บันทึก draft
-  - [ ] Lab อิสระ (`/lab` แท็บปกติ) ทำงานเหมือนเดิมทุกอย่าง (คลังครบ, อัปโหลดได้ และไม่มีแผงโจทย์)
+  - [x] แผงโจทย์ข้าง canvas แสดงโจทย์ (Markdown) ปุ่ม "ดูคำใบ้ถัดไป" (k/n) และปุ่ม "ส่งงาน" ซึ่งยังปิดอยู่จนถึง T10 โดยตั้ง title "การส่งงานจะเปิดในระยะถัดไป"
+  - [x] ผู้สอนกด "พรีวิวแบบผู้เรียน" จากหน้าออกแบบ แล้วเห็นเหมือนผู้เรียน แต่ไม่บันทึก draft
+  - [x] Lab อิสระ (`/lab` แท็บปกติ) ทำงานเหมือนเดิมทุกอย่าง (คลังครบ, อัปโหลดได้ และไม่มีแผงโจทย์)
   - [ ] คอร์ส Archived เปิด Lab ของบทและรันได้
 - ตรวจ:
   - ผู้เรียน: เปิด Lab ของบท → เห็นเฉพาะโหนดที่ผู้สอนเปิด → ลบโหนด locked ไม่ได้ → เพิ่มโหนดจากคลังที่จำกัด → เลือกภาพจากไฟล์ของบท → รัน → เปิดคำใบ้ 1 ข้อ → ปิดเบราว์เซอร์แล้วเปิดจาก context ใหม่ ต้องได้ draft และคำใบ้ที่เปิดไว้ครบ
@@ -617,6 +617,16 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
   - ui_checks ของ Lab ต้องผ่านเท่าเดิม
 - ไฟล์: `src/pages/LabPage.tsx` (เฉพาะการแยกโหมด), `src/components/sidebar.tsx` (กรองคลัง), `src/platform/labBridge.ts`, ไฟล์ใหม่ `src/platform/LessonLabPanel.tsx`, `src/lib/learningApi.ts`
 - ขึ้นกับ: T4, T5 · ขนาด: L (ให้แยกเป็น T6a โหมดบทเรียน + draft และ T6b ล็อกโหนด + ไฟล์ของบท + epoch ถ้าเกิน 5 ไฟล์ต่อ commit)
+
+#### ผลตรวจ T6 (ยังไม่ครบ: ดู "ยังไม่ได้ตรวจ")
+- **T6a:** `DraftView` เพิ่ม `opened_hints` (เทสต์ `test_a_draft_returns_only_the_hints_already_opened` ยืนยันว่าคำใบ้ที่ยังไม่เปิดไม่หลุด) · `learningApi.ts`: `getLessonLearnerActivity` (throw `ManagerViewError` ถ้าได้ manager view), `getLessonDraft`, `saveLessonDraft` (ส่ง 422/413 ต่อเป็น `DraftRejectedError` พร้อม node_ids/invalid_refs), `openNextHint` · `LessonLabContext.mode` เพิ่ม `'preview'` และ `panel` · ใช้ `labBridge.pushAnswer` ตัวเดิม LabPage รองรับ 3 โหมด (แท็บ "บท: …" "พรีวิว: …" ไม่เปิดซ้ำ) · แท็บ lesson: draft ใน server ชนะแท็บเก่าใน localStorage ถ้าโครงสร้างต่างกัน ถ้าเหมือนกันคงแท็บเดิม (ผลรันไม่หาย) · autosave: เทียบ "โครงสร้าง" (`draftSync.ts`: id, type, ตำแหน่ง, params, ไฟล์ input, เส้นเชื่อม ไม่รวมผลรัน/สถานะ) debounce 2 วินาทีหลัง FlowCanvas ส่งการเปลี่ยนแปลง (FlowCanvas debounce เองอีก 1 วินาที รวม ~3 วินาที) · 422 → `setNodeFaults` ที่ node_ids/invalid_refs · response ที่แทนโหนด locked → แทนเฉพาะโหนดนั้นด้วย `restoreSnapshot` ผลรันโหนดอื่นอยู่
+- **แผงโจทย์** (`LessonLabPanel.tsx`): เป็นคอลัมน์ข้าง canvas (ครั้งแรกทำเป็น overlay แล้วเทสต์พบว่าทับโหนดขวา จึงเปลี่ยน) จอ <768px เป็นแถบลอยล่าง เริ่มแบบพับ · ปุ่ม "ส่งงาน" disabled title "การส่งงานจะเปิดในระยะถัดไป" (`SUBMIT_LATER`)
+- **ทางเข้า:** `/lessons/:id` เปิดปุ่มเมื่อมี `activitySummary` (ก่อนหน้านี้ส่วน Lab ไม่แสดงเลยเพราะ `found.activity` เป็น null เสมอ) ผู้จัดการคอร์สกดปุ่มนี้ได้พรีวิว (GET activity ของผู้จัดการเป็น manager view ผู้เรียนฟังก์ชันจึง throw) · หน้าออกแบบมีปุ่ม "พรีวิวแบบผู้เรียน" ใช้ `starterWorkflow.ts` (กติกาเดียวกับ `_starter_workflow`) ไม่เรียก draft/hints · `LESSON_LAB_LATER` ยังอยู่พร้อมคอมเมนต์
+- **T6b:** คลัง (`sidebar.tsx`) กรองตาม `allowed_node_types` ถ้าว่างขึ้น "บทนี้ไม่ให้เพิ่มโหนด" และ `addNode`/`addNodeAt` ใน FlowCanvas กรองซ้ำ (ครอบคลุมคลิก ลาก และการลากด้วยนิ้ว) · โหนด locked: `deletable:false` ตอน `restoreSnapshot`, ห่อด้วย `platform/lessonLockedNode.tsx` ที่ FlowCanvas จุดเดียว (กุญแจ ปิดปุ่มตั้งค่าผ่านเครื่องหมาย `data-settings-icon` ที่เพิ่มใน `SettingsSlidersIcon` ไฟล์เดียว, ปิดช่องกรอก, โหนด input ปิดปุ่มเลือกไฟล์) ไม่แก้ไฟล์โหนดทีละไฟล์ · ปิดทางลบอื่นที่พบ: `doDelete` ใน `useFlowHotkeys` (Delete/Backspace ผ่าน window) และปุ่ม Clear ข้ามโหนด `deletable:false`, วาง (paste) ไม่คัดลอก `lesson_state`/`deletable` · input ของผู้เรียนซ่อนปุ่มอัปโหลด (`ImageInputNode`, `MultiImageInputNode`: ซ่อนเมื่อ mode ไม่ใช่ answer) · `YoloNodes` แสดง "บทนี้ตั้งได้สูงสุด N epoch" และคำเตือนเหลืองเมื่อเกิน · runner YOLO Train ส่ง `lesson_id` เมื่อ FlowCanvas ใส่ `data.lessonId` (เฉพาะแท็บ lesson) ข้อความ 422 ขึ้นที่โหนด (`description`); `lib/api.ts handleResponse` แปลง detail แบบ object `{message, limit}` เป็นข้อความ (เดิมได้ "[object Object]")
+- **เทสต์:** BE 22 ใน test_lesson_drafts (+1) `check.sh` = CHECK PASS (BE 763 = 762+1, SURF ล้ม 15, lint 0/0, node --test 12) · `tsc -b` ผ่าน · `ui_checks.py` 19/19 (ข้าม 1) · `ui_checks_touch.py` 19/19 · `ui_checks_phase3.py` **110/110** (54 เดิม + 56 ใหม่ ใช้ learningApi จำลอง รวมเทียบ starter ฝั่ง client กับ `_starter_workflow` ของ server ด้วย activity ตัวอย่างที่มี edge handle, node hidden และ state ของ id ที่ไม่มีอยู่)
+- **วัดด้วย JS (หน้า mock ที่ 1440/375 สว่าง/มืด):** ไม่มี scroll แนวนอน · ปุ่มในแผง ≥ 32px · 1440 แผงอยู่ข้าง canvas ไม่ทับ · 375 แผงแบบเปิด สูง 162px canvas เหลือ 434px = 53% ของจอ 812px (ผ่านเกณฑ์ ≥ 50%) · พื้น/ตัวอักษรของแผง สว่าง rgb(255,255,255)/rgb(37,40,49) มืด rgb(28,32,43)/rgb(232,235,243)
+- **ยังไม่ได้ตรวจ — ข้อ 1–9 ของเบราว์เซอร์จริง (uvicorn บน `viper_course_tmp` + ผู้ใช้จริงหลายบทบาท) ไม่ได้ทำ:** แอปล็อกอินได้ทางเดียวคือ Google OAuth การสลับบัญชีใน context ใหม่ของ Playwright ต้องใช้ session cookie ที่เซ็นด้วย `session_secret` ของ server (เหมือนที่เคยทำใน T3b-2/T4) แต่รอบนี้ระบบอนุมัติของ Claude Code ปฏิเสธการสร้างคุกกี้เอง จึงหยุดและไม่หาทางอื่นมาอ้อม ที่ตรวจไปแล้วใช้ API จำลอง (110 เช็ก) ซึ่งไม่พิสูจน์: การรันโหนดจริงด้วยไฟล์ของบท (inliers), เปิด context ใหม่แล้วได้ draft/คำใบ้เดิม, PUT draft ที่แก้โหนด locked ผ่าน fetch, ผู้ไม่ได้ลงทะเบียน (GET draft 404 ในเบราว์เซอร์), เพดาน epoch 422 ที่โหนดจริง, ภาพหน้าจอจากข้อมูลจริง (ภาพที่มีเป็นหน้า mock)
+- **ข้อสังเกต/ความเสี่ยงที่ยังไม่แก้:** (1) ถ้าผู้สอนแก้สถานะโหนดหลังผู้เรียนมี draft แล้ว draft เก่าจะไม่ถูกปรับตาม (มี `activity_version` ใน draft แต่ฝั่ง client ยังไม่เทียบ) (2) `saved` ของ draft ไม่ได้ใช้เป็นสถานะบันทึก ใช้สถานะจาก PUT จริงในแผงแทน (3) autosave ทำงานเฉพาะแท็บ lesson ที่ active อยู่
 
 ### จุดตรวจ 2
 - [ ] `CHECK PASS`, tsc และสคริปต์ UI ผ่าน และผ่าน uvicorn/vite จริงอย่างน้อย 1 รอบ

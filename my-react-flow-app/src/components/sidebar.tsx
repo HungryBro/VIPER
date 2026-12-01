@@ -224,14 +224,15 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
   const lessonCtx = useLessonLabContext();
   const restrictedTo = lessonCtx && lessonCtx.mode !== 'answer' ? (lessonCtx.panel?.allowedNodeTypes ?? []) : null;
   const restrictedKey = restrictedTo ? restrictedTo.join('|') : null;
+  const allGroups = useMemo(sidebarGroups, []);
   const jobs = useMemo(() => {
-    const groups = sidebarGroups();
+    const groups = allGroups;
     if (restrictedKey === null) return groups;
     const allowed = new Set(restrictedKey ? restrictedKey.split('|') : []);
     return groups
       .map((group) => ({ ...group, algorithms: group.algorithms.filter((alg) => allowed.has(alg.type)) }))
       .filter((group) => group.algorithms.length > 0);
-  }, [restrictedKey]);
+  }, [allGroups, restrictedKey]);
 
   const templateJobs = useMemo(() => {
     const groups: Record<string, TemplateJobGroup> = {};
