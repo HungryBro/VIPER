@@ -259,6 +259,8 @@ export type LessonDraft = {
   activityVersion: number;
   saved: boolean;
   updatedAt: string | null;
+  /** server ปรับ workflow ตามสถานะโหนดล่าสุดของผู้สอน */
+  adjusted: boolean;
 };
 
 export type NextHint = { index: number; hint: string; opened: number; total: number };

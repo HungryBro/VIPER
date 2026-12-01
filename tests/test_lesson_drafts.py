@@ -297,3 +297,109 @@ def test_by_default_every_node_type_is_open_to_the_learner(env):
     with Session(env["engine"]) as db:  # ที่เก็บยังเป็นค่าที่ผู้สอนตั้ง (เผื่อเปิดจำกัดกลับ)
         from server.models import LessonActivity
         assert db.scalar(select(LessonActivity)).allowed_node_types == []
+
+
+# ---- the instructor changes node states after the learner has a draft (T6 fix) ----
+
+def set_states(env, **states):
+    """Instructor: states of answer nodes (the others stay as setup_lab made them)."""
+    base = {"img1": "locked", "feat1": "editable"}
+    merged = {**base, **{k: v for k, v in states.items()}}
+    response = env["login"]("a").put(
+        f"/api/lessons/{env['lesson']}/activity", json={"node_states": {k: v for k, v in merged.items() if v != "hidden"}}
+    )
+    assert response.status_code == 200, response.text
+
+
+def learner_with_draft(env):
+    """A learner who saved a draft that also holds a node of their own."""
+    files = setup_lab(env)
+    wf = get_draft(env).json()["workflow"]
+    wf["nodes"].append({"id": "mine", "type": "flannmatcher", "position": {"x": 5, "y": 5}, "data": {"payload": {"params": {"lowe_ratio": 0.3}}}})
+    assert put_draft(env, wf).status_code == 200
+    return files
+
+
+def stored_row(env):
+    with Session(env["engine"]) as db:
+        row = db.scalar(select(LessonDraft))
+        return row.updated_at, json.dumps(row.workflow, sort_keys=True)
+
+
+def test_locked_to_hidden_removes_the_node_and_its_edges_and_leaks_nothing(env):
+    files = learner_with_draft(env)
+    assert any(e["source"] == "img1" for e in get_draft(env).json()["workflow"]["edges"])
+    set_states(env, img1="hidden")
+
+    got = get_draft(env)
+    body = got.json()
+
+    assert "img1" not in by_id(body["workflow"]) and "mine" in by_id(body["workflow"])
+    assert all("img1" not in (e["source"], e["target"]) for e in body["workflow"]["edges"])
+    assert body["adjusted"] is True
+    assert files["a1"]["file_url"] not in got.text and "ref.png" not in got.text  # the hidden node's settings and input
+    assert "shown_ids" not in got.text
+
+
+def test_locked_to_editable_keeps_the_learners_settings_after_saving(env):
+    learner_with_draft(env)
+    set_states(env, img1="editable")
+
+    body = get_draft(env).json()
+    assert by_id(body["workflow"])["img1"]["data"]["lesson_state"] == "editable" and body["adjusted"] is True
+    wf = body["workflow"]
+    by_id(wf)["img1"]["data"]["payload"]["name"] = "mine.png"
+
+    saved = put_draft(env, wf).json()
+
+    assert by_id(saved["workflow"])["img1"]["data"]["payload"]["name"] == "mine.png"
+    assert by_id(saved["workflow"])["img1"]["data"]["lesson_state"] == "editable" and "mine" in by_id(saved["workflow"])
+    assert get_draft(env).json()["adjusted"] is False  # nothing left to adjust
+
+
+def test_hidden_to_locked_adds_the_new_node_with_its_edge(env):
+    learner_with_draft(env)
+    set_states(env, match="locked")
+
+    body = get_draft(env).json()
+
+    node = by_id(body["workflow"])["match"]
+    assert node["data"]["lesson_state"] == "locked" and node["type"] == "flannmatcher" and "mine" in by_id(body["workflow"])
+    assert any(e["target"] == "match" and e["source"] == "feat1" for e in body["workflow"]["edges"])
+    assert body["adjusted"] is True
+
+
+def test_hidden_to_editable_appears_but_an_editable_node_the_learner_deleted_stays_deleted(env):
+    learner_with_draft(env)
+    wf = get_draft(env).json()["workflow"]
+    wf["nodes"] = [n for n in wf["nodes"] if n["id"] != "feat1"]
+    wf["edges"] = [e for e in wf["edges"] if "feat1" not in (e["source"], e["target"])]
+    assert "feat1" not in by_id(put_draft(env, wf).json()["workflow"])
+    set_states(env, feat2="editable")
+
+    body = get_draft(env).json()
+
+    assert by_id(body["workflow"])["feat2"]["data"]["lesson_state"] == "editable"
+    assert "feat1" not in by_id(body["workflow"]) and "mine" in by_id(body["workflow"])
+
+
+def test_a_get_never_writes_the_draft(env):
+    learner_with_draft(env)
+    set_states(env, img1="hidden", match="locked")
+    before = stored_row(env)
+
+    assert get_draft(env).json()["adjusted"] is True
+    assert get_draft(env).status_code == 200
+
+    assert stored_row(env) == before
+
+
+def test_putting_an_old_locked_node_that_is_hidden_now_is_not_an_error(env):
+    learner_with_draft(env)
+    old = get_draft(env).json()["workflow"]  # still holds img1
+    set_states(env, img1="hidden")
+
+    response = put_draft(env, old)
+
+    assert response.status_code == 200
+    assert "img1" not in by_id(response.json()["workflow"]) and response.json()["adjusted"] is True

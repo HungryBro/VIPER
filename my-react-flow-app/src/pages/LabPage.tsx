@@ -12,7 +12,7 @@ import WorkflowTabs from '../components/WorkflowTabs';
 import LabHelpDialog from '../platform/LabHelpDialog';
 
 import { sanitizeWorkflowDocument, type TemplateDetail } from '../lib/templateApi';
-import { AnswerAccessError, DraftRejectedError, InvalidAnswerRefsError, getLessonLearnerActivity, saveAnswerTemplate, saveLessonDraft } from '../lib/learningApi';
+import { AnswerAccessError, DraftRejectedError, InvalidAnswerRefsError, getLessonDraft, getLessonLearnerActivity, saveAnswerTemplate, saveLessonDraft } from '../lib/learningApi';
 import { KEEPALIVE_LIMIT_BYTES, draftBody, sendDraftKeepalive } from '../lib/draftKeepalive';
 import { nodeSpec } from '../lib/nodeCatalog';
 import { labBridge, type AnswerBridgePayload } from '../platform/labBridge';
@@ -23,7 +23,7 @@ import SaveTemplateDialog from '../platform/SaveTemplateDialog';
 import AnswerConfirmDialog from '../platform/AnswerConfirmDialog';
 import LessonLabPanel from '../platform/LessonLabPanel';
 import type { DraftStatus } from '../platform/draftStatus';
-import { draftSignature, draftWorkflowOf, mergeServerLocked } from '../platform/draftSync';
+import { draftSignature, draftWorkflowOf, mergeServerLocked, nodeSignature } from '../platform/draftSync';
 import { LessonLabReactContext } from '../platform/lessonLabContext';
 import type { ImportTarget, ImportedWorkflow } from '../platform/ImportWorkflowPanel';
 import type { WorkflowTab, NodeStatus } from '../types';
@@ -320,6 +320,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
       setTimeout(() => {
         const cleanNodes = targetTab.nodes.map(n => ({ ...n, data: { ...n.data, status: 'idle' as NodeStatus } }));
         canvasRef.current?.restoreSnapshot(cleanNodes, targetTab.edges, targetTab.viewport);
+        if (targetTab.lessonContext?.mode === 'lesson') setTimeout(() => void refreshDraftRef.current(), 100);
       }, 0);
     }
   };
@@ -564,6 +565,90 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
       window.removeEventListener('beforeunload', onBeforeUnload);
     };
   }, [activeLessonDraftState]);
+
+  // แท็บ lesson กลายเป็นแท็บที่ใช้งาน (เปิดจากปุ่ม, กลับเข้า /lab, สลับแท็บ, หน้าต่างกลับมา focus): flush ที่ค้างก่อน
+  // แล้วขอ draft จาก server ใหม่ ถ้าต่าง (ผู้สอนเปลี่ยนสถานะโหนด) แทนโหนด/เส้นด้วยของ server โหนดที่ id เดิมและข้อมูลเท่าเดิมคงตัวเดิมไว้ (ผลรันอยู่)
+  const lastRefreshRef = useRef(0);
+  const doRefresh = useCallback(async (state: NonNullable<ReturnType<typeof activeLessonDraftState>>) => {
+    lastRefreshRef.current = Date.now();
+    if (state.dirty) await saveDraftNow(state.tabId, state.lessonId);
+    let draft;
+    try {
+      draft = await getLessonDraft(state.lessonId);
+    } catch {
+      return; // ออฟไลน์หรือไม่มีสิทธิ์แล้ว: คงที่เห็นอยู่
+    }
+    const canvas = canvasRef.current;
+    if (activeTabIdRef.current !== state.tabId || !canvas) return;
+    const snapshot = canvas.getSnapshot();
+    const serverNodes = draft.workflow.nodes.map((n, index) => ({
+      ...n,
+      position: n.position ?? { x: (index % 3) * 320, y: Math.floor(index / 3) * 220 },
+      data: { ...n.data, status: 'idle' as NodeStatus },
+    }));
+    const serverSig = draftSignature(serverNodes, draft.workflow.edges);
+    const liveSig = draftSignature(snapshot.nodes, snapshot.edges);
+    // แก้ค้างระหว่างรอ server (liveSig ไม่ตรงกับที่บันทึกล่าสุด): ไม่แทนที่ ปล่อยให้ autosave จัดการ
+    if (serverSig !== liveSig && liveSig === draftSigRef.current[state.tabId]) {
+      const mine = new Map(snapshot.nodes.map((n) => [n.id, n]));
+      const merged = serverNodes.map((sn) => {
+        const existing = mine.get(sn.id);
+        return existing && nodeSignature(existing) === nodeSignature(sn) ? existing : sn;
+      });
+      canvas.restoreSnapshot(merged, draft.workflow.edges, snapshot.viewport);
+      draftSigRef.current[state.tabId] = serverSig;
+      setTabs((prev) => prev.map((t) => (t.id === state.tabId ? { ...t, nodes: merged, edges: draft.workflow.edges } : t)));
+      if (draft.adjusted) void saveLessonDraft(state.lessonId, draftWorkflowOf(merged, draft.workflow.edges)).catch(() => {});
+    }
+    setTabs((prev) => prev.map((t) => {
+      const context = t.lessonContext;
+      if (t.id !== state.tabId || context?.mode !== 'lesson' || !context.panel) return t;
+      return { ...t, lessonContext: { ...context, panel: { ...context.panel, openedHints: draft.openedHints, adjusted: draft.adjusted || context.panel.adjusted } } };
+    }));
+  }, [saveDraftNow]);
+  const refreshingRef = useRef(false);
+  const refreshLessonDraft = useCallback(async () => {
+    if (refreshingRef.current) return; // เข้า /lab กับ focus มาพร้อมกัน: รอบเดียวพอ
+    const state = activeLessonDraftState();
+    if (!state) return;
+    refreshingRef.current = true;
+    try {
+      await doRefresh(state);
+    } finally {
+      refreshingRef.current = false;
+    }
+  }, [activeLessonDraftState, doRefresh]);
+  const refreshDraftRef = useRef(refreshLessonDraft);
+  useEffect(() => {
+    refreshDraftRef.current = refreshLessonDraft;
+  }, [refreshLessonDraft]);
+
+  const firstActiveRef = useRef(true);
+  useEffect(() => {
+    if (!active) {
+      // ออกจาก /lab แล้ว: ข้อความ "ผู้สอนปรับ…" ของรอบนี้หมดอายุ (ค้างไว้ตลอดที่ยังอยู่ใน Lab ไม่ให้หายเพราะ refresh ซ้ำ)
+      setTabs((prev) => (prev.some((t) => t.lessonContext?.panel?.adjusted)
+        ? prev.map((t) => (t.lessonContext?.panel?.adjusted ? { ...t, lessonContext: { ...t.lessonContext, panel: { ...t.lessonContext.panel, adjusted: false } } } : t))
+        : prev));
+      return;
+    }
+    // ครั้งแรกรอให้แท็บจาก localStorage ถูกคืนลง canvas และตั้ง baseline ก่อน (~500ms)
+    const delay = firstActiveRef.current ? 900 : 0;
+    firstActiveRef.current = false;
+    const timer = setTimeout(() => void refreshDraftRef.current(), delay);
+    return () => clearTimeout(timer);
+  }, [active]);
+  useEffect(() => {
+    const onFocus = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastRefreshRef.current > 1500) void refreshDraftRef.current();
+    };
+    document.addEventListener('visibilitychange', onFocus);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', onFocus);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, []);
 
   // ออกจาก route /lab ภายในแอป (LabHost เก็บ editor ไว้แต่ซ่อน -> active เป็น false): flush ทันที
   useEffect(() => {

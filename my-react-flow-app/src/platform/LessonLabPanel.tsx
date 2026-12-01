@@ -63,6 +63,9 @@ export default function LessonLabPanel({
       </button>
       {open && (
         <div className="lesson-lab-panel-body">
+          {panel.adjusted && !isPreview && (
+            <div className="lesson-lab-panel-stale" role="status">ผู้สอนปรับการแสดงโหนดของ Lab นี้แล้ว</div>
+          )}
           {panel.staleDraft && !isPreview && (
             <div className="lesson-lab-panel-stale" role="status">
               <strong>ผู้สอนแก้ Lab นี้แล้ว (v{panel.staleDraft.from} → v{panel.staleDraft.to})</strong>

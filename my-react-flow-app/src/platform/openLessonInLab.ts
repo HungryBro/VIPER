@@ -49,6 +49,7 @@ export async function openLessonInLab(navigate: NavigateFunction, params: Params
           instructionsMd: activity.instructionsMd,
           hintCount: activity.hintCount,
           openedHints: draft.openedHints,
+          adjusted: draft.adjusted,
           allowedNodeTypes: activity.allowedNodeTypes,
           epochLimit: activity.epochLimit,
           // draft เก่ากว่าเวอร์ชันของ Lab ตอนนี้ (ผู้สอนแก้เฉลยหลังผู้เรียนเริ่มทำ)

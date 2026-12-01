@@ -121,6 +121,8 @@ function starterEdges() {
   return answerEdges.filter((e) => LESSON_STATES[e.source] && LESSON_STATES[e.target]).map((e, i) => ({ ...e, id: 'lesson-edge-' + (i + 1) }));
 }
 window.__draftPuts = [];
+window.__draftGets = 0;
+window.__lessonStates = LESSON_STATES;
 window.__hintCalls = 0;
 export async function getLessonLearnerActivity(lessonId) {
   if (window.__asManager) throw new ManagerViewError('manager');
@@ -134,12 +136,13 @@ export async function getLessonLearnerActivity(lessonId) {
   };
 }
 export async function getLessonDraft() {
+  window.__draftGets += 1;
   const extra = { id: 'n7', type: 'yolo-train', position: { x: 0, y: 300 }, data: { label: 'YOLO Train', payload: {}, lesson_state: 'editable' } };
   if (window.__bigDraft) extra.data.payload = { params: { blob: 'x'.repeat(70000) } };
   return {
     workflow: { version: 1, nodes: [...starterNodes(), extra], edges: starterEdges() },
     hintsOpened: (window.__openedHintsSrv || []).length, openedHints: window.__openedHintsSrv || [],
-    activityVersion: window.__draftVersion || 1, saved: !!window.__draftVersion, updatedAt: null,
+    activityVersion: window.__draftVersion || 1, saved: !!window.__draftVersion, updatedAt: null, adjusted: !!window.__adjusted,
   };
 }
 export async function saveLessonDraft(lessonId, workflow) {
@@ -577,6 +580,31 @@ with sync_playwright() as p:
     pg.locator(BACK).click(); pg.wait_for_timeout(700)
     ok("Back: เปิด /lab ตรงๆ แล้วย้อนกลับไป '/'", path_of(pg) in ("", "/"), path_of(pg))
     ok("Back no errors", not errs, str(errs[:2]))
+
+
+    # ---- T6 แก้: ผู้สอนเปลี่ยนสถานะโหนดแล้ว draft ของผู้เรียนต้องเปลี่ยนตาม ----
+    pg, errs, keep_reqs = lesson_page()
+    ok("Adjust: เปิดแท็บบทมีกุญแจ 3 อัน (n1, n2, n3)", pg.locator('.lesson-locked-badge').count() == 3, str(pg.locator('.lesson-locked-badge').count()))
+    gets_before = pg.evaluate("window.__draftGets")
+    pg.get_by_role("link", name="Dashboard").first.click(); pg.wait_for_timeout(500)
+    # ผู้สอน: n1 locked -> ซ่อน, n3 locked -> แก้ได้ ; server ปรับ draft แล้วบอก adjusted
+    pg.evaluate("delete window.__lessonStates.n1; window.__lessonStates.n3 = 'editable'; window.__adjusted = true;")
+    pg.locator('.global-nav').get_by_role("link", name="Lab").click(); pg.wait_for_timeout(1500)
+    ok("Adjust: กลับเข้า /lab ผ่านเมนูแล้วมีการเรียก GET draft", pg.evaluate("window.__draftGets") > gets_before, f"{gets_before} -> {pg.evaluate('window.__draftGets')}")
+    ok("Adjust: โหนดที่ซ่อนแล้วหายไป", pg.locator('.react-flow__node[data-id="n1"]').count() == 0)
+    ok("Adjust: โหนดที่เปลี่ยนเป็นแก้ได้ กุญแจหายและตั้งค่าได้", pg.locator('.react-flow__node[data-id="n3"] .lesson-locked-badge').count() == 0 and not pg.locator('.react-flow__node[data-id="n3"] svg[data-settings-icon]').locator('xpath=ancestor::button').is_disabled())
+    ok("Adjust: โหนดที่ยังล็อก (n2) ยังมีกุญแจ", pg.locator('.react-flow__node[data-id="n2"] .lesson-locked-badge').count() == 1)
+    ok("Adjust: แสดง notice 'ผู้สอนปรับการแสดงโหนดของ Lab นี้แล้ว'", "ผู้สอนปรับการแสดงโหนดของ Lab นี้แล้ว" in pg.locator('.lesson-lab-panel').inner_text())
+    ok("Adjust: ผลที่ server ปรับถูกบันทึกกลับ (PUT draft)", pg.evaluate("window.__draftPuts.length") >= 1)
+    ok("Adjust no errors", not errs, str(errs[:2]))
+
+    pg, errs, keep_reqs = lesson_page()
+    pg.get_by_text("Workflow 1").first.click(); pg.wait_for_timeout(300)
+    gets_before = pg.evaluate("window.__draftGets")
+    pg.get_by_text("บท: บทที่ 1").first.click(); pg.wait_for_timeout(800)
+    ok("Adjust: สลับกลับมาแท็บบทแล้วขอ draft ใหม่", pg.evaluate("window.__draftGets") > gets_before)
+    pg, errs, keep_reqs = lesson_page()
+    ok("Adjust: draft ที่ไม่ถูกปรับไม่มี notice", "ผู้สอนปรับการแสดงโหนด" not in pg.locator('.lesson-lab-panel').inner_text())
 
 
     # T6: ภาพหน้าจอและการวัดของแท็บบท (1440/375 ธีมสว่าง/มืด) ภาพเก็บที่ $T6_SHOTS ถ้าตั้งไว้ ไม่เช่นนั้นไม่บันทึกภาพ

@@ -26,7 +26,12 @@ function draftNode(node: RFNode) {
     id: node.id,
     type: node.type,
     position: node.position,
-    data: { ...(typeof node.data?.label === 'string' ? { label: node.data.label } : {}), payload: kept },
+    // lesson_state อยู่ใน signature (ผู้สอนเปลี่ยนล็อก/แก้ได้ต้องทำให้ต่าง) server ไม่เชื่อค่านี้ แค่ใช้บอกว่าปรับอะไรให้
+    data: {
+      ...(typeof node.data?.label === 'string' ? { label: node.data.label } : {}),
+      ...(typeof node.data?.lesson_state === 'string' ? { lesson_state: node.data.lesson_state } : {}),
+      payload: kept,
+    },
   };
 }
 
@@ -42,6 +47,9 @@ export function draftWorkflowOf(nodes: RFNode[], edges: Edge[]): WorkflowDocumen
     }) as unknown as WorkflowDocument['edges'],
   };
 }
+
+/** ลายเซ็นของโหนดเดียวโดยไม่รวมตำแหน่ง: ใช้ตัดสินว่าโหนดที่ server ส่งมาเหมือนที่อยู่บน canvas ไหม (เหมือนก็คงตัวเดิมไว้ ผลรันไม่หาย) */
+export const nodeSignature = (node: RFNode): string => JSON.stringify({ ...draftNode(node), position: null });
 
 export const draftSignature = (nodes: RFNode[], edges: Edge[]): string => JSON.stringify(draftWorkflowOf(nodes, edges));
 

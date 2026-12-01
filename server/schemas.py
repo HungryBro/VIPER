@@ -603,6 +603,8 @@ class DraftView(BaseModel):
     activity_version: int
     saved: bool
     updated_at: datetime | None
+    # the server changed the workflow (instructor changed node states): the client shows a notice
+    adjusted: bool = False
 
 
 # ---- Template เฉลยของบท (T3b) ----

@@ -637,6 +637,7 @@ function toLessonDraft(raw: Record<string, any>): LessonDraft {
     activityVersion: raw.activity_version,
     saved: raw.saved,
     updatedAt: raw.updated_at,
+    adjusted: Boolean(raw.adjusted),
   };
 }
 

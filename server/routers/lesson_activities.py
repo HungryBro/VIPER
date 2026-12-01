@@ -520,7 +520,7 @@ def _locked_draft(db: Session, activity: LessonActivity, user: User) -> LessonDr
         try:
             with db.begin_nested():
                 draft = LessonDraft(
-                    lesson_id=activity.lesson_id, user_id=user.id, workflow=_starter_workflow(activity),
+                    lesson_id=activity.lesson_id, user_id=user.id, workflow=_stored_starter(activity),
                     hints_opened=0, activity_version=activity.version,
                 )
                 db.add(draft)
@@ -530,23 +530,110 @@ def _locked_draft(db: Session, activity: LessonActivity, user: User) -> LessonDr
     return draft
 
 
-def _draft_view(activity: LessonActivity, draft: LessonDraft | None) -> DraftView:
+SHOWN_IDS = "shown_ids"  # server-only note inside a stored draft: which answer nodes were shown when it was last saved
+
+
+def _stored_starter(activity: LessonActivity) -> dict:
+    starter = _starter_workflow(activity)
+    return {**starter, SHOWN_IDS: sorted(node["id"] for node in starter["nodes"])}
+
+
+def _node_sig(node: dict) -> tuple:
+    data = node.get("data") if isinstance(node.get("data"), dict) else {}
+    payload = data.get("payload") if isinstance(data.get("payload"), dict) else {}
+    return (node["id"], node["type"], data.get("lesson_state"), data.get("label"), json.dumps(payload, sort_keys=True))
+
+
+def _workflow_sig(workflow: dict) -> tuple:
+    edges = {(e["source"], e["target"], e.get("sourceHandle"), e.get("targetHandle")) for e in workflow.get("edges") or []}
+    return (sorted(_node_sig(n) for n in workflow.get("nodes") or []), sorted(edges, key=repr))
+
+
+def _reconcile_draft(activity: LessonActivity, workflow: dict, prev_shown: set[str] | None) -> dict:
+    """The draft as the answer's CURRENT node states say it must be (todo T6, instructor changes states).
+
+    - an answer node now hidden: gone, with its edges (nothing of it may stay in a learner's draft)
+    - locked: the answer's own copy, the learner's position kept; put back if missing
+    - editable: the learner's node and settings, lesson_state set here; a node that has just become
+      shown (not in prev_shown) is added from the starter. One the learner deleted stays deleted.
+    - a node of the learner's own (id not in the answer): kept
+    prev_shown None (an older draft that never recorded it): nothing counts as newly shown.
+    """
+    starter_full = _starter_workflow(activity)
+    starter = {node["id"]: node for node in starter_full["nodes"]}
+    answer_types = {node["id"]: node["type"] for node in activity.answer_workflow["nodes"]}
+    nodes, seen = [], set()
+    for node in workflow.get("nodes") or []:
+        node_id = node["id"]
+        if node_id in answer_types and node_id not in starter:
+            continue  # hidden now
+        if node_id in starter:
+            seen.add(node_id)
+            if starter[node_id]["data"]["lesson_state"] == LOCKED or node["type"] != answer_types[node_id]:
+                fresh = copy.deepcopy(starter[node_id])
+                if isinstance(node.get("position"), dict):
+                    fresh["position"] = node["position"]
+                nodes.append(fresh)
+            else:
+                mine = copy.deepcopy(node)
+                mine.setdefault("data", {})["lesson_state"] = EDITABLE
+                nodes.append(mine)
+        else:
+            mine = copy.deepcopy(node)
+            if isinstance(mine.get("data"), dict):
+                mine["data"].pop("lesson_state", None)
+            nodes.append(mine)
+    added = set()
+    for node_id, node in starter.items():
+        if node_id in seen:
+            continue
+        if node["data"]["lesson_state"] == LOCKED or (prev_shown is not None and node_id not in prev_shown):
+            nodes.append(copy.deepcopy(node))
+            added.add(node_id)
+    ids = {node["id"] for node in nodes}
+    edges = [copy.deepcopy(e) for e in workflow.get("edges") or [] if e.get("source") in ids and e.get("target") in ids]
+    have = {(e["source"], e["target"], e.get("sourceHandle"), e.get("targetHandle")) for e in edges}
+    used = {e.get("id") for e in edges}
+    for edge in starter_full["edges"]:
+        key = (edge["source"], edge["target"], edge.get("sourceHandle"), edge.get("targetHandle"))
+        if (edge["source"] in added or edge["target"] in added) and key not in have:
+            new = copy.deepcopy(edge)
+            while new["id"] in used:
+                new["id"] += "-r"
+            used.add(new["id"])
+            edges.append(new)
+    return {"version": 1, "nodes": nodes, "edges": edges, SHOWN_IDS: sorted(starter)}
+
+
+def _public_workflow(workflow: dict) -> dict:
+    return {key: value for key, value in workflow.items() if key != SHOWN_IDS}
+
+
+def _draft_view(activity: LessonActivity, draft: LessonDraft | None, adjusted: bool | None = None) -> DraftView:
     # saved: a row exists (a first hint also makes one, from the starter).
     if draft is None:
         return DraftView(
             workflow=_starter_workflow(activity), hints_opened=0, opened_hints=[],
-            activity_version=activity.version, saved=False, updated_at=None,
+            activity_version=activity.version, saved=False, updated_at=None, adjusted=False,
         )
+    stored = draft.workflow
+    prev = set(stored[SHOWN_IDS]) if isinstance(stored.get(SHOWN_IDS), list) else None
+    current = _reconcile_draft(activity, stored, prev)  # only the response: a GET never writes
+    if adjusted is None:
+        adjusted = _workflow_sig(_public_workflow(stored)) != _workflow_sig(current)
     return DraftView(
-        workflow=draft.workflow, hints_opened=draft.hints_opened,
+        workflow=_public_workflow(current), hints_opened=draft.hints_opened,
         opened_hints=activity.hints[: draft.hints_opened], activity_version=draft.activity_version,
-        saved=True, updated_at=draft.updated_at,
+        saved=True, updated_at=draft.updated_at, adjusted=adjusted,
     )
 
 
-def _clean_draft_workflow(db: Session, activity: LessonActivity, workflow: dict) -> dict:
+def _clean_draft_workflow(
+    db: Session, activity: LessonActivity, workflow: dict, prev_shown: set[str] | None
+) -> tuple[dict, bool]:
     """What a learner may keep: locked nodes as the answer has them, editable nodes of the
-    answer's own type, other nodes only of an allowed type; no run results."""
+    answer's own type, other nodes only of an allowed type; no run results. Returns the draft to store
+    and whether the server changed anything the client sent (adjusted)."""
     nodes = workflow.get("nodes")
     if not isinstance(nodes, list) or not all(
         isinstance(node, dict) and isinstance(node.get("id"), str) and node["id"] and isinstance(node.get("type"), str)
@@ -559,6 +646,10 @@ def _clean_draft_workflow(db: Session, activity: LessonActivity, workflow: dict)
     allowed = set(_allowed_types(activity))
     answer_types = {node["id"]: node["type"] for node in activity.answer_workflow["nodes"]}
 
+    # a node of the answer that is hidden now is dropped below, not judged as a learner's own node
+    dropped = any(n["id"] in answer_types and n["id"] not in states for n in nodes)
+    nodes = [n for n in nodes if n["id"] not in answer_types or n["id"] in states]
+    workflow = {**workflow, "nodes": nodes}
     wrong_editable = [n["id"] for n in nodes if states.get(n["id"]) == EDITABLE and n["type"] != answer_types[n["id"]]]
     if wrong_editable:
         raise HTTPException(
@@ -578,22 +669,13 @@ def _clean_draft_workflow(db: Session, activity: LessonActivity, workflow: dict)
     if invalid:
         raise _invalid_input_refs("ไฟล์ input ต้องเป็นไฟล์ของบทนี้เท่านั้น", invalid)
 
-    own = {n["id"]: n for n in cleaned["nodes"]}
-    result_nodes = []
-    for node in kept:
-        if states.get(node["id"]) == EDITABLE:
-            node["data"]["lesson_state"] = EDITABLE  # only the server says what a node is
-        result_nodes.append(node)
-    for node_id, state in states.items():
-        if state != LOCKED:
-            continue
-        locked = copy.deepcopy(starter[node_id])
-        mine = own.get(node_id)
-        if mine is not None and isinstance(mine.get("position"), dict):
-            locked["position"] = mine["position"]  # the learner may move it, never change it
-        result_nodes.append(locked)
-    cleaned["nodes"] = result_nodes
-    return cleaned
+    sent_states = {n["id"]: (n.get("data") or {}).get("lesson_state") for n in workflow["nodes"]}
+    before = {**cleaned, "nodes": [
+        {**n, "data": {**n["data"], **({"lesson_state": sent_states[n["id"]]} if sent_states.get(n["id"]) else {})}}
+        for n in cleaned["nodes"]
+    ]}
+    final = _reconcile_draft(activity, cleaned, prev_shown)
+    return final, dropped or _workflow_sig(before) != _workflow_sig(_public_workflow(final))
 
 
 @draft_router.get("", response_model=DraftView)
@@ -617,7 +699,13 @@ def put_draft(
     _, _, activity = _draft_access(db, lesson_id, user)
     if len(json.dumps(payload.workflow, ensure_ascii=False).encode("utf-8")) > MAX_DRAFT_BYTES:
         raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="Draft ใหญ่เกิน 1 MB")
-    cleaned = _clean_draft_workflow(db, activity, payload.workflow)
+    previous = _draft_row(db, activity.lesson_id, user)
+    prev_shown = None
+    if previous is not None and isinstance(previous.workflow.get(SHOWN_IDS), list):
+        prev_shown = set(previous.workflow[SHOWN_IDS])
+    elif previous is None:
+        prev_shown = {n["id"] for n in _starter_workflow(activity)["nodes"]}  # no draft yet: nothing is "new"
+    cleaned, adjusted = _clean_draft_workflow(db, activity, payload.workflow, prev_shown)
     draft = _locked_draft(db, activity, user)
     draft.workflow = cleaned
     draft.activity_version = activity.version
@@ -628,7 +716,7 @@ def put_draft(
     )
     db.commit()
     db.refresh(draft)
-    return _draft_view(activity, draft)
+    return _draft_view(activity, draft, adjusted=adjusted)
 
 
 # ---- Template เฉลยของบท (T3b): the one Template a lesson owns, with its own files as input ----

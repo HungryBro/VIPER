@@ -46,6 +46,8 @@ export interface LessonPanelData {
   epochLimit: number | null;
   /** draft ถูกสร้างจาก Lab เวอร์ชันเก่า (T6): แสดงแถบให้เลือกเริ่มใหม่หรือทำต่อ */
   staleDraft?: { from: number; to: number };
+  /** server ปรับ draft ตามสถานะโหนดล่าสุดของผู้สอน (ล็อก/แก้ได้/ซ่อน เปลี่ยน): แสดงข้อความแจ้งในแผง */
+  adjusted?: boolean;
 }
 
 export interface LessonLabContext {
