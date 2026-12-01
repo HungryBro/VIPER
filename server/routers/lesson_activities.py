@@ -71,6 +71,17 @@ SERVER_DEFAULT_EPOCHS = 10
 
 HIDDEN, LOCKED, EDITABLE = "hidden", "locked", "editable"
 
+# ผู้ใช้ตัดสินใจเมื่อ 1 ธ.ค. 2569 ว่าผู้เรียนใช้ได้ทุกโหนดใน Lab ของบท (ไม่ให้ผู้สอนเลือกคลัง) ตั้งเป็น True เพื่อเปิดกลับ:
+# ผู้เรียนจะเพิ่มได้เฉพาะชนิดใน allowed_node_types ของ activity ซึ่งยังเก็บและรับผ่าน PUT ไว้ตามเดิม
+LESSON_LIBRARY_RESTRICTED: bool = False
+
+
+def _allowed_types(activity: LessonActivity) -> list[str]:
+    """ชนิดโหนดที่ผู้เรียนเพิ่มเองได้: ทุกชนิดของ Lab ของบท หรือเฉพาะที่ผู้สอนเลือกเมื่อเปิดจำกัดคลัง"""
+    if not LESSON_LIBRARY_RESTRICTED:
+        return sorted(LESSON_NODE_TYPES)
+    return activity.allowed_node_types
+
 # data.payload of a node mixes what the user set with what a run produced. Only these keys
 # are copied into an answer: the settings, and the inputs a node cannot run without.
 SETTING_KEYS = ("params",)
@@ -214,7 +225,7 @@ def _epoch_limit(answer: dict) -> int | None:
 
 def _warnings(activity: LessonActivity) -> list[str]:
     """Types of hidden answer nodes that learners cannot add, so cannot rebuild the answer."""
-    allowed = set(activity.allowed_node_types)
+    allowed = set(_allowed_types(activity))
     return sorted(
         {
             node["type"]
@@ -257,7 +268,7 @@ def _learner_view(activity: LessonActivity) -> ActivityLearnerView:
         version=activity.version,
         instructions_md=activity.instructions_md,
         hint_count=len(activity.hints),
-        allowed_node_types=activity.allowed_node_types,
+        allowed_node_types=_allowed_types(activity),
         starter_workflow=_starter_workflow(activity),
         epoch_limit=_epoch_limit(activity.answer_workflow),
         max_score=max_score,
@@ -275,7 +286,7 @@ def _manager_view(activity: LessonActivity) -> ActivityManagerView:
         answer_workflow=activity.answer_workflow,
         input_refs=activity.input_refs,
         node_states=activity.node_states,
-        allowed_node_types=activity.allowed_node_types,
+        allowed_node_types=_allowed_types(activity),
         instructions_md=activity.instructions_md,
         hints=activity.hints,
         weights=activity.weights,
@@ -545,7 +556,7 @@ def _clean_draft_workflow(db: Session, activity: LessonActivity, workflow: dict)
 
     starter = {node["id"]: node for node in _starter_workflow(activity)["nodes"]}
     states = {node_id: starter[node_id]["data"]["lesson_state"] for node_id in starter}
-    allowed = set(activity.allowed_node_types)
+    allowed = set(_allowed_types(activity))
     answer_types = {node["id"]: node["type"] for node in activity.answer_workflow["nodes"]}
 
     wrong_editable = [n["id"] for n in nodes if states.get(n["id"]) == EDITABLE and n["type"] != answer_types[n["id"]]]

@@ -30,6 +30,10 @@ import {
 } from '../../lib/learningApi';
 import { nodeSpec, NODE_CATALOG, NODE_GROUPS } from '../../lib/nodeCatalog';
 import AnswerPreview from '../AnswerPreview';
+
+// ผู้ใช้ตัดสินใจเมื่อ 1 ธ.ค. 2569 ให้ผู้เรียนใช้ได้ทุกโหนด จึงซ่อนส่วนเลือกคลังโหนดและคำเตือนของมัน (server: LESSON_LIBRARY_RESTRICTED)
+// ตั้งเป็น true เพื่อเปิดกลับ (ต้องเปิดค่าคงที่ฝั่ง server เป็น True ด้วย) โค้ดส่วนนี้ยังอยู่ครบ
+const SHOW_LESSON_LIBRARY_PICKER: boolean = false;
 import { nextNodeState } from '../nodeState';
 import { openAnswerInLab } from '../openAnswerInLab';
 import { openPreviewInLab } from '../openLessonInLab';
@@ -123,7 +127,8 @@ function computeChanges(baseline: FormState, form: FormState): LessonActivityCha
   const nf = normalizeForm(form);
   const changes: LessonActivityChanges = {};
   if (JSON.stringify(nb.nodeStates) !== JSON.stringify(nf.nodeStates)) changes.nodeStates = { ...form.nodeStates };
-  if (JSON.stringify(nb.allowedNodeTypes) !== JSON.stringify(nf.allowedNodeTypes)) changes.allowedNodeTypes = [...form.allowedNodeTypes];
+  // ส่วนเลือกคลังซ่อนอยู่: ไม่ส่ง allowed_node_types (ที่ server ยังเก็บค่าเดิมไว้)
+  if (SHOW_LESSON_LIBRARY_PICKER && JSON.stringify(nb.allowedNodeTypes) !== JSON.stringify(nf.allowedNodeTypes)) changes.allowedNodeTypes = [...form.allowedNodeTypes];
   if (nb.instructionsMd !== nf.instructionsMd) changes.instructionsMd = form.instructionsMd;
   if (JSON.stringify(nb.hints) !== JSON.stringify(nf.hints)) changes.hints = [...form.hints];
   if (nb.structure !== nf.structure || nb.result !== nf.result) {
@@ -593,6 +598,7 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
             />
           </section>
 
+          {SHOW_LESSON_LIBRARY_PICKER ? (
           <section className="panel">
             <h2>คลังโหนดที่ผู้เรียนเพิ่มเองได้</h2>
             <NodeLibraryPicker allowed={form.allowedNodeTypes} onChange={(next) => setForm({ ...form, allowedNodeTypes: next })} />
@@ -603,6 +609,12 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
               </div>
             )}
           </section>
+          ) : (
+            <section className="panel">
+              <h2>คลังโหนดของผู้เรียน</h2>
+              <p className="muted small">ผู้เรียนเพิ่มโหนดได้ทุกชนิดใน Lab</p>
+            </section>
+          )}
 
           <section className="panel">
             <h2>โจทย์และคำใบ้</h2>

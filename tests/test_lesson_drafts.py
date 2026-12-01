@@ -9,6 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from server.models import AuditLog, LessonDraft
+from server.node_catalog import LESSON_NODE_TYPES
+from server.routers import lesson_activities as activities
 from test_answer_templates import env, png_bytes, put_answer, upload_asset, workflow_for  # noqa: F401 (env is a fixture)
 
 
@@ -145,7 +147,8 @@ def test_changing_the_type_of_an_editable_node_is_422(env):
     assert response.json()["detail"]["node_ids"] == ["feat1"]
 
 
-def test_a_node_type_outside_the_library_is_422_and_an_allowed_one_is_kept(env):
+def test_a_node_type_outside_the_library_is_422_and_an_allowed_one_is_kept(env, monkeypatch):
+    monkeypatch.setattr(activities, "LESSON_LIBRARY_RESTRICTED", True)  # คลังที่ผู้สอนเลือก (ปิดอยู่โดยค่าเริ่มต้น)
     setup_lab(env)
     wf = get_draft(env).json()["workflow"]
     wf["nodes"].append({"id": "mine", "type": "flannmatcher", "position": {"x": 1, "y": 1}, "data": {"payload": {}}})
@@ -274,3 +277,23 @@ def test_a_draft_returns_only_the_hints_already_opened(env):
     for body in (got.json(), saved.json()):
         assert body["opened_hints"] == ["first-secret"] and body["hints_opened"] == 1
     assert "second-secret" not in got.text + saved.text and "third-secret" not in got.text + saved.text
+
+
+def test_by_default_every_node_type_is_open_to_the_learner(env):
+    """ผู้ใช้ตัดสิน 1 ธ.ค. 2569: คลังของผู้เรียนครบทุกโหนดแม้ผู้สอนไม่ได้เลือกอะไร (LESSON_LIBRARY_RESTRICTED เป็น False)"""
+    assert activities.LESSON_LIBRARY_RESTRICTED is False
+    setup_lab(env)
+    env["login"]("a").put(f"/api/lessons/{env['lesson']}/activity", json={"allowed_node_types": []})
+    everything = sorted(LESSON_NODE_TYPES)
+
+    learner = env["login"]("learner").get(f"/api/lessons/{env['lesson']}/activity").json()
+    manager = env["login"]("a").get(f"/api/lessons/{env['lesson']}/activity").json()
+    assert learner["allowed_node_types"] == everything and manager["allowed_node_types"] == everything
+    assert manager["warnings"] == []  # ไม่มีโหนดซ่อนที่ผู้เรียนเพิ่มเองไม่ได้
+    wf = get_draft(env).json()["workflow"]
+    wf["nodes"].append({"id": "mine", "type": "yolo-detect", "position": {"x": 1, "y": 1}, "data": {"payload": {}}})
+
+    assert put_draft(env, wf).status_code == 200
+    with Session(env["engine"]) as db:  # ที่เก็บยังเป็นค่าที่ผู้สอนตั้ง (เผื่อเปิดจำกัดกลับ)
+        from server.models import LessonActivity
+        assert db.scalar(select(LessonActivity)).allowed_node_types == []

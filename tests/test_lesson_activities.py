@@ -39,6 +39,13 @@ def answer_workflow() -> dict:
     }
 
 
+@pytest.fixture(autouse=True)
+def library_restricted(monkeypatch):
+    # ผู้ใช้ให้ผู้เรียนใช้ได้ทุกโหนด (LESSON_LIBRARY_RESTRICTED เป็น False โดยค่าเริ่มต้น) ; ไฟล์นี้ทดสอบพฤติกรรมของคลังที่ผู้สอนเลือก
+    # จึงเปิดกลับเป็น True ทุกเทสต์ ค่าเริ่มต้นทดสอบใน test_lesson_drafts.py
+    monkeypatch.setattr(activities, "LESSON_LIBRARY_RESTRICTED", True)
+
+
 @pytest.fixture
 def env():
     engine = make_engine()

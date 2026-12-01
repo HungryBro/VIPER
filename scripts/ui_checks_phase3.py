@@ -4,6 +4,7 @@ Run with the frontend dev server on http://localhost:5173: .venv/bin/python scri
 import json
 from playwright.sync_api import sync_playwright
 BASE="http://localhost:5173"
+_os_root = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 def user(role="user", teach=False):
     return {"id":4,"email":"u@example.com","display_name":"U","avatar_url":None,"role":role,"status":"active","banned_until":None,"can_teach":teach}
 FAKE = """
@@ -292,10 +293,16 @@ with sync_playwright() as p:
     all_nodes_text = pg.locator('.answer-preview-node').all_inner_texts()
     ok("T4 ซ่อนทั้งหมดใช้ได้", all("ซ่อน" == t.split('\n')[-1] or "ซ่อน" in t for t in all_nodes_text), str(all_nodes_text))
 
-    pg.get_by_text("Feature Extraction").click(); pg.wait_for_timeout(150)
-    ok("T4 คำเตือนคลังขึ้นเมื่อไม่ติ๊ก Matching", "เพิ่มโหนด FLANN Matcher ไม่ได้" in pg.inner_text('main'))
-    pg.get_by_text("Matching", exact=True).click(); pg.wait_for_timeout(150)
-    ok("T4 คำเตือนคลังหายเมื่อติ๊กครบ", "เพิ่มโหนด FLANN Matcher ไม่ได้" not in pg.inner_text('main'))
+    # ส่วนเลือกคลังโหนดซ่อนอยู่เมื่อ SHOW_LESSON_LIBRARY_PICKER = false (ผู้ใช้ตัดสิน 1 ธ.ค. 2569) เช็กเดิมของคลัง/คำเตือนจึงรันเฉพาะตอนเปิดกลับ
+    import re as _re
+    picker_on = _re.search(r"const SHOW_LESSON_LIBRARY_PICKER: boolean = (true|false)", open(_os_root + "/my-react-flow-app/src/platform/pages/LessonLabDesigner.tsx").read()).group(1) == "true"
+    if picker_on:
+        pg.get_by_text("Feature Extraction").click(); pg.wait_for_timeout(150)
+        ok("T4 คำเตือนคลังขึ้นเมื่อไม่ติ๊ก Matching", "เพิ่มโหนด FLANN Matcher ไม่ได้" in pg.inner_text('main'))
+        pg.get_by_text("Matching", exact=True).click(); pg.wait_for_timeout(150)
+        ok("T4 คำเตือนคลังหายเมื่อติ๊กครบ", "เพิ่มโหนด FLANN Matcher ไม่ได้" not in pg.inner_text('main'))
+    else:
+        ok("T4 ไม่มีส่วนเลือกคลังโหนดในหน้าออกแบบ และมีข้อความแทน", "คลังโหนดที่ผู้เรียนเพิ่มเองได้" not in pg.inner_text('main') and "ผู้เรียนเพิ่มโหนดได้ทุกชนิดใน Lab" in pg.inner_text('main') and pg.get_by_text("Feature Extraction", exact=True).count() == 0)
 
     structure_input = pg.locator('label:has-text("โครงสร้าง") input')
     structure_input.fill("50"); pg.wait_for_timeout(150)
