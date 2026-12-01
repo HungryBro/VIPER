@@ -744,6 +744,10 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
 
           <section className="panel">
             <h2>เวลาตรวจ</h2>
+            <p className="muted small">
+              เวลาสูงสุดที่ระบบใช้รัน Lab ของผู้เรียนและรันเฉลยของผู้สอนเพื่อตรวจงาน ถ้ารันนานเกินเวลานี้จะถือว่าตรวจไม่สำเร็จ
+              ไม่ใช่เวลาที่ผู้เรียนมีสำหรับทำงาน
+            </p>
             <label className="field">
               นาที (1–30, ว่าง = ใช้ค่าที่ admin ตั้ง)
               <input
