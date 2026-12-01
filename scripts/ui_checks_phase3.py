@@ -547,6 +547,38 @@ with sync_playwright() as p:
     ok("T6 เริ่มใหม่: canvas แทนที่ด้วย starter ใหม่ แถบหาย คำใบ้ยังอยู่", pg.locator('.react-flow__node').count() == 5 and pg.locator('.react-flow__node[data-id="n7"]').count() == 0 and "ผู้สอนแก้ Lab นี้แล้ว" not in pg.locator('.lesson-lab-panel').inner_text() and "ใบ้ที่เปิดแล้ว" in pg.locator('.lesson-lab-panel').inner_text(), str(pg.locator('.react-flow__node').count()))
 
 
+    # ---- ปุ่มย้อนกลับในหัว Lab กลับไปหน้าก่อนเข้า /lab ----
+    BACK = 'button[aria-label="กลับหน้าก่อนหน้า"]'
+    def path_of(pg): return pg.url.replace(BASE, "")
+    pg, errs = page_for(user("user", True))
+    pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(900)
+    pg.get_by_role("button", name="พรีวิวแบบผู้เรียน").click(); pg.wait_for_timeout(1500)
+    ok("Back: อยู่ที่ /lab และปุ่มชื่อ 'กลับหน้าก่อนหน้า'", path_of(pg) == "/lab" and pg.locator(BACK).get_attribute("title") == "กลับหน้าก่อนหน้า")
+    pg.locator(BACK).click(); pg.wait_for_timeout(700)
+    ok("Back: จากหน้าออกแบบ Lab กลับ /teach/c3/lessons/l1/lab", path_of(pg) == "/teach/c3/lessons/l1/lab", path_of(pg))
+
+    pg, errs = page_for(user("user", True))
+    pg.goto(BASE+"/lessons/l1"); pg.wait_for_timeout(900)
+    pg.get_by_role("button", name="เปิด Lab ของบทนี้").click(); pg.wait_for_timeout(1500)
+    pg.get_by_text("Workflow 1").first.click(); pg.wait_for_timeout(300)
+    pg.get_by_text("บท: บทที่ 1").first.click(); pg.wait_for_timeout(300)
+    pg.locator(BACK).click(); pg.wait_for_timeout(700)
+    ok("Back: จากหน้าบท (สลับแท็บ workflow ไปมาแล้ว) กลับ /lessons/l1", path_of(pg) == "/lessons/l1", path_of(pg))
+
+    pg, errs = page_for(user("user", True))
+    pg.goto(BASE+"/templates?tab=mine"); pg.wait_for_timeout(900)
+    pg.locator('.global-nav').get_by_role("link", name="Lab").click(); pg.wait_for_timeout(1200)
+    ok("Back: เข้า /lab จาก Templates", path_of(pg) == "/lab", path_of(pg))
+    pg.locator(BACK).click(); pg.wait_for_timeout(700)
+    ok("Back: กลับ Templates พร้อม query เดิม", path_of(pg) == "/templates?tab=mine", path_of(pg))
+
+    pg, errs = page_for(user("user", True))
+    pg.goto(BASE+"/lab"); pg.wait_for_timeout(1200)
+    pg.locator(BACK).click(); pg.wait_for_timeout(700)
+    ok("Back: เปิด /lab ตรงๆ แล้วย้อนกลับไป '/'", path_of(pg) in ("", "/"), path_of(pg))
+    ok("Back no errors", not errs, str(errs[:2]))
+
+
     # T6: ภาพหน้าจอและการวัดของแท็บบท (1440/375 ธีมสว่าง/มืด) ภาพเก็บที่ $T6_SHOTS ถ้าตั้งไว้ ไม่เช่นนั้นไม่บันทึกภาพ
     import os as _os
     shots_dir = _os.environ.get("T6_SHOTS")

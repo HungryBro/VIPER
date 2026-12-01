@@ -18,6 +18,7 @@ import { nodeSpec } from '../lib/nodeCatalog';
 import { labBridge, type AnswerBridgePayload } from '../platform/labBridge';
 import { STORAGE_KEY_APP_TABS, STORAGE_KEY_ACTIVE_TAB } from '../lib/labStorage';
 import { usePlatformTheme } from '../platform/theme';
+import { lastPlatformPath } from '../platform/lastPlatformPath';
 import SaveTemplateDialog from '../platform/SaveTemplateDialog';
 import AnswerConfirmDialog from '../platform/AnswerConfirmDialog';
 import LessonLabPanel from '../platform/LessonLabPanel';
@@ -675,9 +676,9 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
         <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={() => navigate('/')}
-            aria-label="กลับหน้าหลัก"
-            title="กลับหน้าหลัก"
+            onClick={() => navigate(lastPlatformPath() ?? '/')}
+            aria-label="กลับหน้าก่อนหน้า"
+            title="กลับหน้าก่อนหน้า"
             className="flex h-8 w-8 shrink-0 touch-manipulation items-center justify-center rounded-md border border-[var(--lab-line)] bg-[var(--lab-panel)] text-[var(--lab-ink)] hover:border-[var(--lab-blue)]"
           >
             <ArrowLeft size={16} />

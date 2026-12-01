@@ -2,12 +2,13 @@
 // route ราก (T4) editor เดิมย้ายไปอยู่ที่ src/pages/LabPage.tsx (route /lab)
 // header/footer/ธีมของแพลตฟอร์มอยู่ใน src/platform/Layout.tsx (T6) ซึ่งครอบทุก route ยกเว้น /lab
 import { useEffect, useRef, useState } from 'react';
-import { Outlet, useMatch } from 'react-router-dom';
+import { Outlet, useLocation, useMatch } from 'react-router-dom';
 
 import { useAuth } from './auth/AuthContext';
 import LabPage from './pages/LabPage';
 import { Header } from './platform/Header';
 import { labBridge } from './platform/labBridge';
+import { clearLastPlatformPath, rememberPlatformPath } from './platform/lastPlatformPath';
 import { usePlatformTheme } from './platform/theme';
 import './platform/styles/lab.css';
 
@@ -41,6 +42,7 @@ function LabHost() {
     if (lastUserIdRef.current === userId) return;
     lastUserIdRef.current = userId;
     labBridge.clear();
+    clearLastPlatformPath();
   }, [userId]);
 
   // ปรับ state ระหว่าง render ตามรูปแบบที่ React แนะนำ (ไม่ใช้ effect เพื่อไม่ให้กระพริบหนึ่งเฟรม)
@@ -71,6 +73,11 @@ function LabHost() {
 }
 
 export default function App() {
+  // จำหน้าล่าสุดของแพลตฟอร์ม (ไม่รวม /lab, /login) ให้ปุ่มย้อนกลับของ Lab ใช้
+  const location = useLocation();
+  useEffect(() => {
+    rememberPlatformPath(location.pathname, location.search);
+  }, [location.pathname, location.search]);
   return (
     <>
       <Outlet />
