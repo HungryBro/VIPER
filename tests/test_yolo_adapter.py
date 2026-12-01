@@ -195,12 +195,33 @@ def test_train_stops_before_start_when_cancellation_is_requested(tmp_path: Path,
     assert not hasattr(model, "train_kwargs")
 
 
+def _job_user():
+    """Training jobs now live in the database (todo T5): a throwaway SQLite one with a user.
+
+    The direct calls below pass that user the way Depends(require_active_user) would.
+    """
+    from sqlalchemy.orm import Session
+    from test_templates_api import add_user, make_client, make_engine
+
+    from server.database import Base
+    from server.main import app
+
+    engine = make_engine()
+    Base.metadata.create_all(engine)
+    make_client(engine)  # puts the test engine behind get_db
+    return add_user(engine, "yolo-unit", "yolo-unit@example.com"), app
+
+
 def test_cancel_training_job_marks_a_running_job_for_cancellation():
     from server.routers import detection
 
-    job_id = "unit-cancel-job"
-    detection._update_training_job(job_id, job_id=job_id, status="running", progress=20.0)
-    job = detection.cancel_yolo_training_job(job_id)
+    user, app = _job_user()
+    try:
+        job_id = "unit-cancel-job"
+        detection._update_training_job(job_id, job_id=job_id, user_id=user.id, status="running", progress=20.0)
+        job = detection.cancel_yolo_training_job(job_id, user)
+    finally:
+        app.dependency_overrides.clear()
 
     assert job["cancel_requested"] is True
     assert job["status"] == "running"
@@ -233,13 +254,17 @@ def test_background_train_job_exposes_progress_and_result(monkeypatch):
     monkeypatch.setattr(detection.yolo_adapter, "train", fake_train)
     # Same placeholder dataset_yaml as above: its path is never read here.
     monkeypatch.setattr(detection, "require_dataset_yaml", lambda value: value)
-    started = detection.start_yolo_train(detection.YOLOTrainReq(dataset_yaml="data.yaml", epochs=2))
-    job_id = started["job_id"]
-    job = started
-    deadline = time.monotonic() + 1
-    while job["status"] in {"queued", "running"} and time.monotonic() < deadline:
-        time.sleep(0.01)
-        job = detection.get_yolo_training_job(job_id)
+    user, app = _job_user()
+    try:
+        started = detection.start_yolo_train(detection.YOLOTrainReq(dataset_yaml="data.yaml", epochs=2), user, None)
+        job_id = started["job_id"]
+        job = started
+        deadline = time.monotonic() + 1
+        while job["status"] in {"queued", "running"} and time.monotonic() < deadline:
+            time.sleep(0.01)
+            job = detection.get_yolo_training_job(job_id, user)
+    finally:
+        app.dependency_overrides.clear()
 
     assert job["status"] == "success"
     assert job["progress"] == 100.0

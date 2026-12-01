@@ -107,6 +107,11 @@ async def lifespan(_: FastAPI):
         _ensure_lesson_activity_columns()
         with SessionLocal() as db:
             ensure_official_template_records(db)
+    try:
+        # A job left queued or running by the last process can never finish (todo T5).
+        detection.fail_interrupted_jobs()
+    except SQLAlchemyError:
+        pass  # no training_jobs table yet: nothing was ever running
     yield
 
 
