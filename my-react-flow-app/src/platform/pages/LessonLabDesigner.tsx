@@ -9,7 +9,6 @@ import {
   ArrowLeft,
   ArrowUp,
   Eye,
-  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -40,7 +39,9 @@ import { openPreviewInLab } from '../openLessonInLab';
 import { errorText, useLoaded } from '../useLoaded';
 import { useToast } from '../toast';
 import type { LessonActivityChanges, LessonActivityDetail, NodeState, ScoreBand } from '../types';
-import { Button, Empty, Markdown, Modal } from '../ui';
+import { Button, Empty, Modal } from '../ui';
+import { RichTextEditor } from '../RichText';
+import { initialHtml } from '../initialHtml';
 import '../styles/LessonLabDesigner.css';
 
 const MAX_HINTS = 10;
@@ -52,6 +53,7 @@ type FormState = {
   nodeStates: Record<string, NodeState>;
   allowedNodeTypes: string[];
   instructionsMd: string;
+  instructionsHtml: string;
   hints: string[];
   structure: string;
   result: string;
@@ -66,6 +68,7 @@ function formFromActivity(activity: LessonActivityDetail): FormState {
     nodeStates: { ...activity.nodeStates },
     allowedNodeTypes: [...activity.allowedNodeTypes],
     instructionsMd: activity.instructionsMd,
+    instructionsHtml: initialHtml(activity.instructionsHtml, activity.instructionsMd),
     hints: [...activity.hints],
     structure: String(activity.weights.structure),
     result: String(activity.weights.result),
@@ -81,7 +84,7 @@ function normalizeForm(form: FormState) {
   return {
     nodeStates: Object.fromEntries(Object.entries(form.nodeStates).sort()),
     allowedNodeTypes: [...form.allowedNodeTypes].sort(),
-    instructionsMd: form.instructionsMd,
+    instructionsHtml: form.instructionsHtml,
     hints: form.hints,
     structure: form.structure,
     result: form.result,
@@ -129,7 +132,7 @@ function computeChanges(baseline: FormState, form: FormState): LessonActivityCha
   if (JSON.stringify(nb.nodeStates) !== JSON.stringify(nf.nodeStates)) changes.nodeStates = { ...form.nodeStates };
   // ส่วนเลือกคลังซ่อนอยู่: ไม่ส่ง allowed_node_types (ที่ server ยังเก็บค่าเดิมไว้)
   if (SHOW_LESSON_LIBRARY_PICKER && JSON.stringify(nb.allowedNodeTypes) !== JSON.stringify(nf.allowedNodeTypes)) changes.allowedNodeTypes = [...form.allowedNodeTypes];
-  if (nb.instructionsMd !== nf.instructionsMd) changes.instructionsMd = form.instructionsMd;
+  if (nb.instructionsHtml !== nf.instructionsHtml) changes.instructionsHtml = form.instructionsHtml;
   if (JSON.stringify(nb.hints) !== JSON.stringify(nf.hints)) changes.hints = [...form.hints];
   if (nb.structure !== nf.structure || nb.result !== nf.result) {
     changes.weights = { structure: Number(form.structure) || 0, result: Number(form.result) || 0 };
@@ -348,7 +351,6 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
   const [openingAnswer, setOpeningAnswer] = useState(false);
   const [updatingFromTemplate, setUpdatingFromTemplate] = useState(false);
   const [removingLab, setRemovingLab] = useState(false);
-  const [preview, setPreview] = useState(false);
 
   const loadActivityAndTemplate = useCallback(async () => {
     const [activityResult, templateResult] = await Promise.all([getLessonActivity(lessonId), getAnswerTemplate(lessonId)]);
@@ -619,26 +621,8 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
           <section className="panel">
             <h2>โจทย์และคำใบ้</h2>
             <div className="field">
-              <span className="markdown-toolbar">
-                <span>โจทย์ (Markdown อย่างง่าย: ## หัวข้อ, - รายการ, **ตัวหนา**)</span>
-                <button type="button" className="text-btn" onClick={() => setPreview(!preview)}>
-                  {preview ? <Pencil size={13} /> : <Eye size={13} />}
-                  {preview ? 'แก้ไข' : 'พรีวิว'}
-                </button>
-              </span>
-              {preview ? (
-                <div className="panel markdown-preview">
-                  <Markdown text={form.instructionsMd} />
-                </div>
-              ) : (
-                <textarea
-                  aria-label="โจทย์"
-                  rows={8}
-                  maxLength={20000}
-                  value={form.instructionsMd}
-                  onChange={(event) => setForm({ ...form, instructionsMd: event.target.value })}
-                />
-              )}
+              <span>โจทย์</span>
+              <RichTextEditor label="โจทย์" value={form.instructionsHtml} onChange={(html) => setForm((previous) => (previous ? { ...previous, instructionsHtml: html } : previous))} />
             </div>
             <HintsEditor hints={form.hints} onChange={(next) => setForm({ ...form, hints: next })} />
           </section>

@@ -1,3 +1,4 @@
+import re
 import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -152,7 +153,7 @@ def _touch(course: Course) -> None:
 
 def _lesson_view(lesson: Lesson, *, full: bool) -> LessonPublic:
     view = LessonPublic.model_validate(lesson)
-    return view if full else view.model_copy(update={"content_md": "", "activity": None})
+    return view if full else view.model_copy(update={"content_md": "", "content_html": "", "activity": None})
 
 
 def _lesson_counts(db: Session, course_ids: list[int]) -> dict[int, int]:
@@ -164,18 +165,24 @@ def _lesson_counts(db: Session, course_ids: list[int]) -> dict[int, int]:
     return dict(rows.all())
 
 
-def _blockers_for(contents: list[str]) -> list[str]:
+def _has_content(content_md: str, content_html: str) -> bool:
+    # HTML counts only when something is left once the tags and spaces are gone.
+    text = re.sub(r"<[^>]*>", "", content_html).replace("&nbsp;", " ").strip()
+    return bool(text or content_md.strip())
+
+
+def _blockers_for(contents: list[tuple[str, str]]) -> list[str]:
     if PUBLISH_REQUIRES_LAB:
         raise NotImplementedError("PUBLISH_REQUIRES_LAB needs lab_activities")
     if not contents:
         return ["ต้องมีบทเรียนอย่างน้อย 1 บท"]
-    if not any(content.strip() for content in contents):
+    if not any(_has_content(md, html) for md, html in contents):
         return ["ต้องมีบทที่มีเนื้อหาอย่างน้อย 1 บท"]
     return []
 
 
 def _publish_blockers(db: Session, course: Course) -> list[str]:
-    return _blockers_for([lesson.content_md for lesson in _course_lessons(db, course.id)])
+    return _blockers_for([(lesson.content_md, lesson.content_html) for lesson in _course_lessons(db, course.id)])
 
 
 def _enrollment_stats(db: Session, course_ids: list[int], user: User | None) -> dict[int, tuple[int, bool]]:
@@ -235,13 +242,13 @@ def _page(db: Session, query, user: User | None) -> CoursePage:
     counts = _lesson_counts(db, [course.id for course in courses])
     enrollments = _enrollment_stats(db, [course.id for course in courses], user)
     # One query for the lesson contents of every course this user manages (publish blockers).
-    contents: dict[int, list[str]] = {course.id: [] for course in courses if _can_manage(user, course)}
-    for course_id, content in db.execute(
-        select(Lesson.course_id, Lesson.content_md).where(
+    contents: dict[int, list[tuple[str, str]]] = {course.id: [] for course in courses if _can_manage(user, course)}
+    for course_id, content_md, content_html in db.execute(
+        select(Lesson.course_id, Lesson.content_md, Lesson.content_html).where(
             Lesson.course_id.in_(list(contents)), Lesson.deleted_at.is_(None)
         )
     ):
-        contents[course_id].append(content)
+        contents[course_id].append((content_md, content_html))
     return CoursePage(
         items=[
             _public(

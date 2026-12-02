@@ -24,6 +24,7 @@ export function openPreviewInLab(navigate: NavigateFunction, params: Params, act
       panel: {
         version: activity.version,
         instructionsMd: activity.instructionsMd,
+        instructionsHtml: activity.instructionsHtml,
         hintCount: activity.hints.length,
         openedHints: [],
         allHints: activity.hints,
@@ -47,6 +48,7 @@ export async function openLessonInLab(navigate: NavigateFunction, params: Params
         panel: {
           version: activity.version,
           instructionsMd: activity.instructionsMd,
+        instructionsHtml: activity.instructionsHtml,
           hintCount: activity.hintCount,
           openedHints: draft.openedHints,
           adjusted: draft.adjusted,

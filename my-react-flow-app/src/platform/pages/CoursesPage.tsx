@@ -22,7 +22,8 @@ import { errorText, useLoaded } from '../useLoaded';
 import { LessonDocuments } from '../LessonAssets';
 import { openLessonInLab } from '../openLessonInLab';
 import { useToast } from '../toast';
-import { Badge, Button, Empty, Markdown, cx } from '../ui';
+import { Badge, Button, Empty, cx } from '../ui';
+import { RichContent } from '../RichText';
 
 // ตอนนี้ไม่มีที่ใช้ในหน้านี้ เก็บไว้ใช้กับปุ่มของระบบที่ยังไม่มี
 // ซ่อนเวลา/ระดับของบทตามข้อเสนออาจารย์ (ข้อมูลและ API ยังอยู่ครบ)
@@ -421,14 +422,14 @@ function LessonView({ lessonId }: { lessonId: string }) {
             <Badge tone="blue">
               เนื้อหาบทเรียน{SHOW_LESSON_MINUTES_LEVEL && ` · ${found.minutes} นาที · ${found.level}`}
             </Badge>
-            {found.contentMd.trim() ? <Markdown text={found.contentMd} /> : <p className="muted">ผู้สอนยังไม่ได้เขียนเนื้อหา</p>}
+            <RichContent html={found.contentHtml} md={found.contentMd} empty={<p className="muted">ผู้สอนยังไม่ได้เขียนเนื้อหา</p>} />
           </section>
           <LessonDocuments lessonId={found.id} />
           {found.activity && (
             <section className="panel lesson-reading">
               <Badge tone="blue">Guided Lab · ทดลองและส่งงาน</Badge>
               <h2>{found.activity.title || 'โจทย์ของบทนี้'}</h2>
-              <p style={{ whiteSpace: 'pre-wrap' }}>{found.activity.instructions}</p>
+              <RichContent md={found.activity.instructions} />
             </section>
           )}
           <LessonLabEntry lessonId={found.id} lessonTitle={found.title} courseId={found.courseId} hasLab={Boolean(found.activitySummary)} />

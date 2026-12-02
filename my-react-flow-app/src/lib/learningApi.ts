@@ -120,6 +120,7 @@ type RawLessonPreview = { id: number; course_id: number; title: string; subtitle
 type RawLesson = RawLessonPreview & {
   position: number;
   content_md: string;
+  content_html: string;
   minutes: number;
   level: Lesson['level'];
   color: Lesson['color'];
@@ -127,7 +128,7 @@ type RawLesson = RawLessonPreview & {
 };
 type RawLessonLookup = { locked: false; lesson: RawLesson } | { locked: true; lesson: RawLessonPreview };
 
-type LessonFields = Partial<Pick<Lesson, 'title' | 'subtitle' | 'contentMd' | 'minutes' | 'level'>>;
+type LessonFields = Partial<Pick<Lesson, 'title' | 'subtitle' | 'contentMd' | 'contentHtml' | 'minutes' | 'level'>>;
 
 function toLessonPreview(raw: RawLessonPreview): LessonPreview {
   return { id: String(raw.id), courseId: String(raw.course_id), title: raw.title, subtitle: raw.subtitle };
@@ -138,6 +139,7 @@ function toLesson(raw: RawLesson): Lesson {
     ...toLessonPreview(raw),
     position: raw.position,
     contentMd: raw.content_md,
+    contentHtml: raw.content_html ?? '',
     minutes: raw.minutes,
     level: raw.level,
     color: raw.color,
@@ -289,11 +291,11 @@ export async function createLesson(courseId: string): Promise<Lesson> {
 }
 
 export async function updateLesson(lessonId: string, fields: LessonFields): Promise<Lesson> {
-  const { contentMd, ...rest } = fields;
+  const { contentMd, contentHtml, ...rest } = fields;
   const response = await courseFetch(lessonPath(lessonId), {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...rest, content_md: contentMd }),
+    body: JSON.stringify({ ...rest, content_md: contentMd, content_html: contentHtml }),
   });
   return toLesson(await readCourseJson<RawLesson>(response, LESSON_ERRORS));
 }
@@ -479,6 +481,7 @@ type RawActivityManagerView = {
   node_states: Record<string, NodeState>;
   allowed_node_types: string[];
   instructions_md: string;
+  instructions_html: string;
   hints: string[];
   weights: { structure: number; result: number };
   tolerances: Record<string, number>;
@@ -506,6 +509,7 @@ function toActivityDetail(raw: RawActivityManagerView): LessonActivityDetail {
     nodeStates: raw.node_states,
     allowedNodeTypes: raw.allowed_node_types,
     instructionsMd: raw.instructions_md,
+    instructionsHtml: raw.instructions_html ?? '',
     hints: raw.hints,
     weights: raw.weights,
     tolerances: raw.tolerances,
@@ -544,6 +548,7 @@ export async function updateLessonActivity(
   if (changes.nodeStates !== undefined) body.node_states = changes.nodeStates;
   if (changes.allowedNodeTypes !== undefined) body.allowed_node_types = changes.allowedNodeTypes;
   if (changes.instructionsMd !== undefined) body.instructions_md = changes.instructionsMd;
+  if (changes.instructionsHtml !== undefined) body.instructions_html = changes.instructionsHtml;
   if (changes.hints !== undefined) body.hints = changes.hints;
   if (changes.weights !== undefined) body.weights = changes.weights;
   if (changes.tolerances !== undefined) body.tolerances = changes.tolerances;
@@ -607,6 +612,7 @@ export async function getLessonLearnerActivity(lessonId: string): Promise<Lesson
     lessonId: String(raw.lesson_id),
     version: raw.version,
     instructionsMd: raw.instructions_md,
+    instructionsHtml: raw.instructions_html ?? '',
     hintCount: raw.hint_count,
     allowedNodeTypes: raw.allowed_node_types,
     starterWorkflow: raw.starter_workflow,

@@ -26,7 +26,7 @@ export async function unenrollCourse() { return null; }
 export async function listEnrollments() { return []; }
 export async function deleteCourse() {}
 const lesson = (id, title, courseId = 'c3') => ({
-  id, courseId, title, subtitle: '', position: 1, contentMd: '', minutes: 10, level: 'beginner', color: 'blue', activity: null,
+  id, courseId, title, subtitle: '', position: 1, contentMd: id === 'l2' ? '## หัวข้อ\\n- ข้อหนึ่ง' : '', contentHtml: JSON.parse(sessionStorage.getItem('lessonHtml') || '{}')[id] || '', minutes: 10, level: 'beginner', color: 'blue', activity: null,
   activitySummary: activityStore[id] ? { exists: true, version: activityStore[id].version, referenceStatus: activityStore[id].referenceStatus } : null,
 });
 export async function listLessons(courseId) {
@@ -35,7 +35,7 @@ export async function listLessons(courseId) {
   return [];
 }
 export async function createLesson() { return null; }
-export async function updateLesson() { return null; }
+export async function updateLesson(id, fields) { const m = JSON.parse(sessionStorage.getItem('lessonHtml') || '{}'); m[id] = fields.contentHtml; sessionStorage.setItem('lessonHtml', JSON.stringify(m)); return null; }
 export async function deleteLesson() {}
 export async function moveLesson() { return []; }
 export async function listLessonAssets() { return []; }
@@ -66,7 +66,7 @@ const activityStore = {
     lessonId: 'l1', version: 1, sourceTemplateId: '1', answerCopiedAt: '2026-11-01T00:00:00Z',
     answerWorkflow: { version: 1, nodes: answerNodes, edges: answerEdges },
     inputRefs: [{ nodeId: 'n1', key: 'url', url: '/api/lesson-assets/1/file' }, { nodeId: 'n2', key: 'url', url: '/api/lesson-assets/2/file' }],
-    nodeStates: {}, allowedNodeTypes: [], instructionsMd: '', hints: [],
+    nodeStates: {}, allowedNodeTypes: [], instructionsMd: '', instructionsHtml: '', hints: [],
     weights: { structure: 40, result: 60 }, tolerances: {},
     effectiveTolerances: Object.fromEntries(answerNodes.map((n) => [n.id, n.type === 'flannmatcher' ? 25 : 10])),
     scoreBands: null, maxScore: null, effectiveScoreBands: [[85, 10], [70, 8], [50, 5]], effectiveMaxScore: 10,
@@ -329,6 +329,29 @@ with sync_playwright() as p:
     ok("T4 PUT ส่งเฉพาะ field ที่เปลี่ยน (weights เท่านั้น)", sent is not None and list(sent.keys()) == ["weights"], str(sent))
     ok("T4 PUT weights จาก slider = {structure:30, result:70}", sent is not None and sent.get("weights") == {"structure": 30, "result": 70}, str(sent))
     ok("T4 PUT send no errors", not errs, str(errs[:2]))
+
+    # เนื้อหา HTML: พิมพ์ตัวหนาและตัวยกผ่านแถบเครื่องมือ บันทึก แล้วหน้าผู้เรียนต้องมี <strong> และ <sup>
+    pg, errs = page_for(user("user", True))
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    pg.get_by_role("button", name="แก้ บทที่ 1").click(); pg.wait_for_timeout(300)
+    editor = pg.get_by_role("textbox", name="เนื้อหาบทเรียน")
+    editor.click()
+    for label in ("ตัวหนา",): pg.get_by_role("button", name=label, exact=True).click()
+    pg.keyboard.type("หนา")
+    pg.get_by_role("button", name="ตัวหนา", exact=True).click(); pg.keyboard.type(" x")
+    pg.get_by_role("button", name="ตัวยก", exact=True).click(); pg.keyboard.type("2"); pg.wait_for_timeout(150)
+    ok("HTML แถบเครื่องมือมีปุ่มภาษาไทยครบ", all(pg.get_by_role("button", name=n, exact=True).count() == 1 for n in ("ตัวหนา","ตัวเอียง","ขีดเส้นใต้","ขีดฆ่า","ตัวห้อย","ตัวยก","หัวข้อใหญ่ (H2)","หัวข้อย่อย (H3)","รายการจุด","รายการเลข","ลิงก์","ล้างรูปแบบ","ย้อนกลับ","ทำซ้ำ")))
+    ok("HTML ปุ่มตัวยกแสดงสถานะ active", pg.get_by_role("button", name="ตัวยก", exact=True).get_attribute("aria-pressed") == "true")
+    pg.get_by_role("button", name="บันทึกบทเรียน").click(); pg.wait_for_timeout(400)
+    pg.goto(BASE+"/lessons/l1"); pg.wait_for_timeout(700)
+    ok("HTML หน้าผู้เรียนแสดง <strong> และ <sup>", pg.locator(".lesson-reading strong").first.inner_text() == "หนา" and pg.locator(".lesson-reading sup").first.inner_text() == "2")
+    ok("HTML no errors", not errs, str(errs[:2]))
+    # บทเก่าที่มีแค่ contentMd: ผู้เรียนเห็นเหมือนเดิม และตัว editor ได้ค่าเริ่มต้นจาก Markdown
+    pg.goto(BASE+"/lessons/l2"); pg.wait_for_timeout(700)
+    ok("HTML บทเก่า (contentMd อย่างเดียว) ยังแสดงด้วย Markdown", pg.locator(".lesson-reading h3").first.inner_text() == "หัวข้อ" and pg.locator(".lesson-reading li").count() == 1)
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    pg.get_by_role("button", name="แก้ บทที่ 2").click(); pg.wait_for_timeout(300)
+    ok("HTML บทเก่า: editor ได้ค่าเริ่มต้นจาก Markdown", "หัวข้อ" in pg.get_by_role("textbox", name="เนื้อหาบทเรียน").inner_text() and pg.locator(".rich-editor-body li").count() == 1)
 
     # ถามก่อนออกจากหน้าเมื่อยังไม่บันทึก
     pg, errs = page_for(user("user", True))

@@ -564,7 +564,7 @@ def test_the_learner_view_says_nothing_about_hidden_nodes(env):
         assert secret not in dumped and secret not in response.text, secret
     assert not all_keys(body) & {"weights", "tolerances", "reference_results", "hints", "answer_workflow", "input_refs",
                                  "node_states", "source_template_id", "warnings"}
-    assert set(body) == {"role", "lesson_id", "version", "instructions_md", "hint_count", "allowed_node_types",
+    assert set(body) == {"role", "lesson_id", "version", "instructions_md", "instructions_html", "hint_count", "allowed_node_types",
                          "starter_workflow", "epoch_limit", "max_score", "score_bands"}
     assert (body["role"], body["hint_count"], body["epoch_limit"], body["max_score"]) == ("learner", 1, 23, 10)
     starter = body["starter_workflow"]
@@ -750,3 +750,22 @@ def test_a_lesson_answer_template_of_another_lesson_cannot_be_used_here(env):
 
     assert response.status_code == 422
     assert response.json()["detail"]["message"] == "ใช้ได้เฉพาะเฉลยที่สร้างจากบทนี้"
+
+
+def test_activity_html_is_sanitized_on_write(env):
+    from test_courses_api import DIRTY_HTML, assert_clean
+
+    with_answer(env)
+    body = update(env, instructions_html=DIRTY_HTML).json()
+    assert_clean(body["instructions_html"])
+    assert_clean(view(env).json()["instructions_html"])
+    assert update(env, instructions_html="x" * 100001).status_code == 422
+
+
+def test_activity_html_instructions_reach_enrolled_learner_only(env):
+    with_answer(env)
+    update(env, instructions_html="<p>secret</p>")
+    assert view(env, "learner").json()["instructions_html"] == "<p>secret</p>"
+    for who in ("outsider", "b", None):
+        response = view(env, who)
+        assert response.status_code in (401, 403, 404) and "secret" not in response.text

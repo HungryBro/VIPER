@@ -694,6 +694,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
               ...t.lessonContext.panel,
               version: activity.version,
               instructionsMd: activity.instructionsMd,
+              instructionsHtml: activity.instructionsHtml,
               hintCount: activity.hintCount,
               openedHints: saved.openedHints,
               allowedNodeTypes: activity.allowedNodeTypes,

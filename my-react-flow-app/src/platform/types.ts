@@ -86,6 +86,7 @@ export type LessonActivityDetail = {
   nodeStates: Record<string, NodeState>;
   allowedNodeTypes: string[];
   instructionsMd: string;
+  instructionsHtml: string;
   hints: string[];
   weights: LessonActivityWeights;
   tolerances: Record<string, number>;
@@ -107,6 +108,7 @@ export type LessonActivityChanges = Partial<{
   nodeStates: Record<string, NodeState>;
   allowedNodeTypes: string[];
   instructionsMd: string;
+  instructionsHtml: string;
   hints: string[];
   weights: LessonActivityWeights;
   tolerances: Record<string, number>;
@@ -151,6 +153,7 @@ export type Lesson = {
   subtitle: string;
   // Markdown อย่างง่าย: ## หัวข้อ, - รายการ, **ตัวหนา**
   contentMd: string;
+  contentHtml: string;
   minutes: number;
   level: LessonLevel;
   color: LessonColor;
@@ -243,6 +246,7 @@ export type LessonLearnerActivity = {
   lessonId: string;
   version: number;
   instructionsMd: string;
+  instructionsHtml: string;
   hintCount: number;
   allowedNodeTypes: string[];
   starterWorkflow: WorkflowDocument;

@@ -16,6 +16,7 @@ matplotlib==3.10.8
 scikit-image==0.26.0
 scikit-learn==1.8.0
 pillow==12.1.0
+nh3==0.3.8
 
 # Object Detection & Explainable AI
 ultralytics>=8.3.0,<9

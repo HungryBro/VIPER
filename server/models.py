@@ -222,6 +222,7 @@ class Lesson(Base):
     title = Column(String(120), nullable=False)
     subtitle = Column(String(200), nullable=False, default="", server_default="")
     content_md = Column(Text, nullable=False, default="", server_default="")
+    content_html = Column(Text, nullable=False, default="", server_default="")
     minutes = Column(Integer, nullable=False, default=20, server_default="20")
     level = Column(String(16), nullable=False, default="พื้นฐาน", server_default="พื้นฐาน")
     color = Column(String(16), nullable=False, default="blue", server_default="blue")
@@ -308,6 +309,7 @@ class LessonActivity(Base):
     node_states = Column(JSON_DOCUMENT, nullable=False)  # {node_id: hidden|locked|editable}
     allowed_node_types = Column(JSON_DOCUMENT, nullable=False)
     instructions_md = Column(Text, nullable=False, default="", server_default="")
+    instructions_html = Column(Text, nullable=False, default="", server_default="")
     hints = Column(JSON_DOCUMENT, nullable=False)
     weights = Column(JSON_DOCUMENT, nullable=False)  # {structure, result}
     tolerances = Column(JSON_DOCUMENT, nullable=False)  # {node_id: percent}, only those set

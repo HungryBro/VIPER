@@ -38,6 +38,7 @@ export interface LogEntry {
 export interface LessonPanelData {
   version: number;
   instructionsMd: string;
+  instructionsHtml: string;
   hintCount: number;
   openedHints: string[];
   /** เฉพาะ preview: คำใบ้ทั้งหมดจาก manager view (ผู้เรียนไม่เคยได้ field นี้) */

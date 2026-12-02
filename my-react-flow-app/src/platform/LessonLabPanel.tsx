@@ -6,7 +6,7 @@ import { ChevronDown, ChevronUp, Lightbulb } from 'lucide-react';
 import { openNextHint } from '../lib/learningApi';
 import type { LessonLabContext } from '../types';
 import type { NextHint } from './types';
-import { Markdown } from './ui';
+import { RichContent } from './RichText';
 import { draftStatusText, type DraftStatus } from './draftStatus';
 import './styles/LessonLabPanel.css';
 
@@ -100,7 +100,7 @@ export default function LessonLabPanel({
             {isPreview ? 'พรีวิวแบบผู้เรียน: ไม่บันทึกอะไรและไม่นับคำใบ้' : draftStatusText(draftStatus)}
           </div>
           <div className="lesson-lab-panel-instructions">
-            {panel.instructionsMd.trim() ? <Markdown text={panel.instructionsMd} /> : <p>ผู้สอนยังไม่ได้เขียนโจทย์</p>}
+            <RichContent html={panel.instructionsHtml} md={panel.instructionsMd} empty={<p>ผู้สอนยังไม่ได้เขียนโจทย์</p>} />
           </div>
           {shownHints.map((hint, index) => (
             <div key={index} className="lesson-lab-panel-hint">

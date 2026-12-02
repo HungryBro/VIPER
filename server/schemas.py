@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, field_validator, model_validator
 
+from .html_sanitize import MAX_HTML_LENGTH, sanitize_html
 from .node_catalog import LESSON_NODE_TYPES
 
 
@@ -349,10 +350,16 @@ class LessonUpdate(BaseModel):
     subtitle: str | None = Field(default=None, max_length=200)
     # Markdown keeps its leading and trailing whitespace.
     content_md: str | None = Field(default=None, max_length=20000)
+    content_html: str | None = Field(default=None, max_length=MAX_HTML_LENGTH)
     minutes: int | None = None
     level: LessonLevel | None = None
 
     _text = field_validator("title", "subtitle", mode="before")(_strip_course_text)
+
+    @field_validator("content_html")
+    @classmethod
+    def clean_content_html(cls, value: str | None) -> str | None:
+        return None if value is None else sanitize_html(value)
 
     @field_validator("minutes")
     @classmethod
@@ -385,6 +392,7 @@ class LessonPublic(BaseModel):
     title: str
     subtitle: str
     content_md: str
+    content_html: str
     minutes: int
     level: LessonLevel
     color: str
@@ -487,6 +495,7 @@ class ActivityUpdate(BaseModel):
     node_states: dict[str, NodeState] | None = None
     allowed_node_types: list[str] | None = None
     instructions_md: str | None = Field(default=None, max_length=20000)
+    instructions_html: str | None = Field(default=None, max_length=MAX_HTML_LENGTH)
     hints: list[HintText] | None = Field(default=None, max_length=10)
     weights: ActivityWeights | None = None
     tolerances: dict[str, Percent] | None = None
@@ -496,6 +505,11 @@ class ActivityUpdate(BaseModel):
     )
     max_score: int | None = Field(default=None, ge=1, le=100, strict=True)
     timeout_minutes: int | None = Field(default=None, ge=1, le=30, strict=True)
+
+    @field_validator("instructions_html")
+    @classmethod
+    def clean_instructions_html(cls, value: str | None) -> str | None:
+        return None if value is None else sanitize_html(value)
 
     @field_validator("allowed_node_types")
     @classmethod
@@ -533,6 +547,7 @@ class ActivityLearnerView(BaseModel):
     lesson_id: int
     version: int
     instructions_md: str
+    instructions_html: str
     hint_count: int
     allowed_node_types: list[str]
     starter_workflow: dict[str, Any]
@@ -552,6 +567,7 @@ class ActivityManagerView(BaseModel):
     node_states: dict[str, NodeState]
     allowed_node_types: list[str]
     instructions_md: str
+    instructions_html: str
     hints: list[str]
     weights: dict[str, int]
     tolerances: dict[str, float]

@@ -280,6 +280,7 @@ def test_new_lesson_defaults(env):
         "title": "บทเรียนที่ 2",
         "subtitle": "",
         "content_md": "",
+        "content_html": "",
         "minutes": 20,
         "level": "พื้นฐาน",
         "color": "blue",
@@ -896,3 +897,58 @@ def test_deleted_code_can_be_used_again_and_other_courses_keep_their_counts(env)
     assert (again.status_code, again.json()["code"], again.json()["lesson_count"]) == (201, "IMG-101", 0)
     after = login("a").get(f"/api/courses/{other}").json()
     assert (after["lesson_count"], after["enrolled_count"]) == (before["lesson_count"], before["enrolled_count"]) == (2, 1)
+
+
+DIRTY_HTML = (
+    '<p onclick="x()" style="color:red">ok <strong>b</strong><sup>2</sup></p><script>alert(1)</script>'
+    '<img src=x onerror=alert(1)><a href="javascript:alert(1)">bad</a><a href="https://e.com" target="_blank">good</a>'
+)
+
+
+def assert_clean(html: str) -> None:
+    for bad in ("<script", "alert(1)", "<img", "onerror", "onclick", "style=", "javascript:", "target="):
+        assert bad not in html, bad
+    for good in ("<strong>b</strong>", "<sup>2</sup>", 'href="https://e.com"', 'rel="noopener noreferrer"'):
+        assert good in html, good
+
+
+def test_lesson_html_is_sanitized_on_write(env):
+    _, _, login = env
+    course_id = create(login).json()["id"]
+    lesson_id = add_lesson(login, course_id)["id"]
+    body = login("a").patch(f"/api/lessons/{lesson_id}", json={"content_html": DIRTY_HTML}).json()
+    assert_clean(body["content_html"])
+    assert_clean(login("a").get(f"/api/lessons/{lesson_id}").json()["lesson"]["content_html"])
+    assert login("a").patch(f"/api/lessons/{lesson_id}", json={"content_html": "x" * 100001}).status_code == 422
+
+
+def test_lesson_html_is_hidden_from_non_managers(env):
+    engine, _, login = env
+    course_id = create(login).json()["id"]
+    lesson_id = add_lesson(login, course_id)["id"]
+    login("a").patch(f"/api/lessons/{lesson_id}", json={"content_html": "<p>secret</p>", "subtitle": "s"})
+    set_course(engine, course_id, status="published")
+    for who in ("b", None):
+        assert [row["content_html"] for row in lesson_rows(login, course_id, who)] == [""]
+        assert "secret" not in login(who).get(f"/api/lessons/{lesson_id}").text
+    assert [row["content_html"] for row in lesson_rows(login, course_id, "learner")] == [""]
+    for who in ("a", "admin"):
+        assert [row["content_html"] for row in lesson_rows(login, course_id, who)] == ["<p>secret</p>"]
+
+
+def test_html_content_counts_for_publish_but_empty_tags_do_not(env):
+    _, _, login = env
+    course_id = create(login).json()["id"]
+    lesson_id = add_lesson(login, course_id)["id"]
+    login("a").patch(f"/api/lessons/{lesson_id}", json={"content_html": "<p> </p>"})
+    assert blocked(change_status(login, course_id, "published")) == ["ต้องมีบทที่มีเนื้อหาอย่างน้อย 1 บท"]
+    login("a").patch(f"/api/lessons/{lesson_id}", json={"content_html": "<p>text</p>"})
+    assert change_status(login, course_id, "published").status_code == 200
+
+
+def test_html_only_lesson_with_markdown_empty_and_markdown_only_both_publish(env):
+    _, _, login = env
+    course_id = create(login).json()["id"]
+    lesson_id = add_lesson(login, course_id)["id"]
+    login("a").patch(f"/api/lessons/{lesson_id}", json={"content_md": "old", "content_html": "<p> </p>"})
+    assert change_status(login, course_id, "published").status_code == 200

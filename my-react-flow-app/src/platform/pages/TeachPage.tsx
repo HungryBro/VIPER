@@ -42,7 +42,9 @@ import { errorText, num, useLoaded } from '../useLoaded';
 import { LessonAssetsSection } from '../LessonAssets';
 import { useToast } from '../toast';
 import { courseStatusBadge, type Course, type CourseStatus, type Lesson, type LessonLevel } from '../types';
-import { Badge, Button, Empty, Markdown, Modal, cx, time } from '../ui';
+import { Badge, Button, Empty, Modal, cx, time } from '../ui';
+import { RichTextEditor } from '../RichText';
+import { initialHtml } from '../initialHtml';
 import { CourseTabs } from './CoursesPage';
 import LessonLabDesigner from './LessonLabDesigner';
 
@@ -254,10 +256,9 @@ function LessonEditor({ lesson, onSaved, onClose }: { lesson: Lesson; onSaved: (
     subtitle: lesson.subtitle,
     minutes: String(lesson.minutes),
     level: lesson.level,
-    contentMd: lesson.contentMd,
+    contentHtml: initialHtml(lesson.contentHtml, lesson.contentMd),
   });
   const [fields, setFields] = useState(initial);
-  const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const set =
     (key: keyof typeof fields) =>
@@ -311,26 +312,8 @@ function LessonEditor({ lesson, onSaved, onClose }: { lesson: Lesson; onSaved: (
           </div>
           )}
           <div className="field">
-            <span className="markdown-toolbar">
-              <span>เนื้อหา (Markdown อย่างง่าย: ## หัวข้อ, - รายการ, **ตัวหนา**)</span>
-              <button type="button" className="text-btn" onClick={() => setPreview(!preview)}>
-                {preview ? <Pencil size={13} /> : <Eye size={13} />}
-                {preview ? 'แก้ไข' : 'พรีวิว'}
-              </button>
-            </span>
-            {preview ? (
-              <div className="panel markdown-preview">
-                <Markdown text={fields.contentMd} />
-              </div>
-            ) : (
-              <textarea
-                aria-label="เนื้อหาบทเรียน"
-                rows={12}
-                maxLength={20000}
-                value={fields.contentMd}
-                onChange={set('contentMd')}
-              />
-            )}
+            <span>เนื้อหา</span>
+            <RichTextEditor label="เนื้อหาบทเรียน" value={fields.contentHtml} onChange={(html) => setFields((previous) => ({ ...previous, contentHtml: html }))} />
           </div>
           <LessonAssetsSection lessonId={lesson.id} onUploadingChange={setUploading} />
         </div>

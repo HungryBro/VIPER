@@ -81,6 +81,18 @@ def _ensure_template_columns(bind: Engine | None = None) -> None:
         ))
 
 
+def _ensure_html_columns(bind: Engine | None = None) -> None:
+    """Add the rich-text HTML columns (lessons.content_html, lesson_activities.instructions_html)."""
+    bind = engine if bind is None else bind
+    inspector = inspect(bind)
+    for table, column in (("lessons", "content_html"), ("lesson_activities", "instructions_html")):
+        if table not in inspector.get_table_names():
+            continue
+        if column not in {c["name"] for c in inspector.get_columns(table)}:
+            with bind.begin() as connection:
+                connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} TEXT NOT NULL DEFAULT ''"))
+
+
 def _ensure_lesson_activity_columns(bind: Engine | None = None) -> None:
     """Add LessonActivity fields introduced after a database already has the table.
 
@@ -105,6 +117,7 @@ async def lifespan(_: FastAPI):
         _ensure_user_columns()
         _ensure_template_columns()
         _ensure_lesson_activity_columns()
+        _ensure_html_columns()
         with SessionLocal() as db:
             ensure_official_template_records(db)
     try:
