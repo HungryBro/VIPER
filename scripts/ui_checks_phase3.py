@@ -237,6 +237,10 @@ with sync_playwright() as p:
     pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
     rows = pg.locator('.lesson-manage-row')
     answer_buttons = pg.locator('[aria-label^="เฉลยใน Lab ของ"]')
+    ok("ซ่อนเวลา/ระดับ: หน้ารายการบท TeachPage ไม่มี 'นาที' และระดับ", "นาที" not in pg.inner_text('main') and not any(l in pg.inner_text('main') for l in ("พื้นฐาน", "ปานกลาง", "ขั้นสูง", "beginner")))
+    pg.goto(BASE+"/courses/c3"); pg.wait_for_timeout(700)
+    ok("ซ่อนเวลา/ระดับ: หน้ารายการบท CoursesPage ไม่มี 'นาที' และระดับ", "นาที" not in pg.inner_text('main') and not any(l in pg.inner_text('main') for l in ("พื้นฐาน", "ปานกลาง", "ขั้นสูง", "beginner")))
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
     ok("T3b-2 เฉลยใน Lab ครบทุกแถว", rows.count() == 2 and answer_buttons.count() == rows.count(), f"{rows.count()} rows, {answer_buttons.count()} buttons")
     answer_buttons.first.click(); pg.wait_for_timeout(500)
     ok("T3b-2 เฉลยใน Lab navigates to /lab", pg.url.rstrip('/').endswith('/lab'), pg.url)
@@ -307,21 +311,23 @@ with sync_playwright() as p:
     else:
         ok("T4 ไม่มีส่วนเลือกคลังโหนดในหน้าออกแบบ และมีข้อความแทน", "คลังโหนดที่ผู้เรียนเพิ่มเองได้" not in pg.inner_text('main') and "ผู้เรียนเพิ่มโหนดได้ทุกชนิดใน Lab" in pg.inner_text('main') and pg.get_by_text("Feature Extraction", exact=True).count() == 0)
 
-    structure_input = pg.locator('label:has-text("โครงสร้าง") input')
-    structure_input.fill("50"); pg.wait_for_timeout(150)
-    ok("T4 น้ำหนักไม่ครบ 100 ปิดปุ่มบันทึก", pg.get_by_role("button", name="บันทึก").is_disabled())
-    structure_input.fill("40"); pg.wait_for_timeout(150)
+    slider = pg.get_by_role("slider", name="สัดส่วนน้ำหนักโครงสร้าง")
+    slider.fill("50"); pg.wait_for_timeout(150)
+    ok("T4 slider น้ำหนัก: โครงสร้าง 50 → ผลลัพธ์ 50 แสดงทั้งสองค่า", "โครงสร้าง 50% · ผลลัพธ์ 50%" in pg.inner_text('main'))
+    ok("T4 slider น้ำหนักรวม 100 เสมอ ไม่มีข้อความเตือน", "ต้องรวมกันได้ 100" not in pg.inner_text('main'))
+    slider.fill("40"); pg.wait_for_timeout(150)
+    ok("T4 slider กลับ 40 แสดง 40/60", "โครงสร้าง 40% · ผลลัพธ์ 60%" in pg.inner_text('main'))
     ok("T4 น้ำหนักครบ 100 เปิดปุ่มบันทึกอีกครั้ง", not pg.get_by_role("button", name="บันทึก").is_disabled())
     ok("T4 designer no errors", not errs, str(errs[:2]))
 
     # PUT ส่งเฉพาะ field ที่เปลี่ยน: เริ่มหน้าใหม่ (activityStore สดใหม่) แล้วแก้แค่น้ำหนัก
     pg, errs = page_for(user("user", True))
     pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
-    pg.locator('label:has-text("โครงสร้าง") input').fill("30"); pg.wait_for_timeout(50)
-    pg.locator('label:has-text("ผลลัพธ์") input').fill("70"); pg.wait_for_timeout(150)
+    pg.get_by_role("slider", name="สัดส่วนน้ำหนักโครงสร้าง").fill("30"); pg.wait_for_timeout(150)
     pg.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(300)
     sent = pg.evaluate("window.__lastPutChanges")
     ok("T4 PUT ส่งเฉพาะ field ที่เปลี่ยน (weights เท่านั้น)", sent is not None and list(sent.keys()) == ["weights"], str(sent))
+    ok("T4 PUT weights จาก slider = {structure:30, result:70}", sent is not None and sent.get("weights") == {"structure": 30, "result": 70}, str(sent))
     ok("T4 PUT send no errors", not errs, str(errs[:2]))
 
     # ถามก่อนออกจากหน้าเมื่อยังไม่บันทึก

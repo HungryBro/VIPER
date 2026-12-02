@@ -25,6 +25,8 @@ import { useToast } from '../toast';
 import { Badge, Button, Empty, Markdown, cx } from '../ui';
 
 // ตอนนี้ไม่มีที่ใช้ในหน้านี้ เก็บไว้ใช้กับปุ่มของระบบที่ยังไม่มี
+// ซ่อนเวลา/ระดับของบทตามข้อเสนออาจารย์ (ข้อมูลและ API ยังอยู่ครบ)
+const SHOW_LESSON_MINUTES_LEVEL = false;
 const COMING_LATER = 'ระบบคอร์สจะเพิ่มภายหลัง';
 void COMING_LATER;
 // T6 เปิดปุ่ม "เปิด Lab ของบทนี้" แล้ว (บทที่มี Lab) ค่าคงที่นี้เก็บไว้ ไม่ได้ใช้แล้ว
@@ -306,7 +308,8 @@ function CourseView({ courseId }: { courseId: string }) {
                 {lesson.position}. {lesson.title}
               </h3>
               <p>
-                {lesson.subtitle || 'ยังไม่มีคำโปรย'} · {lesson.minutes} นาที · {lesson.level}
+                {lesson.subtitle || 'ยังไม่มีคำโปรย'}
+                {SHOW_LESSON_MINUTES_LEVEL && ` · ${lesson.minutes} นาที · ${lesson.level}`}
               </p>
             </div>
             {canRead ? (
@@ -416,7 +419,7 @@ function LessonView({ lessonId }: { lessonId: string }) {
           </div>
           <section className="panel lesson-reading">
             <Badge tone="blue">
-              เนื้อหาบทเรียน · {found.minutes} นาที · {found.level}
+              เนื้อหาบทเรียน{SHOW_LESSON_MINUTES_LEVEL && ` · ${found.minutes} นาที · ${found.level}`}
             </Badge>
             {found.contentMd.trim() ? <Markdown text={found.contentMd} /> : <p className="muted">ผู้สอนยังไม่ได้เขียนเนื้อหา</p>}
           </section>

@@ -794,3 +794,12 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 - **เทสต์:** server +6 (`test_lesson_drafts.py` 29): locked→hidden (ไม่มีโหนด เส้น และ url/ชื่อไฟล์ของเฉลยใน response), locked→editable (แก้ params แล้วเก็บค่าผู้เรียน), hidden→locked (โหนดใหม่+เส้น), hidden→editable และ editable ที่ลบเองไม่กลับมา, GET ไม่เขียน DB, PUT โหนดที่ซ่อนแล้วไม่ error · ย้อนการตัดโหนดซ่อนชั่วคราว → `test_locked_to_hidden_…` ล้ม 1 แล้วคืนโค้ด · ui_checks_phase3 147/147 (+10) · check.sh PASS (BE 770) · ui_checks 19/19 (ข้าม 1), touch 19/19
 - **เบราว์เซอร์จริง (uvicorn :8010 + vite :5174 ชั่วคราว ต่อ `viper_course_tmp` ไม่แตะ :8000):** ผู้สอนตั้ง image-input ล็อก → ผู้เรียนเห็นกุญแจและปุ่มเลือกไฟล์ถูกปิด → ผู้เรียนบันทึก draft จริง → ผู้สอนเปลี่ยนเป็นแก้ได้ → ผู้เรียนกดเมนู Lab กลับเข้ามา กุญแจหาย ปุ่มเลือกไฟล์ใช้ได้ มี notice → ผู้สอนเปลี่ยนเป็นซ่อน → กลับเข้ามาโหนดหายพร้อม notice และ draft ใน server ไม่มี id โหนดนั้น
 
+
+## ข้อเสนออาจารย์: slider น้ำหนัก, ซ่อนเวลา/ระดับ
+
+- [x] น้ำหนักการให้คะแนนเป็น slider ตัวเดียว (0–100 step 5, ผลลัพธ์ = 100 − โครงสร้าง) ส่ง `{structure, result}` เหมือนเดิม ไม่แก้ server
+- [x] `SHOW_LESSON_MINUTES_LEVEL = false` ซ่อนเวลา/ระดับ 5 จุด (TeachPage ฟอร์ม+รายการ, CoursesPage รายการ+Badge) บันทึกยังส่งค่าเดิมกลับ
+- [x] ui_checks_phase3: เลื่อน slider แทนกรอกช่อง (PUT ยังส่งเฉพาะ weights) และเพิ่ม check ไม่มี "นาที"/ระดับในรายการบท
+- ผลตรวจ: `npx tsc -b` ผ่าน · ui_checks_phase3 152/152
+- ยังไม่ได้ตรวจ: เบราว์เซอร์จริง · `ui_checks.py`/`ui_checks_touch.py` (ไม่ได้แตะ)
+- ข้อสังเกต: เช็ก "น้ำหนักไม่ครบ 100 ปิดปุ่มบันทึก" ผ่าน UI ไม่ได้แล้ว (slider รวม 100 เสมอ) ข้อความเตือน/weightsSum คงไว้สำหรับค่าเดิมที่ไม่ครบ 100

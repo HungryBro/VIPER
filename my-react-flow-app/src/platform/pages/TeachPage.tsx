@@ -243,6 +243,8 @@ function TeachHome() {
   );
 }
 
+// ซ่อนเวลา/ระดับของบทตามข้อเสนออาจารย์ (ข้อมูลและ API ยังอยู่ครบ)
+const SHOW_LESSON_MINUTES_LEVEL = false;
 const LESSON_LEVELS: LessonLevel[] = ['พื้นฐาน', 'ปานกลาง', 'ขั้นสูง'];
 
 function LessonEditor({ lesson, onSaved, onClose }: { lesson: Lesson; onSaved: () => void; onClose: () => void }) {
@@ -292,6 +294,7 @@ function LessonEditor({ lesson, onSaved, onClose }: { lesson: Lesson; onSaved: (
             คำโปรย
             <input maxLength={200} value={fields.subtitle} onChange={set('subtitle')} />
           </label>
+          {SHOW_LESSON_MINUTES_LEVEL && (
           <div className="profile-fields">
             <label className="field">
               เวลา (นาที)
@@ -306,6 +309,7 @@ function LessonEditor({ lesson, onSaved, onClose }: { lesson: Lesson; onSaved: (
               </select>
             </label>
           </div>
+          )}
           <div className="field">
             <span className="markdown-toolbar">
               <span>เนื้อหา (Markdown อย่างง่าย: ## หัวข้อ, - รายการ, **ตัวหนา**)</span>
@@ -415,7 +419,8 @@ function LessonSection({ courseId, onChanged }: { courseId: string; onChanged: (
           <div>
             <h3>{lesson.title}</h3>
             <p>
-              {lesson.subtitle || 'ยังไม่มีคำโปรย'} · {lesson.minutes} นาที
+              {lesson.subtitle || 'ยังไม่มีคำโปรย'}
+              {SHOW_LESSON_MINUTES_LEVEL && ` · ${lesson.minutes} นาที`}
             </p>
           </div>
           <Badge>{lesson.activitySummary ? `Lab v${lesson.activitySummary.version}` : 'ยังไม่มี Lab'}</Badge>

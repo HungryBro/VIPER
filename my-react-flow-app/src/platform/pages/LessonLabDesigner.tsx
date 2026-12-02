@@ -645,16 +645,21 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
 
           <section className="panel">
             <h2>น้ำหนักการให้คะแนน</h2>
-            <div className="profile-fields">
-              <label className="field">
-                โครงสร้าง (%)
-                <input type="number" min={0} max={100} value={form.structure} onChange={(event) => setForm({ ...form, structure: event.target.value })} />
-              </label>
-              <label className="field">
-                ผลลัพธ์ (%)
-                <input type="number" min={0} max={100} value={form.result} onChange={(event) => setForm({ ...form, result: event.target.value })} />
-              </label>
-            </div>
+            <label className="field">
+              <span>โครงสร้าง {Number(form.structure) || 0}% · ผลลัพธ์ {Number(form.result) || 0}%</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                aria-label="สัดส่วนน้ำหนักโครงสร้าง (ผลลัพธ์ = 100 − โครงสร้าง)"
+                value={Number(form.structure) || 0}
+                onChange={(event) => {
+                  const structure = Number(event.target.value);
+                  setForm({ ...form, structure: String(structure), result: String(100 - structure) });
+                }}
+              />
+            </label>
             {weightsSum !== 100 && <div className="validation-message" role="alert">น้ำหนักทั้งสองช่องต้องรวมกันได้ 100 (ตอนนี้รวม {weightsSum})</div>}
           </section>
 
