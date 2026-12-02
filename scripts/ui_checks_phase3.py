@@ -351,6 +351,7 @@ with sync_playwright() as p:
     ok("HTML บทเก่า (contentMd อย่างเดียว) ยังแสดงด้วย Markdown", pg.locator(".lesson-reading h3").first.inner_text() == "หัวข้อ" and pg.locator(".lesson-reading li").count() == 1)
     pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
     pg.get_by_role("button", name="แก้ บทที่ 2").click(); pg.wait_for_timeout(300)
+    pg.get_by_role("textbox", name="เนื้อหาบทเรียน").wait_for()
     ok("HTML บทเก่า: editor ได้ค่าเริ่มต้นจาก Markdown", "หัวข้อ" in pg.get_by_role("textbox", name="เนื้อหาบทเรียน").inner_text() and pg.locator(".rich-editor-body li").count() == 1)
 
     # ถามก่อนออกจากหน้าเมื่อยังไม่บันทึก

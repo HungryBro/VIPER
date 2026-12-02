@@ -811,6 +811,5 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 - [x] server กรองด้วย `server/html_sanitize.py::sanitize_html` ที่ validator ของ LessonUpdate/ActivityUpdate; ซ่อน `content_html` เหมือน `content_md`; เงื่อนไขเผยแพร่นับ HTML หลังตัด tag
 - [x] web: `RichTextEditor` + `RichContent` (`platform/RichText.tsx`), บทเก่าใช้ `initialHtml` จาก Markdown เป็นค่าเริ่มต้น editor
 - ผลตรวจ: check.sh PASS (BE ผ่าน 776) · tsc ผ่าน · ui_checks_phase3 158/158 · เทสต์ใหม่ server 6 ข้อ ย้อนโค้ดซ่อน `content_html` แล้ว `test_lesson_html_is_hidden_from_non_managers` ล้มจริง
-- bundle (gzip, vite build): JS 266.93 → 472.66 kB (+205.7), CSS 44.72 → 44.95 kB
+- bundle (gzip, vite build): JS หลัก 266.93 → 341.51 kB (+74.6) และ editor แยก lazy chunk 131.79 kB (โหลดเมื่อเปิดหน้าแก้ไข) · CSS 44.72 → 44.95 kB
 - ยังไม่ได้ตรวจ: เบราว์เซอร์จริง (ธีมสว่าง/มืดของแถบเครื่องมือ), ALTER TABLE กับ `viper_db` จริง (จะรันตอนเริ่ม backend), ui_checks.py/touch
-- ข้อตัดสินใจ: แยก editor/tiptap เป็น lazy chunk เพื่อลด bundle หลักหรือไม่
