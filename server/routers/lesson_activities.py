@@ -484,6 +484,8 @@ def _manager_view(activity: LessonActivity) -> ActivityManagerView:
         epoch_limit=_epoch_limit(activity.answer_workflow),
         reference_status=activity.reference_status,  # never the raw reference_results
         reference_needed=needs_reference(activity),
+        # An answer saved before the server ran answers: nothing is queued until a manager asks.
+        reference_idle=activity.reference_status == "pending" and activity.answer_set_by is None,
         reference_error=(activity.reference_results or {}).get("error") if activity.reference_status == "failed" else None,
         reference_outputs=_reference_outputs(activity),
         warnings=_warnings(activity),
@@ -708,11 +710,38 @@ def update_activity(
         _audit(db, user, request, "activity.update", activity, {"fields": list(changes)})
         # Only criteria that start to need the answer's results run it: other edits never do.
         starts_needing = "criteria" in changes and not needed_before and needs_reference(activity)
-        forgotten = _forget_reference(activity) if starts_needing else None
+        forgotten = None
+        if starts_needing:
+            activity.answer_set_by = activity.answer_set_by or user.id  # a queued run always has one
+            forgotten = _forget_reference(activity)
         db.commit()
         db.refresh(activity)
         if starts_needing:
             _after_reference_change(activity, forgotten)
+    return _manager_view(activity)
+
+
+@router.post("/reference/run", response_model=ActivityManagerView)
+def run_reference_now(
+    lesson_id: int,
+    request: Request,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    """Queue the answer run as the caller (course managers). Nothing happens when no criterion
+    needs it, when this answer's results are already there, or when it is queued or running."""
+    _, _, activity = _managed(db, lesson_id, user)
+    done = activity.reference_status == "done" and (
+        (activity.reference_results or {}).get("fingerprint") == answer_fingerprint(activity)
+    )
+    queued = activity.reference_status in ("pending", "running") and activity.answer_set_by is not None
+    if needs_reference(activity) and not done and not queued:
+        activity.answer_set_by = user.id
+        forgotten = _forget_reference(activity)
+        _audit(db, user, request, "activity.reference_run", activity, {"version": activity.version})
+        db.commit()
+        db.refresh(activity)
+        _after_reference_change(activity, forgotten)
     return _manager_view(activity)
 
 

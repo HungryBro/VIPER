@@ -104,6 +104,8 @@ export type LessonActivityDetail = {
   referenceStatus: 'pending' | 'running' | 'done' | 'failed';
   // false: ไม่มีเกณฑ์ที่เทียบเฉลย server จึงไม่รันเฉลย (สถานะ pending ค้างไว้เฉยๆ)
   referenceNeeded: boolean;
+  // true: เฉลยที่บันทึกไว้ก่อน server รันเฉลยได้ ยังไม่มีใครสั่งรัน
+  referenceIdle: boolean;
   referenceError: string | null;
   referenceOutputs: ReferenceOutput[];
   warnings: string[];

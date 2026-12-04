@@ -109,6 +109,11 @@ export async function createLessonActivity(lessonId) {
     answerWorkflow: { version: 1, nodes: [start], edges: [] }, inputRefs: [], nodeStates: { 'input-1': 'editable' }, criteria: [], hasAnswer: false };
   return JSON.parse(JSON.stringify(activityStore[lessonId]));
 }
+export async function runReference(lessonId) {
+  window.__runs = (window.__runs || 0) + 1;
+  Object.assign(activityStore[lessonId], { referenceIdle: false, referenceStatus: 'pending' });
+  return JSON.parse(JSON.stringify(activityStore[lessonId]));
+}
 export async function keepReferenceFile(lessonId, nodeId, output) { window.__kept = [lessonId, nodeId, output]; }
 export async function deleteLessonActivity(lessonId) {
   delete activityStore[lessonId];
@@ -435,6 +440,18 @@ with sync_playwright() as p:
     ok("T8 done no errors", not errs, str(errs[:2]))
 
     pg, errs = page_for(user("user", True))
+    pg.add_init_script("window.__activityPatch = {referenceNeeded: true, referenceIdle: true, referenceStatus: 'pending', referenceError: null, referenceOutputs: []};")
+    pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
+    run_button = pg.get_by_role("button", name="รันเฉลย", exact=True)
+    ok("T8 เฉลยเก่า: ยังไม่ได้รัน มีปุ่ม ไม่มีไอคอนหมุน", "ยังไม่ได้รันเฉลย" in pg.inner_text('main') and run_button.count() == 1 and pg.locator('main .animate-spin').count() == 0)
+    pg.evaluate("window.__activityStore.l1.referenceStatus = 'failed'; window.__activityStore.l1.referenceIdle = false")
+    pg.wait_for_timeout(3600)
+    ok("T8 เฉลยเก่า: ไม่ poll", "ยังไม่ได้รันเฉลย" in pg.inner_text('main'))
+    run_button.click(); pg.wait_for_timeout(300)
+    ok("T8 กดรันเฉลยแล้วแสดงกำลังรัน", pg.evaluate("window.__runs") == 1 and "กำลังรันเฉลย" in pg.inner_text('main') and run_button.count() == 0)
+    ok("T8 idle no errors", not errs, str(errs[:2]))
+
+    pg, errs = page_for(user("user", True))
     pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
     ok("T8 ไม่มีเกณฑ์เทียบเฉลย: ไม่มีส่วนผลของเฉลย", "ผลของเฉลย" not in pg.inner_text('main'))
 
@@ -517,6 +534,13 @@ with sync_playwright() as p:
     pg.route("**/api/lessons/1/activity/reference/files", keep_api)
     pg.evaluate("import('/src/lib/learningApi.ts').then((api) => api.keepReferenceFile('1', 'n8', 'mask'))")
     ok("T8 learningApi ส่งคำขอเก็บไฟล์", kept == [("POST", {"node_id": "n8", "output": "mask"})], str(kept))
+    ran = []
+    def run_api(route, request):
+        ran.append(request.method)
+        route.fulfill(json={**manager, "reference_needed": True, "reference_idle": False})
+    pg.route("**/api/lessons/1/activity/reference/run", run_api)
+    got = pg.evaluate("import('/src/lib/learningApi.ts').then((api) => api.runReference('1'))")
+    ok("T8 learningApi ส่งคำขอรันเฉลย", ran == ["POST"] and got["referenceNeeded"] is True and got["referenceIdle"] is False, str(ran))
 
     import os as _o, sys as _s
     _o.environ["DATABASE_URL"] = "sqlite://"; _o.environ["AUTO_CREATE_TABLES"] = "false"

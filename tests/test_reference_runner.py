@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from server import reference_runner, utils_io
 from server import workflow_runner as runner
 from server.algos.detection import yolo_adapter
-from server.models import LessonActivity, LessonAsset, TrainingJob
+from server.models import AuditLog, LessonActivity, LessonAsset, TrainingJob
 from test_courses_api import set_course  # noqa: F401
 from test_lesson_assets import env  # noqa: F401  (a fixture)
 from test_templates_api import make_client
@@ -258,6 +258,110 @@ def test_a_server_restart_queues_the_unfinished_runs_again(lab, queued_reference
     assert queued_reference_runs == [row(lab).id]
 
 
+# ---- answers saved before the server ran them ----
+
+def old_answer(lab, queued, status="pending") -> None:
+    """An answer as a database from before T8 holds it: nobody recorded as its setter."""
+    set_answer(lab, small_answer(lab))
+    queued.clear()
+    with Session(lab["engine"]) as db:
+        found = db.scalar(select(LessonActivity))
+        found.answer_set_by, found.reference_status = None, status
+        db.commit()
+
+
+def run_now(lab, who="a"):
+    return lab["login"](who).post(f"{base(lab)}/reference/run")
+
+
+@pytest.mark.parametrize("status", ["pending", "running"])
+def test_an_old_answer_is_not_run_by_a_server_start(lab, queued_reference_runs, status):
+    old_answer(lab, queued_reference_runs, status)
+
+    with make_client(lab["engine"]):
+        pass
+
+    assert queued_reference_runs == []
+    assert row(lab).reference_status == "pending"
+    reference_runner.run_reference(row(lab).id)  # even if something queued it
+    assert row(lab).reference_status == "pending"
+    body = manager_view(lab)
+    assert (body["reference_needed"], body["reference_idle"]) == (True, True)
+
+
+def test_the_run_button_queues_once_as_the_caller(lab, queued_reference_runs):
+    old_answer(lab, queued_reference_runs)
+
+    first = run_now(lab, "admin")
+    again = run_now(lab)
+
+    assert (first.status_code, again.status_code) == (200, 200), (first.text, again.text)
+    assert (again.json()["reference_status"], again.json()["reference_idle"]) == ("pending", False)
+    assert queued_reference_runs == [row(lab).id]
+    assert row(lab).answer_set_by == lab["users"]["admin"].id  # the second press changed nothing
+    with Session(lab["engine"]) as db:
+        logged = list(db.scalars(select(AuditLog).where(AuditLog.action == "activity.reference_run")))
+        assert [(item.actor_id, item.target_type) for item in logged] == [
+            (lab["users"]["admin"].id, "lesson_activity")
+        ]
+    run_queued(queued_reference_runs)
+    assert row(lab).reference_status == "done", row(lab).reference_results
+
+    assert run_now(lab).json()["reference_status"] == "done"
+    assert queued_reference_runs == []
+
+
+def test_the_run_button_does_not_resubmit_a_running_answer_and_retries_a_failed_one(lab, queued_reference_runs):
+    set_answer(lab, small_answer(lab))
+    queued_reference_runs.clear()
+    for status in ("running", "pending"):
+        with Session(lab["engine"]) as db:
+            db.scalar(select(LessonActivity)).reference_status = status
+            db.commit()
+        assert run_now(lab).json()["reference_status"] == status
+    assert queued_reference_runs == []
+    with Session(lab["engine"]) as db:
+        found = db.scalar(select(LessonActivity))
+        found.reference_status, found.reference_results = "failed", {"error": "x"}
+        db.commit()
+
+    body = run_now(lab).json()
+
+    assert (body["reference_status"], body["reference_error"]) == ("pending", None)
+    assert queued_reference_runs == [row(lab).id]
+
+
+def test_the_run_button_does_nothing_when_no_criterion_needs_the_answer(lab, queued_reference_runs):
+    assert lab["login"]("a").post(base(lab)).status_code == 201
+
+    assert run_now(lab).status_code == 200
+
+    assert queued_reference_runs == [] and row(lab).answer_set_by is None
+
+
+def test_a_criteria_edit_that_queues_an_old_answer_records_who(lab, queued_reference_runs):
+    old_answer(lab, queued_reference_runs)
+    structure_only = [{"id": "s", "kind": "structure", "metric": "structure", "weight": 100}]
+    mask = {"id": "m", "kind": "mask", "metric": "iou", "node_type": "otsu", "weight": 100}
+    lab["login"]("a").put(base(lab), json={"criteria": structure_only})
+    assert queued_reference_runs == []
+
+    lab["login"]("a").put(base(lab), json={"criteria": [mask]})
+
+    assert queued_reference_runs == [row(lab).id]
+    assert row(lab).answer_set_by == lab["users"]["a"].id
+
+
+@pytest.mark.parametrize("who,expected", [("learner", 403), ("outsider", 403), ("b", 403), (None, 401)])
+def test_only_course_managers_run_the_answer(lab, queued_reference_runs, who, expected):
+    old_answer(lab, queued_reference_runs)
+
+    response = run_now(lab, who)
+
+    assert response.status_code == expected, response.text
+    assert queued_reference_runs == [] and row(lab).answer_set_by is None
+
+
 # ---- YOLO ----
 
 @pytest.fixture
@@ -439,7 +543,7 @@ def test_learners_never_see_reference_results(lab, queued_reference_runs, monkey
     run_queued(queued_reference_runs)
     found = row(lab)
     assert found.reference_status == outcome
-    secrets = ["reference/", "reference_results", "reference_error", "reference_outputs", "homography_matrix",
+    secrets = ["reference/", "reference_results", "reference_error", "reference_outputs", "reference_idle", "homography_matrix",
                "num_inliers", "secret-reason", found.reference_results["fingerprint"]]
     secrets += named_files(found.reference_results) if outcome == "done" else []
 

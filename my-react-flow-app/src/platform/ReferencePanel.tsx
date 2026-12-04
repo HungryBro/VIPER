@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { AlertTriangle, LoaderCircle } from 'lucide-react';
 
-import { keepReferenceFile } from '../lib/learningApi';
+import { keepReferenceFile, runReference } from '../lib/learningApi';
 import type { LessonActivityDetail, ReferenceOutputName } from './types';
 import { Button } from './ui';
 import { errorText } from './useLoaded';
@@ -12,13 +12,26 @@ const OUTPUT_LABEL: Record<ReferenceOutputName, string> = { image: 'ภาพ', 
 
 type Props = {
   lessonId: string;
-  activity: Pick<LessonActivityDetail, 'referenceStatus' | 'referenceError' | 'referenceOutputs'>;
+  activity: Pick<LessonActivityDetail, 'referenceIdle' | 'referenceStatus' | 'referenceError' | 'referenceOutputs'>;
+  onRan: (latest: LessonActivityDetail) => void;
 };
 
-export default function ReferencePanel({ lessonId, activity }: Props) {
+export default function ReferencePanel({ lessonId, activity, onRan }: Props) {
   const notify = useToast();
   const [keeping, setKeeping] = useState(false);
-  const { referenceStatus: status, referenceError: error, referenceOutputs: outputs } = activity;
+  const [starting, setStarting] = useState(false);
+  const { referenceIdle: idle, referenceStatus: status, referenceError: error, referenceOutputs: outputs } = activity;
+
+  const run = async () => {
+    setStarting(true);
+    try {
+      onRan(await runReference(lessonId));
+    } catch (failure) {
+      notify(errorText(failure, 'รันเฉลยไม่สำเร็จ'));
+    } finally {
+      setStarting(false);
+    }
+  };
 
   const keep = async (nodeId: string, output: ReferenceOutputName) => {
     setKeeping(true);
@@ -35,7 +48,15 @@ export default function ReferencePanel({ lessonId, activity }: Props) {
   return (
     <section className="panel">
       <h2>ผลของเฉลย</h2>
-      {(status === 'pending' || status === 'running') && (
+      {idle && (
+        <div className="criterion-actions">
+          <span className="muted small">ยังไม่ได้รันเฉลย</span>
+          <Button kind="secondary" type="button" disabled={starting} onClick={() => void run()}>
+            รันเฉลย
+          </Button>
+        </div>
+      )}
+      {!idle && (status === 'pending' || status === 'running') && (
         <p className="muted small flex items-center gap-2" role="status">
           <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
           กำลังรันเฉลย

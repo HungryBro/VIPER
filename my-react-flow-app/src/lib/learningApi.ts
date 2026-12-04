@@ -514,6 +514,7 @@ type RawActivityManagerView = {
   epoch_limit: number | null;
   reference_status: LessonActivityDetail['referenceStatus'];
   reference_needed: boolean;
+  reference_idle: boolean;
   reference_error: string | null;
   reference_outputs: { node_id: string; node_type: string; label: string; outputs: ReferenceOutputName[] }[];
   warnings: string[];
@@ -593,6 +594,7 @@ function toActivityDetail(raw: RawActivityManagerView): LessonActivityDetail {
     epochLimit: raw.epoch_limit,
     referenceStatus: raw.reference_status,
     referenceNeeded: raw.reference_needed,
+    referenceIdle: raw.reference_idle,
     referenceError: raw.reference_error,
     referenceOutputs: (raw.reference_outputs ?? []).map((item) => ({
       nodeId: item.node_id, nodeType: item.node_type, label: item.label, outputs: item.outputs,
@@ -682,6 +684,14 @@ export async function useAsLessonAnswer(lessonId: string, templateId: string): P
     const detail = (await response.clone().json().catch(() => null))?.detail;
     throw new Error(typeof detail?.message === 'string' ? detail.message : 'ใช้เป็นเฉลยไม่สำเร็จ');
   }
+  checkResponse(response, COURSE_ERRORS);
+  return toActivityDetail(await response.json());
+}
+
+// สั่งรันเฉลย (server ไม่รันซ้ำถ้าอยู่ในคิวหรือมีผลของเฉลยนี้แล้ว)
+export async function runReference(lessonId: string): Promise<LessonActivityDetail> {
+  const response = await courseFetch(`${lessonPath(lessonId)}/activity/reference/run`, { method: 'POST' });
+  if (response.status === 403 || response.status === 404) throw new AnswerAccessError(NO_DESIGN_ACCESS);
   checkResponse(response, COURSE_ERRORS);
   return toActivityDetail(await response.json());
 }

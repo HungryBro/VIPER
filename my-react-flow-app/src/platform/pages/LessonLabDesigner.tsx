@@ -409,7 +409,11 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
   const lessonTitle = lesson.data && !lesson.data.locked ? lesson.data.lesson.title : '';
 
   // T8: ถามผลรันเฉลยทุก 3 วินาทีเฉพาะตอนที่ยังไม่จบ อัปเดตเฉพาะช่องผล ฟอร์มที่กำลังแก้ไม่ถูกแตะ
-  const answerRunning = Boolean(activity?.referenceNeeded && (activity.referenceStatus === 'pending' || activity.referenceStatus === 'running'));
+  const answerRunning = Boolean(activity?.referenceNeeded && !activity.referenceIdle && (activity.referenceStatus === 'pending' || activity.referenceStatus === 'running'));
+  const applyReference = useCallback((latest: LessonActivityDetail) => {
+    const { referenceNeeded, referenceIdle, referenceStatus, referenceError, referenceOutputs } = latest;
+    setActivity((previous) => previous && { ...previous, referenceNeeded, referenceIdle, referenceStatus, referenceError, referenceOutputs });
+  }, []);
   useEffect(() => {
     if (!answerRunning) return;
     let active = true;
@@ -417,8 +421,7 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
       try {
         const latest = await getLessonActivity(lessonId);
         if (!active || !latest) return;
-        const { referenceNeeded, referenceStatus, referenceError, referenceOutputs } = latest;
-        setActivity((previous) => previous && { ...previous, referenceNeeded, referenceStatus, referenceError, referenceOutputs });
+        applyReference(latest);
       } catch {
         // ถามใหม่รอบถัดไป
       }
@@ -427,7 +430,7 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
       active = false;
       window.clearInterval(timer);
     };
-  }, [answerRunning, lessonId]);
+  }, [answerRunning, lessonId, applyReference]);
 
   const isDirty = Boolean(form && baseline && !sameForm(form, baseline));
   const blocker = useBlocker(isDirty);
@@ -652,7 +655,7 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
             />
           </section>
 
-          {activity.referenceNeeded && <ReferencePanel lessonId={lessonId} activity={activity} />}
+          {activity.referenceNeeded && <ReferencePanel lessonId={lessonId} activity={activity} onRan={applyReference} />}
 
           {SHOW_LESSON_LIBRARY_PICKER ? (
           <section className="panel">

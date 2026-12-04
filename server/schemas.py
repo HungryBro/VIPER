@@ -702,6 +702,7 @@ class ActivityManagerView(BaseModel):
     epoch_limit: int | None
     reference_status: str
     reference_needed: bool
+    reference_idle: bool
     reference_error: str | None
     reference_outputs: list[ReferenceOutput]
     warnings: list[str]

@@ -724,7 +724,8 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 - ขึ้นกับ: T7a, T7b · ขนาด: M
 - ข้อตัดสินใจ
   - เกณฑ์ `structure` ไม่นับเป็น "ต้องใช้ผลเฉลย"
-  - ผู้ตั้งเฉลยเก็บในคอลัมน์ใหม่ `lesson_activities.answer_set_by` (แถวเก่าใช้ `created_by`)
+  - ผู้ตั้งเฉลยเก็บในคอลัมน์ใหม่ `lesson_activities.answer_set_by`
+  - แถวเก่า (`answer_set_by` ว่าง) ไม่ถูกรันเอง แม้ตอน server เริ่ม: หน้าออกแบบแสดง "ยังไม่ได้รันเฉลย" ให้ผู้จัดการกด "รันเฉลย" (`POST .../activity/reference/run` รันในนามคนกด) หรือบันทึกเฉลยใหม่
   - เฉลยเทรนลงใน `outputs/private/runs/` ไม่เคยอยู่ใต้ `/static`; model ฐานต้องเป็นไฟล์ model ของบทหรือใต้ `models/`
   - เก็บ model ตรวจด้วย `torch_safe_load(safe_only=True)` ของ Ultralytics (`torch.load(weights_only=True)` เปล่าๆ เปิด checkpoint YOLO ไม่ได้)
   - timeout เมื่อไม่ตั้ง = 5 นาที จนกว่า T11 จะมีค่าของ admin

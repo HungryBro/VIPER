@@ -48,7 +48,7 @@ _ABSOLUTE_FOLDERS = re.compile(r"(?<![\w.-])/(?:[^/\s'\":]+/)+")
 class _Job:
     activity_id: int
     lesson_id: int
-    owner_id: Optional[int]
+    owner_id: int
     answer: dict
     fingerprint: str
     timeout_s: float
@@ -66,7 +66,9 @@ def _run_logged(activity_id: int) -> None:
 
 
 def requeue_interrupted() -> int:
-    """At startup: a run the last process left running or still waiting is queued again."""
+    """At startup: a run the last process left running or still waiting is queued again.
+    Only rows with answer_set_by were ever queued: older answers stay idle until a manager
+    runs them, so starting the server never trains anything nobody asked for."""
     with detection._job_db() as db:
         rows = list(db.scalars(select(LessonActivity).where(
             LessonActivity.deleted_at.is_(None), LessonActivity.reference_status.in_(("pending", "running"))
@@ -74,7 +76,7 @@ def requeue_interrupted() -> int:
         for row in rows:
             row.reference_status = "pending"
         db.commit()
-        waiting = [row.id for row in rows if needs_reference(row)]
+        waiting = [row.id for row in rows if row.answer_set_by is not None and needs_reference(row)]
     for activity_id in waiting:
         submit(activity_id)
     return len(waiting)
@@ -93,12 +95,17 @@ def _locked(db: Session, activity_id: int) -> Optional[LessonActivity]:
 def _claim(activity_id: int) -> Optional[_Job]:
     with detection._job_db() as db:
         activity = _locked(db, activity_id)
-        if activity is None or activity.reference_status != "pending" or not needs_reference(activity):
+        if (
+            activity is None
+            or activity.reference_status != "pending"
+            or activity.answer_set_by is None  # nobody to read files and train as
+            or not needs_reference(activity)
+        ):
             return None
         job = _Job(
             activity.id,
             activity.lesson_id,
-            activity.answer_set_by or activity.created_by,  # rows from before T8 have no setter
+            activity.answer_set_by,
             activity.answer_workflow,
             answer_fingerprint(activity),
             (activity.timeout_minutes or DEFAULT_TIMEOUT_MINUTES) * 60,
@@ -158,7 +165,7 @@ def _run(job: _Job, out_root: str, stored: list) -> dict:
     def resolve_input(reference: str) -> str:
         # A session per file: training can take hours and must not hold a transaction open.
         with detection._job_db() as db:
-            owner = db.get(User, job.owner_id) if job.owner_id else None
+            owner = db.get(User, job.owner_id)
             return runner.lesson_input_resolver(db, job.lesson_id, owner)(reference)
 
     results = runner.run_graph(
