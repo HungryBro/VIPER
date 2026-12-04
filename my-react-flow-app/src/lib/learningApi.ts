@@ -18,6 +18,9 @@ import type {
   ReferenceOutputName,
   LessonDraft,
   LessonLearnerActivity,
+  LessonSubmission,
+  MySubmissions,
+  SubmissionCriterionResult,
   Criterion,
   LearnerCriterion,
   NextHint,
@@ -800,6 +803,48 @@ export async function openNextHint(lessonId: string): Promise<NextHint> {
   if (response.status === 404) throw new AnswerAccessError('เปิดคำใบ้ไม่ได้: บทนี้ไม่มีคำใบ้หรือคุณไม่ได้ลงทะเบียน');
   checkResponse(response, COURSE_ERRORS);
   return (await response.json()) as NextHint;
+}
+
+// ---- ส่งงานและผลตรวจ ฝั่งผู้เรียน (T10a) ----
+function toLessonSubmission(raw: Record<string, any>): LessonSubmission {
+  // เลือกทีละช่อง: ผู้จัดการที่ลงทะเบียนด้วยจะได้ข้อมูลเกินจาก server แต่แผงของผู้เรียนไม่เก็บ
+  return {
+    id: String(raw.id),
+    activityVersion: raw.activity_version,
+    status: raw.status,
+    queueAheadRounds: raw.queue_ahead_rounds,
+    structurePct: raw.structure_pct,
+    totalPct: raw.total_pct,
+    score: raw.score,
+    maxScore: raw.max_score,
+    overridden: raw.overridden,
+    criteria: (raw.criteria as SubmissionCriterionResult[]).map(({ id, kind, weight, pct, raw: value, reason, warning }) => (
+      { id, kind, weight, pct, raw: value, reason, warning }
+    )),
+    failureReason: raw.failure_reason,
+    createdAt: raw.created_at,
+  };
+}
+
+export async function listMySubmissions(lessonId: string): Promise<MySubmissions> {
+  const response = await courseFetch(`${lessonPath(lessonId)}/submissions/mine`);
+  if (response.status === 404) throw new AnswerAccessError('บทนี้ยังไม่มี Lab หรือคุณไม่ได้ลงทะเบียนคอร์สนี้');
+  checkResponse(response, COURSE_ERRORS);
+  const raw = await response.json();
+  return {
+    bestId: raw.best_submission_id === null ? null : String(raw.best_submission_id),
+    items: (raw.submissions as Record<string, any>[]).map(toLessonSubmission),
+  };
+}
+
+// server ตรวจจาก draft ที่บันทึกไว้เอง: ผู้เรียกต้องบันทึก draft ให้เสร็จก่อน
+export async function submitLesson(lessonId: string): Promise<void> {
+  const response = await courseFetch(`${lessonPath(lessonId)}/submissions`, { method: 'POST' });
+  if (response.status === 403 || response.status === 404 || response.status === 409) {
+    const detail = (await response.clone().json().catch(() => null))?.detail;
+    throw new Error(response.status !== 404 && typeof detail === 'string' ? detail : 'ส่งงานไม่ได้: บทนี้ไม่มี Lab หรือคุณไม่ได้ลงทะเบียน');
+  }
+  checkResponse(response, COURSE_ERRORS);
 }
 
 // งานที่ส่ง เรียงล่าสุดก่อน: mine = ของตัวเอง, teaching = ของผู้เรียนในคอร์สที่ตัวเองสอน

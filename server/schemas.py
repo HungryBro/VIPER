@@ -787,6 +787,13 @@ class SubmissionView(BaseModel):
     graded_at: datetime | None
 
 
+class MySubmissions(BaseModel):
+    """A learner's own history of one Lab, newest first."""
+
+    best_submission_id: int | None
+    submissions: list[SubmissionView]
+
+
 class SubmissionDetail(SubmissionView):
     """For the course managers: also the work, the whole feedback and the override."""
 

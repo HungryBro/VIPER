@@ -8,22 +8,26 @@ import type { LessonLabContext } from '../types';
 import type { NextHint } from './types';
 import { RichContent } from './RichText';
 import { learnerSentence } from './criteria';
+import LessonSubmit from './LessonSubmit';
 import { draftStatusText, type DraftStatus } from './draftStatus';
 import './styles/LessonLabPanel.css';
-
-// ปุ่ม "ส่งงาน" ยังปิดอยู่จนถึง T10 (รูปแบบเดียวกับค่าคงที่ *_LATER ในหน้าอื่น)
-const SUBMIT_LATER = 'การส่งงานจะเปิดในระยะถัดไป';
 
 export default function LessonLabPanel({
   context,
   draftStatus,
   onHintOpened,
   onResolveStale,
+  onSaveDraft,
+  active,
 }: {
   context: LessonLabContext;
   draftStatus: DraftStatus;
   onHintOpened: (hint: NextHint) => void;
   onResolveStale: (choice: 'continue' | 'restart') => Promise<void>;
+  /** บันทึก draft ที่อยู่บน canvas ให้ถึง server ก่อนส่งงาน ; false = บันทึกไม่สำเร็จ */
+  onSaveDraft: () => Promise<boolean>;
+  /** false เมื่อออกจาก /lab (editor ยังอยู่แต่ซ่อน): หยุด poll */
+  active: boolean;
 }) {
   const panel = context.panel;
   const isPreview = context.mode === 'preview';
@@ -133,9 +137,15 @@ export default function LessonLabPanel({
             </button>
           )}
           {hintError && <div className="lesson-lab-panel-error" role="alert">{hintError}</div>}
-          <button type="button" className="lesson-lab-panel-button" disabled title={SUBMIT_LATER}>
-            ส่งงาน
-          </button>
+          <LessonSubmit
+            key={context.lessonId}
+            lessonId={context.lessonId}
+            preview={isPreview}
+            blocked={panel.staleDraft ? 'เลือกก่อนว่าจะเริ่มใหม่หรือทำต่อจากงานเดิม' : ''}
+            criteria={panel.criteria ?? []}
+            onSaveDraft={onSaveDraft}
+            active={active}
+          />
         </div>
       )}
     </aside>

@@ -1,0 +1,79 @@
+// ผลตรวจรายเกณฑ์ คะแนนรวม และค่าดิบ (T10) ใช้ทั้งแผงของผู้เรียนและหน้างานของผู้สอน
+// ประโยคของแต่ละเกณฑ์มาจากผู้เรียก: ผู้เรียนกับผู้สอนเห็นข้อความต่างกัน
+import { METRIC_LABELS } from './criteria';
+import { percentText, rawText } from './submissionText';
+import type { CriterionMetric } from './types';
+import './styles/SubmissionScores.css';
+
+export type ScoreRow = {
+  id: string;
+  label: string;
+  metric?: CriterionMetric;
+  pct: number;
+  raw: number | string | null;
+  reason: string | null;
+  warning: string | null;
+};
+
+const level = (pct: number) => (pct >= 85 ? 'high' : pct >= 50 ? 'mid' : 'low');
+
+export default function SubmissionScores({
+  structurePct,
+  totalPct,
+  score,
+  maxScore,
+  overridden,
+  rows,
+}: {
+  structurePct: number | null;
+  totalPct: number | null;
+  score: number | null;
+  maxScore: number;
+  overridden: boolean;
+  rows: ScoreRow[];
+}) {
+  const measured = rows.filter((row) => row.raw !== null);
+  return (
+    <div className="submission-scores">
+      {structurePct !== null && <div>โครงสร้าง {percentText(structurePct)}</div>}
+      {rows.length > 0 && (
+        <ul>
+          {rows.map((row) => (
+            <li key={row.id} data-level={level(row.pct)}>
+              <div className="submission-scores-line">
+                <span>{row.label}</span>
+                <span>{percentText(row.pct)}</span>
+              </div>
+              <div className="submission-scores-bar" aria-hidden="true">
+                <div style={{ width: `${Math.min(100, Math.max(0, row.pct))}%` }} />
+              </div>
+              {row.reason && <div>{row.reason}</div>}
+              {row.warning && <div>คำเตือน: {row.warning}</div>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {score !== null && (
+        <div className="submission-scores-total">
+          <strong>
+            {totalPct !== null && `รวม ${percentText(totalPct)} → `}คะแนน {score}/{maxScore}
+          </strong>
+          {overridden && <span className="submission-scores-badge">ผู้สอนแก้คะแนน</span>}
+        </div>
+      )}
+      {measured.length > 0 && (
+        <details>
+          <summary>ดูรายละเอียด</summary>
+          <dl>
+            {measured.map((row) => (
+              <div key={row.id}>
+                <dt>{row.label}{row.metric && ` (${METRIC_LABELS[row.metric]})`}</dt>
+                <dd>{rawText(row.raw)}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
+    </div>
+  );
+}

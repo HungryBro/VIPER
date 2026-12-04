@@ -14,6 +14,7 @@ from ..auth import require_active_user, utc_now
 from ..database import get_db
 from ..models import Course, LessonActivity, Submission, User
 from ..schemas import (
+    MySubmissions,
     RegradeResult,
     ScoreOverride,
     SubmissionBrief,
@@ -182,6 +183,30 @@ def create_submission(
     grading_runner.submit()
     db.refresh(row)
     return _learner_view(db, row)
+
+
+@router.get("/lessons/{lesson_id}/submissions/mine", response_model=MySubmissions)
+def my_submissions(
+    lesson_id: int,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    lesson, course = _get_visible_lesson(db, lesson_id, user)
+    activity = _live_activity(db, lesson.id)
+    if activity is None or _active_enrollment(db, course.id, user) is None:
+        raise _activity_not_found()
+    rows = list(db.scalars(
+        select(Submission)
+        .where(Submission.activity_id == activity.id, Submission.user_id == user.id, Submission.deleted_at.is_(None))
+        .order_by(Submission.id.desc())
+    ))
+    # Of equal marks the first one reached keeps the badge.
+    scored = [row for row in rows if row.score is not None]
+    best = max(scored, key=lambda row: (row.score, -row.id), default=None)
+    return MySubmissions(
+        best_submission_id=best.id if best else None,
+        submissions=[_learner_view(db, row) for row in rows],
+    )
 
 
 @router.get("/submissions/{submission_id}", response_model=None)

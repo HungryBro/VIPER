@@ -339,6 +339,55 @@ def test_nobody_else_can_read_or_change_a_submission(lab, queued_reference_runs)
         assert view(lab, submission_id, who).json()["user_name"] == "learner"
 
 
+# ---- a learner's own history ----
+
+def mine(lab, who="learner"):
+    return lab["login"](who).get(f"/api/lessons/{lab['lesson']}/submissions/mine")
+
+
+def test_my_history_is_only_mine_newest_first_and_marks_the_best(lab, queued_reference_runs, inline):
+    setup(lab, queued_reference_runs)
+    enroll_second(lab)
+    theirs = hand_in(lab, who="outsider")
+    assert mine(lab).json() == {"best_submission_id": None, "submissions": []}
+    save_draft(lab)
+    first = submit(lab).json()["id"]  # no otsu: 0
+    second = hand_in(lab)  # 10
+    third = hand_in(lab)  # 10 again: the badge stays on the second
+    grade_all()
+
+    body = mine(lab).json()
+
+    assert [item["id"] for item in body["submissions"]] == [third, second, first]
+    assert theirs not in [item["id"] for item in body["submissions"]]
+    assert body["best_submission_id"] == second
+    assert [item["id"] for item in mine(lab, "outsider").json()["submissions"]] == [theirs]
+
+
+def test_my_history_is_404_without_an_enrollment(lab, queued_reference_runs):
+    setup(lab, queued_reference_runs)
+    hand_in(lab)
+
+    for who in ("outsider", "b", "a"):
+        assert mine(lab, who).status_code == 404
+    assert mine(lab, None).status_code == 401
+
+
+def test_my_history_tells_no_reference_value_or_hidden_node(lab, queued_reference_runs, inline):
+    criteria = [{"id": "m", "kind": "mask", "metric": "iou", "node_type": "otsu", "weight": 100}]
+    setup(lab, queued_reference_runs, criteria=criteria)
+    save_draft(lab)
+    submit(lab)
+    grade_all()
+
+    response = mine(lab)
+
+    item = response.json()["submissions"][0]
+    assert item["criteria"][0]["reason"] == submission_routes.MISSING_NODE
+    assert "otsu" not in response.text
+    assert not {"workflow", "feedback", "auto_score", "override_reason", "override_score", "user_id"} & set(item)
+
+
 # ---- scores ----
 
 def test_the_best_attempt_counts_and_an_override_replaces_its_own_attempt(lab, queued_reference_runs, inline):

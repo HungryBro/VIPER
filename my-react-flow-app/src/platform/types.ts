@@ -305,3 +305,34 @@ export type LessonDraft = {
 };
 
 export type NextHint = { index: number; hint: string; opened: number; total: number };
+
+// ---- งานที่ส่ง (SubmissionView ใน server/schemas.py, T10) ----
+export type SubmissionStatus = 'queued' | 'running' | 'done' | 'failed';
+
+/** ผลรายเกณฑ์ฝั่งผู้เรียน: raw คือค่าที่วัดจากงานของตัวเอง ไม่มีค่าอ้างอิงหรือเป้าหมาย */
+export type SubmissionCriterionResult = {
+  id: string;
+  kind: CriterionKind;
+  weight: number;
+  pct: number;
+  raw: number | string | null;
+  reason: string | null;
+  warning: string | null;
+};
+
+export type LessonSubmission = {
+  id: string;
+  activityVersion: number;
+  status: SubmissionStatus;
+  queueAheadRounds: number | null;
+  structurePct: number | null;
+  totalPct: number | null;
+  score: number | null;
+  maxScore: number;
+  overridden: boolean;
+  criteria: SubmissionCriterionResult[];
+  failureReason: string | null;
+  createdAt: string;
+};
+
+export type MySubmissions = { bestId: string | null; items: LessonSubmission[] };

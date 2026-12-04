@@ -1,0 +1,57 @@
+/* ผลตรวจ (T10): ใช้ทั้งในแผงของ Lab และในกล่องของผู้สอน จึงรับสีตัวอักษรจากที่ที่วาง */
+.submission-scores {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.submission-scores ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.submission-scores-line,
+.submission-scores-total {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.submission-scores-bar {
+  height: 6px;
+  margin: 2px 0;
+  border-radius: 3px;
+  background: color-mix(in srgb, currentColor 15%, transparent);
+  overflow: hidden;
+}
+.submission-scores-bar div {
+  height: 100%;
+  background: #dc2626;
+}
+.submission-scores li[data-level='mid'] .submission-scores-bar div {
+  background: #ca8a04;
+}
+.submission-scores li[data-level='high'] .submission-scores-bar div {
+  background: #16a34a;
+}
+.submission-scores-badge {
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 11px;
+}
+.submission-scores summary {
+  min-height: 32px;
+  align-content: center;
+  cursor: pointer;
+}
+.submission-scores dl {
+  margin: 0;
+}
+.submission-scores dd {
+  margin: 0 0 4px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

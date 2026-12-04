@@ -116,7 +116,7 @@ export function criterionSentence(item: { kind: CriterionKind; nodeType: string 
 }
 
 // ประโยคของผู้เรียน: server ส่งมาแค่ kind กับ metric จึงไม่มีทางแสดงค่าหรือไฟล์เป้าหมาย
-export function learnerSentence(item: LearnerCriterion): string {
+export function learnerSentence(item: Pick<LearnerCriterion, 'kind'>): string {
   const sentences: Record<CriterionKind, string> = {
     image: 'ภาพผลลัพธ์ใกล้เคียงที่กำหนด',
     mask: 'พื้นที่ที่แบ่งได้ตรงกับที่กำหนด',

@@ -195,6 +195,22 @@ export async function openNextHint() {
   window.__hintCalls += 1;
   return { index: Math.min(window.__hintCalls, 2) - 1, hint: 'ใบ้ข้อ ' + window.__hintCalls, opened: Math.min(window.__hintCalls, 2), total: 2 };
 }
+// ---- ส่งงานและผลตรวจ (T10a): เทสต์เปลี่ยน window.__subs เองเพื่อจำลองคิว ----
+window.__subs = [];
+window.__best = null;
+window.__mineCalls = 0;
+window.__submits = [];
+export async function listMySubmissions() {
+  window.__mineCalls += 1;
+  return JSON.parse(JSON.stringify({ bestId: window.__best, items: window.__subs }));
+}
+export async function submitLesson(lessonId) {
+  window.__submits.push({ lessonId, puts: window.__draftPuts.length });
+  window.__subs.unshift({
+    id: String(window.__submits.length), activityVersion: 1, status: 'queued', queueAheadRounds: 2, structurePct: 62.5,
+    totalPct: null, score: null, maxScore: 10, overridden: false, criteria: [], failureReason: null, createdAt: '2026-12-04T08:00:00Z',
+  });
+}
 export async function listSubmissions(scope) { return page([{ ...sub, learnerName: scope }]); }
 export async function listReviews() { return page([{ submissionId: 's1', score: 70, rubric: [{ label: 'Server rubric', max: 70, score: 70 }], feedback: 'ok', at: '2026-11-01T00:00:00Z', reviewerId: '1', reviewerName: 'T' }]); }
 export async function listGrades() { return page([]); }
@@ -525,6 +541,14 @@ with sync_playwright() as p:
       await api.updateLessonActivity('1', { criteria: got.criteria });
       return got.criteria[0];
     }""")
+    # T10a: learningApi ตัวจริงเก็บเฉพาะช่องของผู้เรียน แม้ server จะส่งมาเกิน
+    extra = {"id": 3, "lesson_id": 1, "activity_version": 1, "status": "done", "queue_ahead_rounds": None, "structure_pct": None,
+             "result_pct": 50, "total_pct": 50, "score": 5, "max_score": 10, "overridden": False, "best_score": 5, "failure_reason": None,
+             "created_at": "", "graded_at": "", "workflow": {"secret": 1}, "criteria": [
+                 {"id": "k", "kind": "mask", "weight": 100, "pct": 50, "raw": 0.6, "reason": None, "warning": None, "target": "secret"}]}
+    pg.route("**/api/lessons/1/submissions/mine", lambda r, q: r.fulfill(json={"best_submission_id": 3, "submissions": [extra]}))
+    mapped = pg.evaluate("import('/src/lib/learningApi.ts').then((api) => api.listMySubmissions('1'))")
+    ok("T10a learningApi ของผู้เรียนไม่เก็บช่องที่เกิน", mapped["bestId"] == "3" and mapped["items"][0]["maxScore"] == 10 and "secret" not in json.dumps(mapped), json.dumps(mapped)[:300])
     ok("T6c learningApi อ่านและส่ง criteria ครบทุกช่อง", back["targetAssetId"] == "7" and puts == [{"criteria": [raw]}], str(puts)[:300])
 
     kept = []
@@ -609,7 +633,7 @@ with sync_playwright() as p:
     ok("T6 แท็บชื่อ 'บท: บทที่ 1'", pg.get_by_text("บท: บทที่ 1").count() >= 1)
     panel = pg.locator('.lesson-lab-panel')
     ok("T6 แท็บบทมีแผงโจทย์", panel.count() == 1 and "โจทย์ทดสอบ" in panel.inner_text(), panel.inner_text() if panel.count() else "")
-    ok("T6 แผงโจทย์ ปุ่มส่งงานปิดพร้อม title", panel.get_by_role("button", name="ส่งงาน").is_disabled() and panel.get_by_role("button", name="ส่งงาน").get_attribute("title") == "การส่งงานจะเปิดในระยะถัดไป")
+    ok("T6 แผงโจทย์ ปุ่มส่งงานเปิดใช้ได้ (T10a)", panel.get_by_role("button", name="ส่งงาน").is_enabled() and panel.get_by_role("button", name="ส่งงาน").get_attribute("title") is None)
     ok("T6 มี 5 โหนด (4 starter + YOLO Train) ตาม draft", pg.locator('.react-flow__node').count() == 5, str(pg.locator('.react-flow__node').count()))
 
     # คลังถูกกรองตาม allowed_node_types
@@ -655,6 +679,58 @@ with sync_playwright() as p:
     ok("T6 แท็บบทไม่มีปุ่มเก็บ Template และเก็บเฉลย", pg.get_by_role("button", name="เก็บ Template").count() == 0 and pg.get_by_role("button", name="เก็บเฉลย").count() == 0)
     ok("T6 lesson tab no errors", not errs, str(errs[:3]))
 
+    # ---- T10a: ส่งงาน คิว ผลตรวจ และประวัติ ----
+    send = panel.get_by_role("button", name="ส่งงาน")
+    result = panel.get_by_role("region", name="ผลการส่งงาน")
+    dialogs = []
+    answer = {"ok": False}
+    pg.on("dialog", lambda d: (dialogs.append(d.message), d.accept() if answer["ok"] else d.dismiss()))
+    puts_before = pg.evaluate("window.__draftPuts.length")
+    send.click(); pg.wait_for_timeout(500)
+    ok("T10a ส่งงานมีกล่องยืนยัน กดยกเลิกแล้วไม่ส่งและไม่บันทึก", len(dialogs) == 1 and pg.evaluate("window.__submits.length") == 0 and pg.evaluate("window.__draftPuts.length") == puts_before)
+    answer["ok"] = True
+    send.click(); pg.wait_for_timeout(700)
+    submits = pg.evaluate("window.__submits")
+    ok("T10a บันทึก draft เสร็จก่อนส่ง", len(submits) == 1 and submits[0] == {"lessonId": "l1", "puts": puts_before + 1}, str(submits))
+    ok("T10a queued แสดงคิวที่เหลือและโครงสร้างทันที", "รอคิวตรวจเหลืออีก 2 คิว" in result.inner_text() and "โครงสร้าง 62.5%" in result.inner_text(), result.inner_text())
+    ok("T10a ระหว่างรอ ปุ่มส่งงานปิด", send.is_disabled())
+    pg.evaluate("Object.assign(window.__subs[0], { status: 'running', queueAheadRounds: null })"); pg.wait_for_timeout(3500)
+    ok("T10a running แสดงกำลังตรวจพร้อมไอคอนหมุน", "กำลังตรวจ" in result.inner_text() and result.locator('.animate-spin').count() == 1, result.inner_text())
+    DONE = """Object.assign(window.__subs[0], { status: 'done', totalPct: 79, score: 8, criteria: [
+      { id: 'c-align', kind: 'align', weight: 70, pct: 84.96, raw: 'inf', reason: null, warning: 'ปรับขนาดภาพให้เท่าภาพอ้างอิง' },
+      { id: 'n', kind: 'count', weight: 30, pct: 0, raw: null, reason: 'ไม่พบโหนดผลลัพธ์ที่เกณฑ์นี้ตรวจ', warning: null },
+      { id: 'c-structure', kind: 'structure', weight: 0, pct: 62.5, raw: 62.5, reason: null, warning: null },
+    ] }); window.__best = window.__subs[0].id;"""
+    pg.evaluate(DONE); pg.wait_for_timeout(3500)
+    text = result.inner_text()
+    ok("T10a done แสดงรายเกณฑ์ % เหตุผล คำเตือน และคะแนนรวม", all(w in text for w in ("ภาพจัดตำแหน่งได้ตรงกับที่กำหนด", "84.9%", "คำเตือน: ปรับขนาดภาพ", "ไม่พบโหนดผลลัพธ์", "รวม 79% → คะแนน 8/10")), text)
+    ok("T10a เกณฑ์น้ำหนัก 0 ไม่แสดง และแถบสีตามช่วง", result.locator('li').count() == 2 and [li.get_attribute("data-level") for li in result.locator('li').all()] == ["mid", "low"])
+    result.locator('summary').click(); pg.wait_for_timeout(200)
+    ok("T10a ค่าดิบอยู่ใน ดูรายละเอียด", "∞" in result.locator('details').inner_text() and "PSNR (dB)" in result.locator('details').inner_text(), result.locator('details').inner_text())
+    calls = pg.evaluate("window.__mineCalls"); pg.wait_for_timeout(3500)
+    ok("T10a ตรวจเสร็จแล้วหยุด poll", pg.evaluate("window.__mineCalls") == calls)
+    history = panel.locator('.lesson-submit-history li')
+    ok("T10a ประวัติครั้งที่ 1 มีป้ายคะแนนดีที่สุด", history.count() == 1 and "คะแนนดีที่สุด" in history.nth(0).inner_text())
+    send.click(); pg.wait_for_timeout(700)
+    pg.evaluate(DONE.replace("totalPct: 79, score: 8", "totalPct: 90, score: 10")); pg.wait_for_timeout(3500)
+    ok("T10a ส่งใหม่ดีขึ้น ป้ายคะแนนดีที่สุดย้าย", history.count() == 2 and "คะแนนดีที่สุด" in history.nth(0).inner_text() and "คะแนนดีที่สุด" not in history.nth(1).inner_text(), str(history.all_inner_texts()))
+    history.nth(1).get_by_role("button").click(); pg.wait_for_timeout(300)
+    ok("T10a เลือกดูครั้งก่อนจากประวัติได้", "คะแนน 8/10" in result.inner_text())
+    send.click(); pg.wait_for_timeout(700)
+    pg.evaluate("Object.assign(window.__subs[0], { status: 'failed', structurePct: null, failureReason: 'ใช้เวลาตรวจเกิน 5 นาที' })"); pg.wait_for_timeout(3500)
+    ok("T10a failed แสดงข้อความและเหตุผล", "ตรวจไม่สำเร็จ กรุณาส่งใหม่อีกครั้ง" in result.inner_text() and "ใช้เวลาตรวจเกิน 5 นาที" in result.inner_text(), result.inner_text())
+    pg.evaluate("Object.assign(window.__subs[1], { overridden: true, score: 6 })")
+    send.click(); pg.wait_for_timeout(700)
+    history.nth(2).get_by_role("button").click(); pg.wait_for_timeout(300)
+    ok("T10a คะแนนที่ถูกแก้มีป้าย ผู้สอนแก้คะแนน", "ผู้สอนแก้คะแนน" in result.inner_text() and "คะแนน 6/10" in result.inner_text(), result.inner_text())
+    # ออกจาก /lab ขณะยังมีงานรอคิว: หยุด poll ; กลับมาแล้วโหลดใหม่
+    pg.locator('a[href="/"]').first.click(); pg.wait_for_timeout(500)
+    calls = pg.evaluate("window.__mineCalls"); pg.wait_for_timeout(4000)
+    ok("T10a ออกจาก /lab แล้วหยุด poll", "/lab" not in pg.url and pg.evaluate("window.__mineCalls") == calls, pg.url)
+    pg.go_back(); pg.wait_for_timeout(1500)
+    ok("T10a กลับเข้า /lab โหลดผลใหม่", pg.evaluate("window.__mineCalls") > calls)
+    ok("T10a lesson tab no errors", not errs, str(errs[:3]))
+
     # โหมดเฉลยยังอัปโหลดได้ และไม่มีแผงโจทย์
     pg.evaluate("""import('/src/platform/labBridge.ts').then(m => m.labBridge.pushAnswer({
       template: { name: 'x', workflow: { version: 1, nodes: [{ id: 'a1', type: 'image-input', position: { x: 0, y: 0 }, data: { label: 'IMG' } }], edges: [] } },
@@ -681,6 +757,7 @@ with sync_playwright() as p:
     ok("T6 พรีวิวมี 4 โหนดของผู้เรียน", pg.locator('.react-flow__node').count() == 4, str(pg.locator('.react-flow__node').count()))
     ok("T6 พรีวิวแผงมีป้ายพรีวิวและคำใบ้ทั้งหมด", "พรีวิว" in panel.inner_text() and "ใบ้ A" in panel.inner_text() and "ใบ้ B" in panel.inner_text() and "โจทย์จากผู้สอน" in panel.inner_text())
     ok("T6 พรีวิวไม่มีปุ่มดูคำใบ้ถัดไป", panel.get_by_role("button", name="ดูคำใบ้ถัดไป").count() == 0)
+    ok("T10a พรีวิวส่งงานไม่ได้และไม่ถามผลการส่ง", panel.get_by_role("button", name="ส่งงาน").is_disabled() and pg.evaluate("window.__mineCalls") == 0)
     pg.locator('.react-flow__node[data-id="n4"]').click(position={"x": 3, "y": 3}); pg.wait_for_timeout(150)
     pg.keyboard.press("Backspace"); pg.wait_for_timeout(4500)
     ok("T6 พรีวิวแก้แล้วไม่เรียก PUT draft และไม่เรียก hints/next", pg.evaluate("window.__draftPuts.length") == 0 and pg.evaluate("window.__hintCalls") == 0)
@@ -784,6 +861,7 @@ with sync_playwright() as p:
     pg, errs, keep_reqs = lesson_page(STALE)
     panel = pg.locator('.lesson-lab-panel')
     ok("T6 draft เก่าแสดงแถบแจ้ง (v1 → v2) พร้อมสองปุ่ม", "ผู้สอนแก้ Lab นี้แล้ว (v1 → v2)" in panel.inner_text() and panel.get_by_role("button", name="เริ่มใหม่จากโจทย์ล่าสุด").count() == 1 and panel.get_by_role("button", name="ทำต่อจากงานเดิม").count() == 1, panel.inner_text()[:120])
+    ok("T10a draft เก่าที่ยังไม่เลือก ส่งงานไม่ได้", panel.get_by_role("button", name="ส่งงาน").is_disabled())
     ok("T6 คำใบ้ที่เปิดไว้แสดงอยู่ก่อนเลือก", "ใบ้ที่เปิดแล้ว" in panel.inner_text())
     panel.get_by_role("button", name="ทำต่อจากงานเดิม").click(); pg.wait_for_timeout(800)
     puts = pg.evaluate("window.__draftPuts")

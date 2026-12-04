@@ -133,3 +133,33 @@
   gap: 8px;
   padding: 2px 0;
 }
+
+/* ส่งงานและผลตรวจ (T10a) */
+.lesson-submit,
+.lesson-submit-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lesson-submit-waiting {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.lesson-submit-history ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lesson-submit-history .lesson-lab-panel-button {
+  width: 100%;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  font-weight: 400;
+}
+.lesson-submit-history .lesson-lab-panel-button[aria-pressed='true'] {
+  border-color: var(--lab-blue);
+}
