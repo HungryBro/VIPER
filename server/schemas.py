@@ -662,6 +662,22 @@ class ActivityLearnerView(BaseModel):
     criteria: list[LearnerCriterion]
 
 
+class ReferenceOutput(BaseModel):
+    """A node of the answer run whose picture or model can be kept as a lesson file (T8)."""
+
+    node_id: str
+    node_type: str
+    label: str
+    outputs: list[Literal["image", "mask", "model"]]
+
+
+class ReferenceFileKeep(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    node_id: str = Field(min_length=1, max_length=200)
+    output: Literal["image", "mask", "model"]
+
+
 class ActivityManagerView(BaseModel):
     role: Literal["manager"] = "manager"
     lesson_id: int
@@ -685,6 +701,9 @@ class ActivityManagerView(BaseModel):
     timeout_minutes: int | None
     epoch_limit: int | None
     reference_status: str
+    reference_needed: bool
+    reference_error: str | None
+    reference_outputs: list[ReferenceOutput]
     warnings: list[str]
     criteria: list[Criterion]
     has_answer: bool

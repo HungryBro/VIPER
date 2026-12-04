@@ -118,7 +118,7 @@ def fail_interrupted_jobs() -> int:
         return len(jobs)
 
 
-def _run_training_job(job_id: str, request: "YOLOTrainReq") -> None:
+def _run_training_job(job_id: str, request: "YOLOTrainReq", out_root: Optional[str] = None) -> None:
     def is_cancel_requested() -> bool:
         with _cancel_flags_lock:
             return _cancel_flags.get(job_id, False)
@@ -139,7 +139,7 @@ def _run_training_job(job_id: str, request: "YOLOTrainReq") -> None:
     try:
         result = yolo_adapter.train(
             dataset_yaml=request.dataset_yaml,
-            out_root=OUT,
+            out_root=out_root or OUT,  # the answer run (T8) keeps its model out of /static
             model_path=request.model_path,
             epochs=request.epochs,
             image_size=request.image_size,

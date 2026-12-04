@@ -323,6 +323,8 @@ class LessonActivity(Base):
     version = Column(Integer, nullable=False, default=1, server_default="1")
     reference_status = Column(String(16), nullable=False, default="pending", server_default="pending")
     reference_results = Column(NULLABLE_JSON, nullable=True)
+    # Who saved the current answer: the answer run (T8) reads files and trains as this user.
+    answer_set_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     deleted_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())

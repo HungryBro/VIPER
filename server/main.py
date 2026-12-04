@@ -27,6 +27,7 @@ from .routers import (
 
 from .database import SessionLocal, engine, get_db
 from . import models
+from . import reference_runner
 from .official_templates import ensure_official_template_records
 
 
@@ -107,6 +108,7 @@ def _ensure_lesson_activity_columns(bind: Engine | None = None) -> None:
         ("lesson_activities", "answer_copied_at", "TIMESTAMP WITH TIME ZONE"),
         ("lesson_activities", "criteria", "JSONB" if bind.dialect.name == "postgresql" else "JSON"),
         ("lesson_assets", "hidden_from_learners", "BOOLEAN NOT NULL DEFAULT FALSE"),
+        ("lesson_activities", "answer_set_by", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),
     ):
         if table in tables and column not in {c["name"] for c in inspector.get_columns(table)}:
             with bind.begin() as connection:
@@ -128,6 +130,10 @@ async def lifespan(_: FastAPI):
         detection.fail_interrupted_jobs()
     except SQLAlchemyError:
         pass  # no training_jobs table yet: nothing was ever running
+    try:
+        reference_runner.requeue_interrupted()  # answer runs the last process did not finish (T8)
+    except SQLAlchemyError:
+        pass  # no lesson_activities table yet
     yield
 
 

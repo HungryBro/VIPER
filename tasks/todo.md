@@ -711,18 +711,30 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 - หมายเหตุ แตก dataset zip: ทำเมื่อมีโหนดหรือผู้เรียกที่ใช้ไฟล์ dataset ของบท (เพดานจริงระหว่างแตก 2 GB / 20,000 ไฟล์ + กัน zip slip ตามผลตรวจ T1)
 - ยังไม่ได้ตรวจ: รันบน GPU, หลายงานพร้อมกันจาก thread, model จากงานเทรนจริงผ่านหน้าเว็บ (เทสต์ใช้สำเนา `models/shapes-best.pt`), ไม่มีเพดานจำนวนภาพใน dataset หรือค่า class ใน y_true (endpoint เดิมก็ไม่มี)
 
-### [ ] T8 รันเฉลยและเก็บไฟล์จากผลรัน
+### [x] T8 รันเฉลยและเก็บไฟล์จากผลรัน
 - เกณฑ์รับ
-  - [ ] ~~(จาก T3) คัดลอกไฟล์ input ของเฉลยเข้า lesson_assets~~ ตัดออกตาม plan ข้อ 34: input ของเฉลยเป็นไฟล์ของบทตั้งแต่ T3b แล้ว ให้ตรวจแค่ว่าทุก input_refs ชี้ไฟล์ของบทที่ยังไม่ถูกลบก่อนรันเฉลย ถ้าไม่ใช่ ให้ reference_status = failed พร้อมเหตุผล
-  - [ ] รันเฉลยเฉพาะเมื่อมีเกณฑ์ `source = answer` (Lab ที่ไม่มีเฉลยหรือใช้แต่ไฟล์เป้าหมาย/ตัวเลขข้ามขั้นนี้)
-  - [ ] (จาก T7b) ส่ง `resolve_model(โหนด train, dataset_yaml ที่สร้างในการรันนั้น) -> (path ของ weights, {"map": ...})` ให้ `run_graph` เพื่อเทรนหรือใช้ model ของเฉลยเอง
-  - [ ] (จาก T7) ผลที่ต้องเก็บถาวร (ผลอ้างอิงของเฉลย) ย้ายเข้า `storage/` ด้วย `store_bytes`
-  - [ ] เมื่อกำหนดหรืออัปเดตเฉลย ระบบเข้าคิวรันเฉลยด้วยตัวรันจาก T7 ถ้าเฉลยมี YOLO Train ให้เทรนจริงครั้งเดียว แล้วเก็บ `reference_results` ตาม version
-  - [ ] สถานะ `pending/running/done/failed` แสดงในหน้าออกแบบเป็น "กำลังตรวจ" พร้อมไอคอนหมุน และ poll ทุก 3 วินาที
-  - [ ] ปุ่ม "เก็บเป็นไฟล์ของบท" ใช้กับผลรันเฉลยที่เป็น model หรือภาพ แล้วสร้าง `LessonAsset` (source=`answer_run`) ได้ทั้งผู้สอนและ admin ส่วน model `.pt` ถูกโหลดด้วย `weights_only=True` เสมอ
-  - [ ] ถ้า activity ใช้ model จากไฟล์ของบท ผู้เรียนเลือกได้ในโหนด Detect/Grad-CAM/Evaluation
-  - [ ] เทสต์: อัปเดตเฉลยแล้วสถานะกลับเป็น pending, เก็บ model เป็นไฟล์ได้, ผู้เรียนเรียก endpoint เก็บไฟล์ไม่ได้ (403) และผลรันเฉลยเปิดผ่าน `/static` ไม่ได้
+  - [x] ~~(จาก T3) คัดลอกไฟล์ input ของเฉลยเข้า lesson_assets~~ ตัดออกตาม plan ข้อ 34: ตรวจแค่ว่าทุก input_refs ชี้ไฟล์ของบทที่ยังไม่ถูกลบก่อนรันเฉลย ถ้าไม่ใช่ reference_status = failed พร้อมเหตุผล
+  - [x] รันเฉลยเฉพาะเมื่อมีเกณฑ์ `source = answer` (Lab ที่ไม่มีเฉลยหรือใช้แต่ไฟล์เป้าหมาย/ตัวเลขข้ามขั้นนี้)
+  - [x] (จาก T7b) ส่ง `resolve_model` ให้ `run_graph`: เทรนโมเดลของเฉลยจริงครั้งเดียวผ่านกลไกงานเทรนเดิม (แถว `training_jobs` ของผู้ตั้งเฉลย) เวลาเทรนไม่นับใน timeout
+  - [x] (จาก T7) ผลอ้างอิงย้ายเข้า `storage/reference/` ด้วย `store_bytes` แล้วลบ `out_root`
+  - [x] เมื่อกำหนดหรืออัปเดตเฉลย เข้าคิว background thread เดียว (`server/reference_runner.py`) ผลผูกกับ `answer_fingerprint` ไม่ผูกกับ version; รีสตาร์ตแล้วงานค้างเข้าคิวใหม่
+  - [x] สถานะในหน้าออกแบบ: "กำลังรันเฉลย" พร้อมไอคอนหมุน poll ทุก 3 วินาที, failed พร้อมเหตุผล
+  - [x] ปุ่ม "เก็บเป็นไฟล์ของบท" (`POST /api/lessons/{id}/activity/reference/files`) สำหรับภาพ, mask, model; source=`answer_run`
+  - [x] เทสต์: `tests/test_reference_runner.py` + `ui_checks_phase3` (ย้อนโค้ดแล้วเทสต์จับได้: สิทธิ์เก็บไฟล์ และผลอ้างอิงไม่ออกทาง `/static`/API ผู้เรียน)
 - ขึ้นกับ: T7a, T7b · ขนาด: M
+- ข้อตัดสินใจ
+  - เกณฑ์ `structure` ไม่นับเป็น "ต้องใช้ผลเฉลย"
+  - ผู้ตั้งเฉลยเก็บในคอลัมน์ใหม่ `lesson_activities.answer_set_by` (แถวเก่าใช้ `created_by`)
+  - เฉลยเทรนลงใน `outputs/private/runs/` ไม่เคยอยู่ใต้ `/static`; model ฐานต้องเป็นไฟล์ model ของบทหรือใต้ `models/`
+  - เก็บ model ตรวจด้วย `torch_safe_load(safe_only=True)` ของ Ultralytics (`torch.load(weights_only=True)` เปล่าๆ เปิด checkpoint YOLO ไม่ได้)
+  - timeout เมื่อไม่ตั้ง = 5 นาที จนกว่า T11 จะมีค่าของ admin
+  - fingerprint รวมตำแหน่งโหนดใน answer_workflow: บันทึกเฉลยที่แค่ย้ายโหนดก็รันใหม่
+- ยังไม่ได้ตรวจ: เทรนจริง (เทสต์จำลอง), PostgreSQL จริง (ALTER ตรวจด้วย SQLite), เบราว์เซอร์กับ server จริง, รันเฉลยพร้อมกับงานของผู้ใช้อื่นหลาย thread
+
+### [ ] T8b ผู้เรียนเลือก model จากไฟล์ของบท
+- เกณฑ์รับ
+  - [ ] ถ้า activity ใช้ model จากไฟล์ของบท ผู้เรียนเลือกได้ในโหนด Detect/Grad-CAM/Evaluation (runner รองรับฝั่ง server แล้วใน `_allowed_model` เหลือ UI ของโหนด และ endpoint ประมวลผลของหน้าเว็บที่รับเฉพาะ `models/` กับงานเทรน)
+- ขึ้นกับ: T8 · ขนาด: S
 
 ### [ ] T9 ★ คิวตรวจและการคิดคะแนน
 - เกณฑ์รับ

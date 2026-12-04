@@ -99,10 +99,10 @@ def lesson_input_resolver(db: Session, lesson_id: int, owner: Optional[User]) ->
     return resolve
 
 
-def _training_map(run_dir) -> dict:
+def _training_map(run_dir, root: Optional[str] = None) -> dict:
     """{"map": mAP50-95 (else mAP50) of the last epoch}, from a training run of this app;
     empty when it cannot be read (grading then scores it 0 with its own reason)."""
-    root = str(yolo_adapter.allowed_model_roots()[1])
+    root = root or str(yolo_adapter.allowed_model_roots()[1])
     if not isinstance(run_dir, str):
         return {}
     results = os.path.join(run_dir, "results.csv")
@@ -477,14 +477,14 @@ def _yolo_train(run: _Run, node: dict) -> NodeOutput:
     return NodeOutput(node["type"], model_path=model, metrics=metrics)
 
 
-def _allowed_model(run: _Run, value) -> str:
+def _allowed_model(resolve_input: Callable[[str], str], value) -> str:
     """A model named in a payload: a model file of the lesson that its owner may open, or one
     bundled under models/. Any other path or alias (which would be downloaded) is refused."""
     if not isinstance(value, str):
         raise ValueError(MODEL_REFUSED)
     value = value.strip()
     if _asset_id_in(value) is not None:
-        path = run.resolve_input(value)
+        path = resolve_input(value)
         if not path.endswith(".pt"):  # uploads never are: only the server stores a model
             raise ValueError(MODEL_REFUSED)
         return path
@@ -512,8 +512,8 @@ def _yolo_model(run: _Run, node: dict, manual) -> str:
             return used
         named = _text(_payload(parent).get("best_model_path")) or _text(_payload(parent).get("model_path"))
         if named:
-            return _allowed_model(run, named)
-    return _allowed_model(run, _text(manual) or yolo_adapter.DEFAULT_MODEL)
+            return _allowed_model(run.resolve_input, named)
+    return _allowed_model(run.resolve_input, _text(manual) or yolo_adapter.DEFAULT_MODEL)
 
 
 def _number(value) -> float:
@@ -728,7 +728,8 @@ def run_graph(
     out of time, checked between nodes: a node that is running is not interrupted).
 
     resolve_model(train node, dataset yaml built in this run) -> (weights path, metrics) gives
-    the model of each YOLO Train node; without it such a node is an error."""
+    the model of each YOLO Train node; without it such a node is an error. Time spent inside
+    it (the answer run trains there) does not count towards timeout_s."""
     deadline = time.monotonic() + timeout_s
     # A folder of its own: the adapters reuse any result file they find, whoever made it.
     if not _is_inside(out_root, utils_io.PRIVATE_CACHE_DIR):
@@ -755,7 +756,15 @@ def run_graph(
         names = ", ".join(_node_name(nodes[node_id]) for node_id in dict.fromkeys(exc.args[1]))
         raise WorkflowError(f"กราฟมีวงวน: {names}") from exc
 
-    run = _Run(nodes, edges, out_root, resolve_input, resolve_model)
+    def untimed_model(node: dict, dataset_yaml: Optional[str]) -> tuple[str, dict]:
+        nonlocal deadline
+        started = time.monotonic()
+        try:
+            return resolve_model(node, dataset_yaml)
+        finally:
+            deadline += time.monotonic() - started
+
+    run = _Run(nodes, edges, out_root, resolve_input, untimed_model if resolve_model else None)
 
     def check_time() -> None:
         if time.monotonic() > deadline:

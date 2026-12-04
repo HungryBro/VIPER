@@ -5,6 +5,7 @@ view is built field by field (_learner_view) and never by removing fields from t
 manager view.
 """
 import copy
+import hashlib
 import json
 import re
 
@@ -34,6 +35,9 @@ from ..schemas import (
     DraftUpdate,
     DraftView,
     LearnerCriterion,
+    LessonAssetPublic,
+    ReferenceFileKeep,
+    ReferenceOutput,
 )
 from .courses import (
     _active_enrollment,
@@ -330,6 +334,60 @@ def _criteria(activity: LessonActivity) -> list[dict]:
     return criteria
 
 
+# ---- the reference results of the answer (todo T8; server/reference_runner.py runs it) ----
+
+
+def answer_fingerprint(activity: LessonActivity) -> str:
+    """Reference results belong to the answer, not to the version (a criteria edit adds one)."""
+    text = json.dumps([activity.answer_workflow, activity.input_refs], sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def needs_reference(activity: LessonActivity) -> bool:
+    # A structure criterion compares the graphs themselves: nothing has to run for it.
+    return _has_answer(activity) and any(
+        item["source"] == "answer" and item["kind"] != "structure" for item in _criteria(activity)
+    )
+
+
+def _forget_reference(activity: LessonActivity) -> dict | None:
+    """Back to pending unless the stored results are this very answer's. Returns what was
+    forgotten, so its files can be removed after the commit."""
+    stored = activity.reference_results
+    if activity.reference_status == "done" and (stored or {}).get("fingerprint") == answer_fingerprint(activity):
+        return None
+    activity.reference_status = "pending"
+    activity.reference_results = None
+    return stored
+
+
+def _after_reference_change(activity: LessonActivity, forgotten: dict | None) -> None:
+    """Call after the commit: remove the old files and queue the run when criteria need it."""
+    from .. import reference_runner  # late: it imports this router
+
+    reference_runner.delete_reference_files(forgotten)
+    if activity.reference_status == "pending" and needs_reference(activity):
+        reference_runner.submit(activity.id)
+
+
+def _reference_outputs(activity: LessonActivity) -> list[ReferenceOutput]:
+    """What a manager may keep as a lesson file. Never the storage keys or the values."""
+    if activity.reference_status != "done":
+        return []
+    labels = {node["id"]: node["data"].get("label") or node["type"] for node in activity.answer_workflow["nodes"]}
+    outputs = []
+    for node_id, result in (activity.reference_results or {}).get("nodes", {}).items():
+        files = result["files"]
+        names = [name for name in ("image", "mask", "model") if name in files]
+        if "mask" in names and files["mask"] == files.get("image"):
+            names.remove("mask")  # otsu: its picture is the mask
+        if names:
+            outputs.append(ReferenceOutput(
+                node_id=node_id, node_type=result["type"], label=labels.get(node_id, node_id), outputs=names,
+            ))
+    return outputs
+
+
 def _warnings(activity: LessonActivity) -> list[str]:
     """Types of hidden answer nodes that learners cannot add, so cannot rebuild the answer,
     then one message for each criterion whose node is gone from the answer."""
@@ -425,6 +483,9 @@ def _manager_view(activity: LessonActivity) -> ActivityManagerView:
         timeout_minutes=activity.timeout_minutes,
         epoch_limit=_epoch_limit(activity.answer_workflow),
         reference_status=activity.reference_status,  # never the raw reference_results
+        reference_needed=needs_reference(activity),
+        reference_error=(activity.reference_results or {}).get("error") if activity.reference_status == "failed" else None,
+        reference_outputs=_reference_outputs(activity),
         warnings=_warnings(activity),
         criteria=_criteria(activity),
         has_answer=_has_answer(activity),
@@ -568,14 +629,15 @@ def set_answer(
     activity.answer_workflow = answer
     activity.criteria = criteria
     activity.input_refs = input_refs_of(answer)
-    activity.reference_status = "pending"  # todo T8 runs the answer
-    activity.reference_results = None
+    activity.answer_set_by = user.id
+    forgotten = _forget_reference(activity)
     db.flush()
     _touch(course)
     _audit(db, user, request, "activity.answer_update", activity,
            {"template_id": template.id, "version": activity.version})
     db.commit()
     db.refresh(activity)
+    _after_reference_change(activity, forgotten)
     return _manager_view(activity)
 
 
@@ -634,6 +696,7 @@ def update_activity(
         if value != (current[field] if field in current else getattr(activity, field))
     }
     if changes:
+        needed_before = needs_reference(activity)
         for field, value in changes.items():
             setattr(activity, field, value)
         for asset in targets:
@@ -643,9 +706,29 @@ def update_activity(
         activity.updated_at = utc_now()  # otherwise the version moves only with the answer
         _touch(course)
         _audit(db, user, request, "activity.update", activity, {"fields": list(changes)})
+        # Only criteria that start to need the answer's results run it: other edits never do.
+        starts_needing = "criteria" in changes and not needed_before and needs_reference(activity)
+        forgotten = _forget_reference(activity) if starts_needing else None
         db.commit()
         db.refresh(activity)
+        if starts_needing:
+            _after_reference_change(activity, forgotten)
     return _manager_view(activity)
+
+
+@router.post("/reference/files", response_model=LessonAssetPublic, status_code=status.HTTP_201_CREATED)
+def keep_reference_file(
+    lesson_id: int,
+    payload: ReferenceFileKeep,
+    request: Request,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    """Copy a picture or model of the answer run into the lesson's files (course managers)."""
+    from .. import reference_runner  # late: it imports this router
+
+    _, _, activity = _managed(db, lesson_id, user)
+    return reference_runner.keep_file(db, activity, payload.node_id, payload.output, user, request)
 
 
 @router.delete("", response_model=ActivityDeleted)

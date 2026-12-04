@@ -22,3 +22,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]  # = project root
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def queued_reference_runs(monkeypatch):
+    """Saving an answer queues a run on a background thread (todo T8). Tests collect the
+    activity ids here instead and call reference_runner.run_reference themselves."""
+    from server import reference_runner
+
+    queued: list[int] = []
+    monkeypatch.setattr(reference_runner, "submit", queued.append)
+    return queued
+
