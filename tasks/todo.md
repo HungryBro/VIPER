@@ -680,24 +680,31 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 
 ## ระยะ 3: ตรวจงานอัตโนมัติ
 
-### [ ] T7 ★ ตัวรันกราฟบน server
+### [x] T7a ★ ตัวรันกราฟบน server: แกนกลางและโหนดที่ไม่ใช่ YOLO
 - เกณฑ์รับ
-  - [ ] โมดูลใหม่ `server/workflow_runner.py` รับ WorkflowDocument แล้ว topological sort และรันทีละโหนดด้วยฟังก์ชันเดียวกับ router เดิมตามที่ spike ใน T0 พบ คืนผลรายโหนด (ค่าตัวเลข, path ของภาพ หรือ error)
-  - [ ] รองรับทุกชนิดในกลุ่มที่เปิดอยู่ ชนิดที่ไม่รองรับต้องได้ error ชัดเจน ไม่ข้ามเงียบ
-  - [ ] input อ่านจากไฟล์ของบทเท่านั้นเมื่อรันในบริบทของบท
+  - [x] `server/workflow_runner.py`: `run_graph` topological sort, เรียก adapter ด้วย `out_root` แยกต่อการรันใต้ `outputs/private/`, ไม่เขียนตาราง `results`, คืน `NodeOutput` รายโหนด (path บนดิสก์และค่าที่ T9 ใช้)
+  - [x] รองรับ image-input, sift, orb, bfmatcher, flannmatcher, homography-align, affine-align, otsu, snake, brisque, psnr, ssim · surf ได้ error ชัดเจน · save-* ข้าม · ชนิดอื่น error พร้อมชื่อโหนด
+  - [x] input อ่านจากไฟล์ของบทเท่านั้น ตรวจสิทธิ์ของเจ้าของ workflow (`lesson_input_resolver`) ก่อน `materialize`
+  - [x] timeout เช็กระหว่างโหนด ("เกินเวลา")
+  - [x] กัน cache ของ feature ข้ามคน (out_root ต้องใหม่และว่าง) มีเทสต์ภาพชื่อซ้ำ
+  - [x] กติกาจาก TypeScript ที่ใช้ใน T7a (พารามิเตอร์ FLANN, default ของ affine และ `nodeDefaults.json`, psnr/ssim ใช้ preview, ปฏิเสธ parent ที่ไม่ใช่ภาพ) พร้อมเทสต์
+  - [x] เทสต์: SIFT→FLANN และ ORB→BF ได้ค่าตาม T0, กราฟวน, โหนดผิดพลาด, เกินเวลา, ลำดับ topological, ข้อมูลรั่ว (`tests/test_workflow_runner.py`)
+- ข้อตัดสินใจ
+  - โหนดใดผิดพลาด = ทั้งการรันล้ม (`WorkflowError`) ไม่คืนผลบางส่วน
+  - FLANN: `cv2.setRNGSeed(0)` ก่อน match ทำให้ผลคงที่ (ทดลอง 200 รอบ) ผลบนหน้าเว็บยังแกว่งเหมือนเดิมเพราะไม่ได้ตั้ง seed ที่ router
+  - กติกา `''` → 0 ของ `detection.tsx` เป็นของ YOLO ย้ายใน T7b
+- ยังไม่ได้ตรวจ: รันหลายงานพร้อมกันจาก thread, affine/otsu/snake/quality ยังไม่ได้เทียบค่ากับหน้าเว็บ
+- ผู้เรียก (T8/T9): สร้าง `out_root` ด้วย `new_run_dir()` และลบเองหลังเก็บผลที่ต้องการ
+
+### [ ] T7b ★ ตัวรันกราฟบน server: YOLO, evaluation และ dataset zip
+- เกณฑ์รับ
+  - [ ] รองรับ multi-image-input, yolo-dataset, yolo-train, yolo-detect, yolo-gradcam, detection-evaluation, classification-evaluation (ครบทุกชนิดในกลุ่มที่เปิดอยู่)
   - [ ] YOLO Train ไม่เทรน ใช้ model จาก `training_jobs` ที่ตรวจเจ้าของและบทแล้ว
-  - [ ] รองรับ timeout (หยุดแล้วคืนเหตุผล "เกินเวลา")
-  - [ ] ผลภาพเขียนลง `outputs/private/` (out_root ของ adapter หรือ handler) แล้วผลที่ต้องเก็บถาวร (ผลอ้างอิงของเฉลย) ย้ายเข้า `storage/` ด้วย `store_bytes`
-  - [ ] input จากไฟล์ของบทใช้ `materialize(key)` ก่อนส่งให้ handler
-  - [ ] (จากผลตรวจ T1) แตก dataset zip ด้วยเพดานจริงระหว่างแตก (นับไบต์ที่เขียนจริง ไม่เชื่อขนาดที่ zip ระบุ) ไม่เกิน 2 GB และ 20,000 ไฟล์ แล้วหยุดพร้อมลบไฟล์ที่แตกไปแล้วเมื่อเกิน
-  - [ ] กัน cache ของ feature ข้ามคน: ปิด cache ระหว่างตรวจ หรือใส่ path เต็มเข้า key และมีเทสต์ภาพชื่อซ้ำต่างโฟลเดอร์
-  - [ ] ย้ายกติกาที่อยู่ใน TypeScript มาเป็น Python พร้อมเทสต์ (การแปลงพารามิเตอร์ FLANN และการเลือก model ของ YOLO Detect/Grad-CAM ตามผลตรวจ T0)
-  - [ ] เทสต์:
-    - ORB → BFMatcher → Homography และ Image → YOLO Detect ได้ผลตรงกับ spike
-    - กรณีโหนดผิดพลาด, เกินเวลา, model ของคนอื่น และกราฟวน (cycle)
-    - กราฟที่ลำดับตามชนิดโหนด (แบบหน้าเว็บ) ต่างจากลำดับ topological ต้องรันตามเส้นเชื่อม
-- ไฟล์: `server/workflow_runner.py`, `server/routers/*` (ถ้าต้องแยกฟังก์ชันออกจาก handler ห้ามเปลี่ยน API เดิม), `tests/test_workflow_runner.py`
-- ขึ้นกับ: T6 · ขนาด: L (เสี่ยงสูงสุด ถ้าต้องแก้ router เกิน 3 ไฟล์ ให้หยุดถาม)
+  - [ ] แตก dataset zip ด้วยเพดานจริงระหว่างแตก (นับไบต์ที่เขียนจริง ไม่เชื่อขนาดที่ zip ระบุ) ไม่เกิน 2 GB และ 20,000 ไฟล์ แล้วหยุดพร้อมลบไฟล์ที่แตกไปแล้วเมื่อเกิน
+  - [ ] ย้ายกติกาการเลือก model ของ YOLO Detect/Grad-CAM, csv และ `''` → 0 มาเป็น Python พร้อมเทสต์
+  - [ ] ผลที่ต้องเก็บถาวร (ผลอ้างอิงของเฉลย) ย้ายเข้า `storage/` ด้วย `store_bytes` (ทำร่วมกับ T8)
+  - [ ] เทสต์: Image → YOLO Detect ได้ผลตรงกับ spike, model ของคนอื่น
+- ขึ้นกับ: T7a · ขนาด: M
 
 ### [ ] T8 รันเฉลยและเก็บไฟล์จากผลรัน
 - เกณฑ์รับ
@@ -708,7 +715,7 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
   - [ ] ปุ่ม "เก็บเป็นไฟล์ของบท" ใช้กับผลรันเฉลยที่เป็น model หรือภาพ แล้วสร้าง `LessonAsset` (source=`answer_run`) ได้ทั้งผู้สอนและ admin ส่วน model `.pt` ถูกโหลดด้วย `weights_only=True` เสมอ
   - [ ] ถ้า activity ใช้ model จากไฟล์ของบท ผู้เรียนเลือกได้ในโหนด Detect/Grad-CAM/Evaluation
   - [ ] เทสต์: อัปเดตเฉลยแล้วสถานะกลับเป็น pending, เก็บ model เป็นไฟล์ได้, ผู้เรียนเรียก endpoint เก็บไฟล์ไม่ได้ (403) และผลรันเฉลยเปิดผ่าน `/static` ไม่ได้
-- ขึ้นกับ: T7 · ขนาด: M
+- ขึ้นกับ: T7a, T7b · ขนาด: M
 
 ### [ ] T9 ★ คิวตรวจและการคิดคะแนน
 - เกณฑ์รับ

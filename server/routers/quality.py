@@ -18,6 +18,13 @@ router = APIRouter()
 # picture columns for them instead of an empty cell.
 NO_PICTURE = "-"
 
+# Also the defaults of server/workflow_runner.py.
+SSIM_DEFAULTS = {
+    "data_range": 255, "win_size": 11, "gaussian_weights": True,
+    "sigma": 1.5, "use_sample_covariance": True, "K1": 0.01, "K2": 0.03,
+    "calculate_on_color": False,
+}
+
 
 def _record_metric(db: Session, node_type: str, parameters: dict, json_path: str, web_json_url: Optional[str]) -> Optional[int]:
     return record_result(
@@ -86,12 +93,7 @@ def quality_ssim(req: MetricReq, db: Session = Depends(get_db)):
     p1, p2 = _require_pair(req)
 
     params = req.params or {}
-    default_params = {
-        "data_range": 255, "win_size": 11, "gaussian_weights": True,
-        "sigma": 1.5, "use_sample_covariance": True, "K1": 0.01, "K2": 0.03,
-        "calculate_on_color": False,
-    }
-    final_params = {**default_params, **params}
+    final_params = {**SSIM_DEFAULTS, **params}
 
     with failures_as(400):
         result = compute_ssim(p1, p2, out_root=OUT, **final_params)

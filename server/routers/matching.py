@@ -65,19 +65,38 @@ class MatchReq(BaseModel):
     lsh_key_size: Optional[int] = 12
     lsh_multi_probe_level: Optional[int] = 1
 
+# The adapter calls are shared with server/workflow_runner.py, which has its own out_root.
+def bf_match(req: MatchReq, json_a_path: str, json_b_path: str, out_root: str) -> dict:
+    return bf_run(
+        json_a_path, json_b_path, out_root,
+        lowe_ratio=req.lowe_ratio,
+        ransac_thresh=req.ransac_thresh,
+        norm_override=req.norm_type,
+        cross_check=req.cross_check,
+        draw_mode=req.draw_mode,
+    )
+
+def flann_match(req: MatchReq, json_a_path: str, json_b_path: str, out_root: str) -> dict:
+    return flann_run(
+        json_a_path, json_b_path, out_root,
+        lowe_ratio=req.lowe_ratio,
+        ransac_thresh=req.ransac_thresh,
+        index_mode=req.index_mode,
+        kd_trees=req.kd_trees,
+        search_checks=req.search_checks,
+        lsh_table_number=req.lsh_table_number,
+        lsh_key_size=req.lsh_key_size,
+        lsh_multi_probe_level=req.lsh_multi_probe_level,
+        draw_mode=req.draw_mode,
+        max_draw=req.max_draw,
+    )
+
 @router.post("/bf")
 def match_bf(req: MatchReq, db: Session = Depends(get_db)):
     with failures_as(400, "BF Matcher failed: "):
         json_a_path = resolve_image_path(req.json_a)
         json_b_path = resolve_image_path(req.json_b)
-        result = bf_run(
-            json_a_path, json_b_path, OUT,
-            lowe_ratio=req.lowe_ratio,
-            ransac_thresh=req.ransac_thresh,
-            norm_override=req.norm_type,
-            cross_check=req.cross_check,
-            draw_mode=req.draw_mode,
-        )
+        result = bf_match(req, json_a_path, json_b_path, OUT)
 
         stats = result.get("matching_statistics", {})
         inliers = int(result.get("inliers", 0))
@@ -92,19 +111,7 @@ def match_flann(req: MatchReq, db: Session = Depends(get_db)):
     with failures_as(400, "FLANN Matcher failed: "):
         json_a_path = resolve_image_path(req.json_a)
         json_b_path = resolve_image_path(req.json_b)
-        result = flann_run(
-            json_a_path, json_b_path, OUT,
-            lowe_ratio=req.lowe_ratio,       
-            ransac_thresh=req.ransac_thresh,
-            index_mode=req.index_mode,
-            kd_trees=req.kd_trees,
-            search_checks=req.search_checks,
-            lsh_table_number=req.lsh_table_number,
-            lsh_key_size=req.lsh_key_size,
-            lsh_multi_probe_level=req.lsh_multi_probe_level,
-            draw_mode=req.draw_mode,
-            max_draw=req.max_draw,
-        )
+        result = flann_match(req, json_a_path, json_b_path, OUT)
 
         return _match_response(
             db, "FLANNBasedMatcher", "flann_match", result.get("flann_parameters_used", {}), result,
