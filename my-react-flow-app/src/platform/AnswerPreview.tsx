@@ -29,33 +29,37 @@ const GROUP_COLORS: Record<string, { border: string; title: string }> = {
 };
 const FALLBACK_COLORS = { border: '#4b5563', title: '#9ca3af' };
 
-type PreviewNodeData = { label: string; group: string; state: NodeState; onCycle: (id: string) => void };
+type PreviewNodeData = { label: string; group: string; state: NodeState; onCycle?: (id: string) => void };
 
 const PreviewNode = memo(({ id, data }: NodeProps<PreviewNodeData>) => {
-  const cycle = () => data.onCycle(id);
+  // ไม่มี onCycle = อ่านอย่างเดียว (workflow ที่ผู้เรียนส่ง, T10b): ไม่ใช่ปุ่มและไม่มีป้ายสถานะ
+  const readOnly = !data.onCycle;
+  const cycle = () => data.onCycle?.(id);
   const colors = GROUP_COLORS[data.group] ?? FALLBACK_COLORS;
   return (
     <div
-      role="button"
-      tabIndex={0}
-      aria-label={`${data.label}: ${STATUS_LABEL[data.state]} กดเพื่อเปลี่ยนสถานะ`}
+      role={readOnly ? undefined : 'button'}
+      tabIndex={readOnly ? undefined : 0}
+      aria-label={readOnly ? undefined : `${data.label}: ${STATUS_LABEL[data.state]} กดเพื่อเปลี่ยนสถานะ`}
       onClick={cycle}
       onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
+        if (!readOnly && (event.key === 'Enter' || event.key === ' ')) {
           event.preventDefault();
           cycle();
         }
       }}
       className={`answer-preview-node answer-preview-node--${data.state}`}
-      style={{ borderColor: colors.border }}
+      style={{ borderColor: colors.border, cursor: readOnly ? 'default' : undefined }}
     >
       {/* handle เริ่มต้นซ้าย/ขวา อ่านอย่างเดียว: ให้ React Flow วาดเส้นเชื่อมได้ ผู้ใช้ต่อเส้นเองไม่ได้ */}
       <Handle type="target" position={Position.Left} isConnectable={false} />
       <Handle type="source" position={Position.Right} isConnectable={false} />
       <div className="answer-preview-node-head" style={{ color: colors.title }}>{data.label}</div>
-      <div className="answer-preview-node-body">
-        <Badge tone={STATUS_TONE[data.state]}>{STATUS_LABEL[data.state]}</Badge>
-      </div>
+      {!readOnly && (
+        <div className="answer-preview-node-body">
+          <Badge tone={STATUS_TONE[data.state]}>{STATUS_LABEL[data.state]}</Badge>
+        </div>
+      )}
     </div>
   );
 });
@@ -74,8 +78,9 @@ export default function AnswerPreview({
 }: {
   nodes: PreviewWorkflowNode[];
   edges: PreviewWorkflowEdge[];
-  nodeStates: Record<string, NodeState>;
-  onCycle: (id: string) => void;
+  /** ไม่ส่งทั้งสองตัว = อ่านอย่างเดียว */
+  nodeStates?: Record<string, NodeState>;
+  onCycle?: (id: string) => void;
 }) {
   const nodes = useMemo<Node<PreviewNodeData>[]>(
     () =>
@@ -87,7 +92,7 @@ export default function AnswerPreview({
         data: {
           label: node.data?.label || nodeSpec(node.type)?.label || node.type || node.id,
           group: nodeSpec(node.type)?.group ?? '',
-          state: nodeStates[node.id] ?? 'hidden',
+          state: nodeStates ? (nodeStates[node.id] ?? 'hidden') : 'editable',
           onCycle,
         },
       })),
@@ -98,7 +103,7 @@ export default function AnswerPreview({
   // เส้นที่ต่อกับโหนดซ่อนเป็นเส้นประ
   const edges = useMemo<Edge[]>(
     () => rawEdges.map((edge, index) => {
-      const hiddenEnd = (nodeStates[edge.source] ?? 'hidden') === 'hidden' || (nodeStates[edge.target] ?? 'hidden') === 'hidden';
+      const hiddenEnd = !!nodeStates && ((nodeStates[edge.source] ?? 'hidden') === 'hidden' || (nodeStates[edge.target] ?? 'hidden') === 'hidden');
       return {
         ...defaultEdgeOptions,
         id: edge.id ?? `answer-preview-edge-${index}`,

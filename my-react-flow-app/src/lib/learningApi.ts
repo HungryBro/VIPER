@@ -19,6 +19,8 @@ import type {
   LessonDraft,
   LessonLearnerActivity,
   LessonSubmission,
+  LessonSubmissionList,
+  ManagedSubmission,
   MySubmissions,
   SubmissionCriterionResult,
   Criterion,
@@ -845,6 +847,80 @@ export async function submitLesson(lessonId: string): Promise<void> {
     throw new Error(response.status !== 404 && typeof detail === 'string' ? detail : 'ส่งงานไม่ได้: บทนี้ไม่มี Lab หรือคุณไม่ได้ลงทะเบียน');
   }
   checkResponse(response, COURSE_ERRORS);
+}
+
+// ---- งานที่ส่งของผู้สอน (T10b) ----
+async function managerCheck(response: Response, fallback: string): Promise<void> {
+  if (response.status === 403 || response.status === 404 || response.status === 409 || response.status === 422) {
+    const detail = (await response.clone().json().catch(() => null))?.detail;
+    throw new Error((response.status === 409 || response.status === 422) && typeof detail === 'string' ? detail : fallback);
+  }
+  checkResponse(response, COURSE_ERRORS);
+}
+
+const NO_SUBMISSIONS_ACCESS = 'คุณไม่มีสิทธิ์ดูงานที่ส่งของบทนี้ หรือบทนี้ไม่มี Lab แล้ว';
+const submissionPath = (id: string) => `/api/submissions/${encodeURIComponent(id)}`;
+
+export async function listLessonSubmissions(lessonId: string): Promise<LessonSubmissionList> {
+  const response = await courseFetch(`${lessonPath(lessonId)}/submissions`);
+  await managerCheck(response, NO_SUBMISSIONS_ACCESS);
+  const raw = await response.json();
+  return {
+    maxScore: raw.max_score,
+    learners: (raw.learners as Record<string, any>[]).map((learner) => ({
+      userId: String(learner.user_id),
+      userName: learner.user_name,
+      bestScore: learner.best_score,
+      attempts: learner.attempts,
+      lastSubmittedAt: learner.last_submitted_at,
+      submissions: (learner.submissions as Record<string, any>[]).map((item) => ({
+        id: String(item.id), status: item.status, score: item.score, activityVersion: item.activity_version, createdAt: item.created_at,
+      })),
+    })),
+  };
+}
+
+function toManagedSubmission(raw: Record<string, any>): ManagedSubmission {
+  if (raw.role !== 'manager') throw new Error(NO_SUBMISSIONS_ACCESS);
+  return {
+    id: String(raw.id),
+    userName: raw.user_name,
+    activityVersion: raw.activity_version,
+    status: raw.status,
+    workflow: raw.workflow,
+    structurePct: raw.structure_pct,
+    totalPct: raw.total_pct,
+    score: raw.score,
+    maxScore: raw.max_score,
+    autoScore: raw.auto_score,
+    overrideScore: raw.override_score,
+    overrideReason: raw.override_reason,
+    failureReason: raw.failure_reason,
+    criteria: raw.feedback?.criteria ?? [],
+    createdAt: raw.created_at,
+  };
+}
+
+export async function getManagedSubmission(id: string): Promise<ManagedSubmission> {
+  const response = await courseFetch(submissionPath(id));
+  await managerCheck(response, NO_SUBMISSIONS_ACCESS);
+  return toManagedSubmission(await response.json());
+}
+
+export async function overrideSubmissionScore(id: string, score: number, reason: string): Promise<ManagedSubmission> {
+  const response = await courseFetch(`${submissionPath(id)}/score`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ score, reason }),
+  });
+  await managerCheck(response, 'แก้คะแนนไม่สำเร็จ');
+  return toManagedSubmission(await response.json());
+}
+
+export async function regradeSubmissions(lessonId: string): Promise<number> {
+  const response = await courseFetch(`${lessonPath(lessonId)}/submissions/regrade`, { method: 'POST' });
+  await managerCheck(response, 'สั่งตรวจใหม่ไม่สำเร็จ');
+  return (await response.json()).queued;
 }
 
 // งานที่ส่ง เรียงล่าสุดก่อน: mine = ของตัวเอง, teaching = ของผู้เรียนในคอร์สที่ตัวเองสอน

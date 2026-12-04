@@ -20,6 +20,7 @@ import {
   AnswerAccessError,
   createLessonActivity,
   deleteLessonActivity,
+  listLessonSubmissions,
   getAnswerTemplate,
   getCourse,
   getLesson,
@@ -311,7 +312,10 @@ function UpdateFromTemplateModal({
   );
 }
 
-function RemoveLabModal({ onClose, onConfirm }: { onClose: () => void; onConfirm: () => Promise<void> }) {
+function RemoveLabModal({ lessonId, onClose, onConfirm }: { lessonId: string; onClose: () => void; onConfirm: () => Promise<void> }) {
+  // นับไม่ได้ (โหลดไม่สำเร็จ) ก็ยังเอา Lab ออกได้ แค่ไม่แสดงตัวเลข
+  const submissions = useLoaded(() => listLessonSubmissions(lessonId), 'โหลดจำนวนงานที่ส่งไม่สำเร็จ');
+  const count = submissions.data?.learners.reduce((total, learner) => total + learner.attempts, 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const confirm = async () => {
@@ -328,7 +332,7 @@ function RemoveLabModal({ onClose, onConfirm }: { onClose: () => void; onConfirm
     <Modal title="เอา Lab ออกจากบทนี้" onClose={onClose}>
       <div className="modal-body">
         <p>ผู้เรียนจะไม่เห็น Lab ของบทนี้ งานที่ส่งแล้วจะยังเก็บไว้</p>
-        {/* T9: แสดงจำนวนงานที่ส่งแล้ว */}
+        {count !== undefined && <p>มีงานที่ส่งแล้ว {count} งาน</p>}
         {error && <div className="validation-message" role="alert">{error}</div>}
       </div>
       <div className="modal-actions">
@@ -844,7 +848,7 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
           onConfirm={confirmUpdateFromTemplate}
         />
       )}
-      {removingLab && <RemoveLabModal onClose={() => setRemovingLab(false)} onConfirm={confirmRemove} />}
+      {removingLab && <RemoveLabModal lessonId={lessonId} onClose={() => setRemovingLab(false)} onConfirm={confirmRemove} />}
     </div>
   );
 }

@@ -211,6 +211,29 @@ export async function submitLesson(lessonId) {
     totalPct: null, score: null, maxScore: 10, overridden: false, criteria: [], failureReason: null, createdAt: '2026-12-04T08:00:00Z',
   });
 }
+// ---- งานที่ส่งของผู้สอน (T10b) ----
+const managed = (id, score) => ({
+  id, userName: 'ผู้เรียน ก', activityVersion: 1, status: 'done',
+  workflow: { version: 1, nodes: answerNodes.slice(0, 3).map((n, i) => ({ ...n, position: { x: i * 240, y: 0 } })), edges: [answerEdges[0]] },
+  structurePct: null, totalPct: score * 10, score, maxScore: 10, autoScore: score, overrideScore: null, overrideReason: null, failureReason: null,
+  criteria: [{ id: 'c-align', kind: 'align', metric: 'corner_px', weight: 100, pct: score * 10, raw: 12.5, reason: 'เหตุผลเต็มของผู้สอน', warning: null }],
+  createdAt: '2026-12-04T08:0' + id + ':00Z',
+});
+window.__managed = { 1: managed('1', 5), 2: managed('2', 8) };
+window.__overrides = [];
+window.__regrades = 0;
+export async function listLessonSubmissions() {
+  const all = Object.values(window.__managed);
+  return { maxScore: 10, learners: [{ userId: '9', userName: 'ผู้เรียน ก', bestScore: Math.max(...all.map((s) => s.score)), attempts: all.length, lastSubmittedAt: all[1].createdAt,
+    submissions: all.map((s) => ({ id: s.id, status: s.status, score: s.score, activityVersion: 1, createdAt: s.createdAt })) }] };
+}
+export async function getManagedSubmission(id) { return JSON.parse(JSON.stringify(window.__managed[id])); }
+export async function overrideSubmissionScore(id, score, reason) {
+  window.__overrides.push({ id, score, reason });
+  Object.assign(window.__managed[id], { score, overrideScore: score, overrideReason: reason });
+  return JSON.parse(JSON.stringify(window.__managed[id]));
+}
+export async function regradeSubmissions() { window.__regrades += 1; return 2; }
 export async function listSubmissions(scope) { return page([{ ...sub, learnerName: scope }]); }
 export async function listReviews() { return page([{ submissionId: 's1', score: 70, rubric: [{ label: 'Server rubric', max: 70, score: 70 }], feedback: 'ok', at: '2026-11-01T00:00:00Z', reviewerId: '1', reviewerName: 'T' }]); }
 export async function listGrades() { return page([]); }
@@ -507,6 +530,52 @@ with sync_playwright() as p:
     ok("T6c 409 แสดงข้อความจาก server", "ต้องซ่อนจากผู้เรียนเสมอ" in pg.inner_text('body') and files.get_by_text("ซ่อนจากผู้เรียน", exact=True).count() == 2)
     ok("T6c asset no errors", not errs, str(errs[:2]))
 
+    # ---- T10b: หน้างานที่ส่งของผู้สอน ----
+    pg, errs = page_for(user("user", True))
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    buttons = pg.locator('[aria-label^="งานที่ส่งของ"]')
+    ok("T10b ปุ่มงานที่ส่งมีเฉพาะบทที่มี Lab", buttons.count() == 1 and buttons.get_attribute("aria-label") == "งานที่ส่งของ บทที่ 1")
+    buttons.click(); pg.wait_for_timeout(700)
+    modal = pg.locator('.modal')
+    row = modal.locator('tbody tr')
+    ok("T10b ตารางผู้เรียน คะแนนดีที่สุด จำนวนครั้ง", row.count() == 1 and all(w in row.inner_text() for w in ("ผู้เรียน ก", "8/10", "2")), row.inner_text())
+    modal.get_by_role("button", name="ผู้เรียน ก").click(); pg.wait_for_timeout(900)
+    work = modal.get_by_role("region", name="งานที่เลือก")
+    text = work.inner_text()
+    ok("T10b เปิดครั้งล่าสุด: เกณฑ์เป็นประโยคของผู้สอน เหตุผลเต็ม คะแนนอัตโนมัติ", all(w in text for w in ("ภาพจัดตำแหน่งได้ตรงกับเฉลย", "น้ำหนัก 100%", "เหตุผลเต็มของผู้สอน", "คะแนนอัตโนมัติ: 8", "คะแนน 8/10")), text)
+    ok("T10b workflow อ่านอย่างเดียว: 3 โหนด ไม่ใช่ปุ่ม ไม่มีป้ายสถานะ", work.locator('.answer-preview-node').count() == 3 and work.locator('.answer-preview-node[role="button"]').count() == 0 and work.locator('.answer-preview .badge').count() == 0)
+    work.get_by_role("button", name="แก้คะแนน").click(); pg.wait_for_timeout(200)
+    save = work.get_by_role("button", name="บันทึกคะแนน")
+    work.get_by_label("คะแนนใหม่ (เต็ม 10)").fill("9")
+    ok("T10b แก้คะแนนต้องมีเหตุผล", save.is_disabled())
+    work.get_by_label("เหตุผล").fill("   ")
+    ok("T10b เหตุผลที่มีแต่ช่องว่างไม่นับ", save.is_disabled())
+    work.get_by_label("เหตุผล").fill("ดูงานแล้ว")
+    work.get_by_label("คะแนนใหม่ (เต็ม 10)").fill("11")
+    ok("T10b คะแนนเกินเต็มบันทึกไม่ได้", save.is_disabled())
+    work.get_by_label("คะแนนใหม่ (เต็ม 10)").fill("9")
+    save.click(); pg.wait_for_timeout(700)
+    text = work.inner_text()
+    ok("T10b บันทึกแล้วแสดงคะแนนที่แก้และเหตุผล", pg.evaluate("window.__overrides") == [{"id": "2", "score": 9, "reason": "ดูงานแล้ว"}] and all(w in text for w in ("คะแนน 9/10", "ผู้สอนแก้คะแนน", "คะแนนที่แก้: 9", "เหตุผล: ดูงานแล้ว", "คะแนนอัตโนมัติ: 8")), text)
+    modal.get_by_role("button", name="ครั้งที่ 1").click(); pg.wait_for_timeout(700)
+    ok("T10b เลือกครั้งก่อนได้", "คะแนน 5/10" in work.inner_text(), work.inner_text())
+    dialogs = []
+    answer = {"ok": False}
+    pg.on("dialog", lambda d: (dialogs.append(d.message), d.accept() if answer["ok"] else d.dismiss()))
+    modal.get_by_role("button", name="ตรวจใหม่ทั้งหมด").click(); pg.wait_for_timeout(400)
+    ok("T10b ตรวจใหม่ทั้งหมดมี confirm กดยกเลิกไม่สั่ง", len(dialogs) == 1 and pg.evaluate("window.__regrades") == 0)
+    answer["ok"] = True
+    modal.get_by_role("button", name="ตรวจใหม่ทั้งหมด").click(); pg.wait_for_timeout(500)
+    ok("T10b ยืนยันแล้วแสดงจำนวนงานที่เข้าคิว", pg.evaluate("window.__regrades") == 1 and "เข้าคิวตรวจใหม่ 2 งาน" in modal.inner_text())
+    pg.set_viewport_size({"width": 375, "height": 812}); pg.wait_for_timeout(500)
+    m = pg.evaluate("() => ({ scroll: document.querySelector('.modal').scrollWidth, width: document.querySelector('.modal').clientWidth, min: Math.min(...[...document.querySelectorAll('.modal .btn, .modal summary')].map((e) => e.getBoundingClientRect().height)) })")
+    ok("T10b จอแคบไม่ล้นแนวนอนและปุ่มสูง >= 32px", m["scroll"] <= m["width"] and m["min"] >= 32, json.dumps(m))
+    pg.set_viewport_size({"width": 1280, "height": 720})
+    pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(900)
+    pg.get_by_role("button", name="เอา Lab ออกจากบท").click(); pg.wait_for_timeout(500)
+    ok("T10b กล่องเอา Lab ออกบอกจำนวนงานที่ส่งจริง", "มีงานที่ส่งแล้ว 2 งาน" in pg.locator('.modal').inner_text(), pg.locator('.modal').inner_text())
+    ok("T10b no errors", not errs, str(errs[:3]))
+
     # T6c: ผู้เรียนเห็นชื่อเกณฑ์และน้ำหนัก ไม่มีตัวเลขเป้าหมาย
     pg, errs = page_for(user())
     pg.goto(BASE+"/lessons/l1"); pg.wait_for_timeout(700)
@@ -550,6 +619,16 @@ with sync_playwright() as p:
     mapped = pg.evaluate("import('/src/lib/learningApi.ts').then((api) => api.listMySubmissions('1'))")
     ok("T10a learningApi ของผู้เรียนไม่เก็บช่องที่เกิน", mapped["bestId"] == "3" and mapped["items"][0]["maxScore"] == 10 and "secret" not in json.dumps(mapped), json.dumps(mapped)[:300])
     ok("T6c learningApi อ่านและส่ง criteria ครบทุกช่อง", back["targetAssetId"] == "7" and puts == [{"criteria": [raw]}], str(puts)[:300])
+
+    # T10b: learningApi ตัวจริงของผู้สอน
+    patches = []
+    detail = {**extra, "role": "manager", "user_id": 9, "user_name": "ก", "feedback": None, "auto_score": 5, "override_score": 7, "override_reason": "r"}
+    def score_api(route, request):
+        patches.append((request.method, request.post_data_json))
+        route.fulfill(json=detail)
+    pg.route("**/api/submissions/3/score", score_api)
+    got = pg.evaluate("import('/src/lib/learningApi.ts').then((api) => api.overrideSubmissionScore('3', 7, 'r'))")
+    ok("T10b learningApi ส่งคะแนนกับเหตุผลและอ่านผลของผู้สอน", patches == [("PATCH", {"score": 7, "reason": "r"})] and got["overrideScore"] == 7 and got["criteria"] == [], str(patches))
 
     kept = []
     def keep_api(route, request):

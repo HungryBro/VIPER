@@ -1,0 +1,23 @@
+/* งานที่ส่งของผู้สอน (T10b) */
+.viper-platform .lesson-submissions,
+.viper-platform .lesson-submissions-attempt,
+.viper-platform .lesson-submissions-override {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 13px;
+}
+.viper-platform .lesson-submissions-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.viper-platform .lesson-submissions-actions .btn[aria-pressed='true'] {
+  border-color: var(--blue);
+}
+.viper-platform .lesson-submissions-link {
+  min-height: 32px;
+  color: var(--blue);
+  text-decoration: underline;
+  cursor: pointer;
+}

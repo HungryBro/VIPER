@@ -336,3 +336,43 @@ export type LessonSubmission = {
 };
 
 export type MySubmissions = { bestId: string | null; items: LessonSubmission[] };
+
+// ---- งานที่ส่งของผู้สอน (SubmissionList / SubmissionDetail, T10b) ----
+export type SubmissionBrief = {
+  id: string;
+  status: SubmissionStatus;
+  score: number | null;
+  activityVersion: number;
+  createdAt: string;
+};
+
+export type SubmissionLearner = {
+  userId: string;
+  userName: string;
+  bestScore: number | null;
+  attempts: number;
+  lastSubmittedAt: string;
+  /** เรียงจากเก่าไปใหม่ */
+  submissions: SubmissionBrief[];
+};
+
+export type LessonSubmissionList = { maxScore: number; learners: SubmissionLearner[] };
+
+export type ManagedSubmission = {
+  id: string;
+  userName: string;
+  activityVersion: number;
+  status: SubmissionStatus;
+  workflow: WorkflowDocument;
+  structurePct: number | null;
+  totalPct: number | null;
+  score: number | null;
+  maxScore: number;
+  autoScore: number | null;
+  overrideScore: number | null;
+  overrideReason: string | null;
+  failureReason: string | null;
+  /** ผลรายเกณฑ์เต็มจาก feedback (เหตุผลและคำเตือนไม่ถูกตัด) ; ว่างเมื่อยังไม่เคยตรวจ */
+  criteria: Array<SubmissionCriterionResult & { metric: CriterionMetric }>;
+  createdAt: string;
+};

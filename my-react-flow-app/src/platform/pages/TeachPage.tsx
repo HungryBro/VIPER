@@ -12,6 +12,7 @@ import {
   Eye,
   FileText,
   GraduationCap,
+  Inbox,
   LockKeyhole,
   Pencil,
   Play,
@@ -40,6 +41,7 @@ import { openAnswerInLab } from '../openAnswerInLab';
 import { canTeach, isAdmin } from '../permissions';
 import { errorText, num, useLoaded } from '../useLoaded';
 import { LessonAssetsSection } from '../LessonAssets';
+import LessonSubmissions from '../LessonSubmissions';
 import { useToast } from '../toast';
 import { courseStatusBadge, type Course, type CourseStatus, type Lesson, type LessonLevel } from '../types';
 import { Badge, Button, Empty, Modal, cx, time } from '../ui';
@@ -339,6 +341,8 @@ function LessonSection({ courseId, onChanged }: { courseId: string; onChanged: (
   const initial = useLoaded(() => listLessons(courseId), 'โหลดบทเรียนไม่สำเร็จ');
   const [reloaded, setReloaded] = useState<Lesson[] | null>(null);
   const [editing, setEditing] = useState<Lesson | null>(null);
+  // งานที่ส่งของบทที่มี Lab (T10b)
+  const [reviewing, setReviewing] = useState<Lesson | null>(null);
   // ทีละคำขอ: ปิดปุ่มทุกแถวจนกว่ารายการจะโหลดใหม่เสร็จ กันสั่งซ้ำบนลำดับเก่า
   const [busy, setBusy] = useState(false);
   // เปิดโหมดเฉลยใน Lab (T3b-2): ไม่ผ่าน run()/reload() เพราะไม่แก้ข้อมูลบทเรียน
@@ -426,6 +430,17 @@ function LessonSection({ courseId, onChanged }: { courseId: string; onChanged: (
             >
               <Play size={15} />
             </button>
+            {lesson.activitySummary && (
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={`งานที่ส่งของ ${lesson.title}`}
+                title="งานที่ส่ง"
+                onClick={() => setReviewing(lesson)}
+              >
+                <Inbox size={15} />
+              </button>
+            )}
             <button
               type="button"
               className="icon-btn"
@@ -468,6 +483,7 @@ function LessonSection({ courseId, onChanged }: { courseId: string; onChanged: (
       {!initial.loading && !initial.error && !lessons.length && (
         <p className="muted small">ยังไม่มีบทเรียน กด “เพิ่มบทเรียน” เพื่อเริ่ม</p>
       )}
+      {reviewing && <LessonSubmissions lessonId={reviewing.id} lessonTitle={reviewing.title} onClose={() => setReviewing(null)} />}
       {editing && (
         <LessonEditor
           key={editing.id}
