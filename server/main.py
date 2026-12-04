@@ -94,7 +94,7 @@ def _ensure_html_columns(bind: Engine | None = None) -> None:
 
 
 def _ensure_lesson_activity_columns(bind: Engine | None = None) -> None:
-    """Add LessonActivity fields introduced after a database already has the table.
+    """Add LessonActivity and LessonAsset fields introduced after a database already has the table.
 
     lesson_activities itself is created fresh by create_all (todo T3); this only matters for
     a database (such as a test or temporary one) that created the table before a later
@@ -102,12 +102,15 @@ def _ensure_lesson_activity_columns(bind: Engine | None = None) -> None:
     """
     bind = engine if bind is None else bind
     inspector = inspect(bind)
-    if "lesson_activities" not in inspector.get_table_names():
-        return
-    columns = {column["name"] for column in inspector.get_columns("lesson_activities")}
-    if "answer_copied_at" not in columns:
-        with bind.begin() as connection:
-            connection.execute(text("ALTER TABLE lesson_activities ADD COLUMN answer_copied_at TIMESTAMP WITH TIME ZONE"))
+    tables = inspector.get_table_names()
+    for table, column, ddl in (
+        ("lesson_activities", "answer_copied_at", "TIMESTAMP WITH TIME ZONE"),
+        ("lesson_activities", "criteria", "JSONB" if bind.dialect.name == "postgresql" else "JSON"),
+        ("lesson_assets", "hidden_from_learners", "BOOLEAN NOT NULL DEFAULT FALSE"),
+    ):
+        if table in tables and column not in {c["name"] for c in inspector.get_columns(table)}:
+            with bind.begin() as connection:
+                connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
 
 
 @asynccontextmanager

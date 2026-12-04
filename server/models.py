@@ -272,6 +272,8 @@ class LessonAsset(Base):
     size = Column(Integer, nullable=True)
     content_type = Column(String(100), nullable=True)
     source = Column(String(16), nullable=False, default="upload", server_default="upload")  # or answer_run
+    # True: only course managers may list, open or process the file (such as a grading target).
+    hidden_from_learners = Column(Boolean, nullable=False, default=False, server_default=false())
     created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     deleted_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
@@ -313,6 +315,8 @@ class LessonActivity(Base):
     hints = Column(JSON_DOCUMENT, nullable=False)
     weights = Column(JSON_DOCUMENT, nullable=False)  # {structure, result}
     tolerances = Column(JSON_DOCUMENT, nullable=False)  # {node_id: percent}, only those set
+    # Grading criteria (T6b). None: an older activity, converted from weights/tolerances when read.
+    criteria = Column(NULLABLE_JSON, nullable=True)
     score_bands = Column(NULLABLE_JSON, nullable=True)  # None: the system default
     max_score = Column(Integer, nullable=True)
     timeout_minutes = Column(Integer, nullable=True)

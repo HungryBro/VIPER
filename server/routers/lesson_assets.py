@@ -2,7 +2,7 @@
 
 The files live in storage/ and are opened only through GET /api/lesson-assets/{id}/file.
 Who may see them follows the lesson itself (routers/courses.py): the course managers and
-learners with an active enrollment. An asset of a deleted lesson or course is gone.
+learners with an active enrollment (a file hidden_from_learners: the managers only). An asset of a deleted lesson or course is gone.
 """
 import json
 import os
@@ -11,7 +11,7 @@ import re
 import tempfile
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -20,7 +20,7 @@ from .. import utils_io
 from ..auth import optional_active_user, require_active_user, utc_now
 from ..database import get_db
 from ..models import Course, Lesson, LessonAsset, User
-from ..schemas import LessonAssetLinkCreate, LessonAssetPublic
+from ..schemas import LessonAssetLinkCreate, LessonAssetPublic, LessonAssetUpdate
 from ..utils_io import (
     UploadRejected,
     checked_lesson_asset,
@@ -28,7 +28,15 @@ from ..utils_io import (
     storage_path,
     store_bytes,
 )
-from .courses import _add_audit, _can_read, _get_visible_lesson, _lock_managed_lesson, _require_managed_course
+from .courses import (
+    _add_audit,
+    _can_manage,
+    _can_read,
+    _get_visible_lesson,
+    _lock_managed_lesson,
+    _require_managed_course,
+)
+from .lesson_activities import is_grading_target
 
 
 router = APIRouter(prefix="/api", tags=["lesson-assets"])
@@ -49,6 +57,7 @@ def _not_found() -> HTTPException:
 
 def can_read_asset(db: Session, asset: LessonAsset, user: User | None) -> bool:
     """Whoever may open a lesson's own files: its course managers and its active learners.
+    A file hidden_from_learners (such as a grading target) opens for the managers only.
 
     Shared by GET /api/lesson-assets/{id}/file and require_lesson_asset_access (T3b-1), so
     there is exactly one place this rule is written.
@@ -57,6 +66,8 @@ def can_read_asset(db: Session, asset: LessonAsset, user: User | None) -> bool:
         _, course = _get_visible_lesson(db, asset.lesson_id, user)
     except HTTPException:
         return False
+    if asset.hidden_from_learners:
+        return _can_manage(user, course)
     return _can_read(db, course, user)
 
 
@@ -132,6 +143,7 @@ def upload_lesson_asset(
     lesson_id: int,
     request: Request,
     file: UploadFile = File(...),
+    hidden_from_learners: bool = Form(False),
     user: User = Depends(require_active_user),
     db: Session = Depends(get_db),
 ):
@@ -155,6 +167,7 @@ def upload_lesson_asset(
             LessonAsset(
                 lesson_id=lesson_id, kind=kind, name=_asset_name(file.filename, ext), storage_key=key,
                 size=len(contents), content_type=content_type, created_by=user.id,
+                hidden_from_learners=hidden_from_learners,
             ),
             user,
             request,
@@ -189,12 +202,11 @@ def list_lesson_assets(
     user: User | None = Depends(optional_active_user),
     db: Session = Depends(get_db),
 ):
-    _readable_lesson(db, lesson_id, user)
-    assets = db.scalars(
-        select(LessonAsset)
-        .where(LessonAsset.lesson_id == lesson_id, LessonAsset.deleted_at.is_(None))
-        .order_by(LessonAsset.created_at, LessonAsset.id)
-    )
+    _, course = _readable_lesson(db, lesson_id, user)
+    query = select(LessonAsset).where(LessonAsset.lesson_id == lesson_id, LessonAsset.deleted_at.is_(None))
+    if not _can_manage(user, course):
+        query = query.where(LessonAsset.hidden_from_learners.is_(False))
+    assets = db.scalars(query.order_by(LessonAsset.created_at, LessonAsset.id))
     return [_view(asset) for asset in assets]
 
 
@@ -228,6 +240,39 @@ def get_lesson_asset_file(
         content_disposition_type="inline" if inline else "attachment",
         headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
     )
+
+
+@router.patch("/lesson-assets/{asset_id}", response_model=LessonAssetPublic)
+def update_lesson_asset(
+    asset_id: int,
+    payload: LessonAssetUpdate,
+    request: Request,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    asset = _live_asset(db, asset_id)
+    _lock_managed_lesson(db, asset.lesson_id, user)  # the same lock as a criteria change
+    db.refresh(asset)
+    if asset.deleted_at is not None:
+        raise _not_found()
+    if not payload.hidden_from_learners and is_grading_target(db, asset.lesson_id, asset.id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="ไฟล์นี้เป็นไฟล์เป้าหมายของเกณฑ์ ต้องซ่อนจากผู้เรียนเสมอ"
+        )
+    if asset.hidden_from_learners != payload.hidden_from_learners:
+        asset.hidden_from_learners = payload.hidden_from_learners
+        _add_audit(
+            db,
+            actor_id=user.id,
+            action="lesson_asset.update",
+            target_type="lesson_asset",
+            target_id=asset.id,
+            request=request,
+            details={"hidden_from_learners": asset.hidden_from_learners},
+        )
+        db.commit()
+        db.refresh(asset)
+    return _view(asset)
 
 
 @router.delete("/lesson-assets/{asset_id}", status_code=status.HTTP_204_NO_CONTENT)

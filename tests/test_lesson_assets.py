@@ -397,7 +397,7 @@ def test_the_list_is_in_creation_order_without_storage_keys(env):
 
     assert [item["id"] for item in response.json()] == [first, second]
     assert set(response.json()[0]) == {"id", "kind", "name", "size", "content_type", "url", "file_url", "source",
-                                       "created_at"}
+                                       "hidden_from_learners", "created_at"}
     assert "storage_key" not in response.text and "lesson_assets/" not in response.text
 
 

@@ -173,6 +173,21 @@ def test_lesson_activity_columns_add_answer_copied_at_to_an_old_table_and_keep_o
     assert (row.lesson_id, row.version, row.answer_copied_at) == (7, 3, None)
 
 
+def test_lesson_columns_add_criteria_and_hidden_from_learners_to_old_tables():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE lesson_activities (id INTEGER PRIMARY KEY)"))
+        connection.execute(text("CREATE TABLE lesson_assets (id INTEGER PRIMARY KEY)"))
+        connection.execute(text("INSERT INTO lesson_activities (id) VALUES (1)"))
+        connection.execute(text("INSERT INTO lesson_assets (id) VALUES (1)"))
+
+    _ensure_lesson_activity_columns(engine)
+    _ensure_lesson_activity_columns(engine)
+
+    assert read_rows(engine, "lesson_activities", "criteria") == [(None,)]
+    assert read_rows(engine, "lesson_assets", "hidden_from_learners") == [(0,)]
+
+
 def test_template_columns_add_deleted_at_null_for_existing_rows_and_keep_other_data():
     engine = make_old_engine()
     templates_before = read_rows(engine, "templates", "*")

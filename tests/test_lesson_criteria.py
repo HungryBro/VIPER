@@ -1,0 +1,315 @@
+"""Grading criteria of a Lab (todo T6b). The leak tests matter most: a learner learns no
+target, threshold or answer value, and cannot open a target file."""
+import json
+import os
+
+os.environ["AUTO_CREATE_TABLES"] = "false"
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from server import utils_io
+from server.models import LessonActivity, LessonAsset
+from server.routers import courses
+from server.routers import lesson_activities as activities
+from test_answer_templates import env, png_bytes, sift_with, upload_asset  # noqa: F401 (env is a fixture)
+from test_lesson_activities import base, edge, node, set_answer, make_template, update, view, with_answer
+
+
+def pipeline(*extra_nodes, extra_edges=()) -> dict:
+    """image → sift → flann → homography: the one final result is the alignment."""
+    return {
+        "version": 1,
+        "nodes": [
+            node("img", "image-input", name="a.png", url="/static/samples/a.png"),
+            node("feat", "sift"),
+            node("match", "flannmatcher"),
+            node("align", "homography-align"),
+            *extra_nodes,
+        ],
+        "edges": [edge("img", "feat"), edge("feat", "match"), edge("match", "align"), *extra_edges],
+    }
+
+
+def criterion(**fields) -> dict:
+    return {"id": "k1", "kind": "count", "metric": "count_pct", "node_type": "sift", "source": "answer",
+            "weight": 100, **fields}
+
+
+def create_empty(env, who: str = "a"):
+    return env["login"](who).post(base(env))
+
+
+def brief(criteria: list[dict]) -> list[tuple]:
+    return [(item["kind"], item["metric"], item["node_type"], item["weight"]) for item in criteria]
+
+
+def row(env) -> LessonActivity:
+    with Session(env["engine"]) as db:
+        found = db.scalar(select(LessonActivity).where(LessonActivity.deleted_at.is_(None)))
+        db.expunge_all()
+        return found
+
+
+# ---- leaks ----
+
+def test_a_learner_sees_only_id_kind_metric_and_weight_of_a_criterion(env):
+    target = upload_asset(env, png_bytes(), "SECRET-target.png")
+    with_answer(env, pipeline())
+    sent = [
+        criterion(id="t", kind="align", metric="psnr", node_type="homography-align", source="target_file",
+                  target_asset_id=target["id"], strictness="custom", zero_at=12.125, full_at=41.375, weight=60),
+        criterion(id="n", source="number", target_value=987654.5, strictness="strict", weight=40),
+    ]
+    assert update(env, criteria=sent, tolerances={"match": 33.333}).status_code == 200
+
+    response = view(env, "learner")
+
+    assert response.status_code == 200
+    assert response.json()["criteria"] == [
+        {"id": "t", "kind": "align", "metric": "psnr", "weight": 60},
+        {"id": "n", "kind": "count", "metric": "count_pct", "weight": 40},
+    ]
+    for secret in ("target_asset_id", "target_value", "zero_at", "full_at", "strictness", "SECRET",
+                   "12.125", "41.375", "987654.5", "33.333", f"lesson-assets/{target['id']}"):
+        assert secret not in response.text, secret
+
+
+def test_a_target_file_is_hidden_from_learners_everywhere(env):
+    other = upload_asset(env, png_bytes(), "open.png")
+    target = upload_asset(env, png_bytes(), "target.png")
+    assert sift_with(env, target["file_url"], "learner").status_code == 200  # an ordinary file until chosen
+    with Session(env["engine"]) as db:
+        key = db.get(LessonAsset, target["id"]).storage_key
+    cached = utils_io.materialize(key)
+    assert create_empty(env).status_code == 201
+
+    assert update(env, criteria=[criterion(
+        kind="mask", metric="iou", node_type="otsu", source="target_file", target_asset_id=target["id"],
+    )]).status_code == 200
+
+    listing = f"/api/lessons/{env['lesson']}/assets"
+    assert [item["id"] for item in env["login"]("learner").get(listing).json()] == [other["id"]]
+    assert env["login"]("learner").get(target["file_url"]).status_code == 404
+    for reference in (target["file_url"], f"/static/private/{key}", cached):
+        assert sift_with(env, reference, "learner").status_code == 404, reference
+    for who in ("a", "admin"):
+        assert [item["id"] for item in env["login"](who).get(listing).json()] == [other["id"], target["id"]]
+        assert env["login"](who).get(target["file_url"]).status_code == 200
+        assert sift_with(env, target["file_url"], who).status_code == 200
+
+
+def test_a_manager_hides_and_shows_a_file_but_never_shows_a_target(env):
+    asset = upload_asset(env, png_bytes())
+    url = f"/api/lesson-assets/{asset['id']}"
+    assert asset["hidden_from_learners"] is False
+    assert env["login"]("learner").patch(url, json={"hidden_from_learners": True}).status_code == 403
+    assert env["login"]("a").patch(url, json={"hidden_from_learners": True}).json()["hidden_from_learners"] is True
+    assert env["login"]("learner").get(asset["file_url"]).status_code == 404
+    assert env["login"]("a").patch(url, json={"hidden_from_learners": False}).status_code == 200
+    assert env["login"]("learner").get(asset["file_url"]).status_code == 200
+
+    create_empty(env)
+    update(env, criteria=[criterion(kind="mask", metric="iou", node_type="otsu", source="target_file",
+                                    target_asset_id=asset["id"])])
+
+    assert env["login"]("a").patch(url, json={"hidden_from_learners": False}).status_code == 409
+    assert env["login"]("learner").get(asset["file_url"]).status_code == 404
+
+
+def test_a_file_can_be_uploaded_already_hidden(env):
+    response = env["login"]("a").post(
+        f"/api/lessons/{env['lesson']}/assets", files={"file": ("t.png", png_bytes(), "image/png")},
+        data={"hidden_from_learners": "true"},
+    )
+
+    assert response.json()["hidden_from_learners"] is True
+    assert env["login"]("learner").get(response.json()["file_url"]).status_code == 404
+
+
+# ---- criteria from the answer ----
+
+def test_an_answer_creates_criteria_for_its_final_results_only(env):
+    created = with_answer(env, pipeline())
+
+    assert brief(created["criteria"]) == [("align", "corner_px", "homography-align", 100),
+                                          ("structure", "structure", None, 0)]
+    assert {item["strictness"] for item in created["criteria"]} == {"normal"}
+    assert created["has_answer"] is True and row(env).criteria == created["criteria"]
+
+
+def test_two_final_results_share_the_weight_and_unscored_nodes_are_skipped(env):
+    workflow = pipeline(node("ots", "otsu"), node("save", "save-image"), node("det", "yolo-detect"),
+                        extra_edges=[edge("img", "ots"), edge("align", "save"), edge("img", "det")])
+
+    assert brief(with_answer(env, workflow)["criteria"]) == [
+        ("align", "corner_px", "homography-align", 50), ("mask", "iou", "otsu", 50),
+        ("structure", "structure", None, 0)]
+
+
+def test_a_new_answer_never_overwrites_criteria_and_warns_about_missing_nodes(env):
+    with_answer(env, pipeline())
+    mine = [criterion(id="mine", kind="align", metric="corner_px", node_type="homography-align",
+                      strictness="strict", weight=100)]
+    assert update(env, criteria=mine).status_code == 200
+    kept = row(env).criteria[0]
+
+    replaced = with_answer(env, {"version": 1, "nodes": [node("img", "image-input"), node("ots", "otsu")],
+                                 "edges": [edge("img", "ots")]})
+
+    assert replaced["criteria"][0] == kept
+    assert brief(replaced["criteria"][1:]) == [("mask", "iou", "otsu", 0), ("structure", "structure", None, 0)]
+    assert sum(item["weight"] for item in replaced["criteria"]) == 100
+    assert replaced["warnings"] == ["เกณฑ์ mine: เฉลยไม่มีโหนด homography-align แล้ว"]
+
+
+def make_legacy(env, **fields) -> None:
+    with Session(env["engine"]) as db:
+        activity = db.scalar(select(LessonActivity))
+        activity.criteria = None
+        for name, value in fields.items():
+            setattr(activity, name, value)
+        db.commit()
+
+
+def test_an_older_activity_reads_its_weights_and_tolerances_as_criteria(env):
+    workflow = {"version": 1, "nodes": [node("img", "image-input"), node("feat", "sift")],
+                "edges": [edge("img", "feat")]}
+    with_answer(env, workflow)
+    make_legacy(env, weights={"structure": 30, "result": 70}, tolerances={"feat": 8.0})
+
+    body = view(env).json()
+
+    assert brief(body["criteria"]) == [("count", "count_pct", "sift", 70), ("structure", "structure", None, 30)]
+    count = body["criteria"][0]
+    assert (count["strictness"], count["full_at"], count["zero_at"]) == ("custom", 8.0, 16.0)
+    assert [item["weight"] for item in view(env, "learner").json()["criteria"]] == [70, 30]
+    stored = row(env)  # reading writes nothing, and the old columns stay
+    assert (stored.criteria, stored.weights, stored.tolerances) == (
+        None, {"structure": 30, "result": 70}, {"feat": 8.0})
+
+
+def test_a_new_answer_keeps_an_older_activitys_converted_criteria(env):
+    with_answer(env, pipeline())
+    make_legacy(env, weights={"structure": 40, "result": 60})
+
+    again = with_answer(env, pipeline(node("ots", "otsu"), extra_edges=[edge("img", "ots")]))
+
+    assert brief(again["criteria"]) == [("align", "corner_px", "homography-align", 60),
+                                        ("structure", "structure", None, 40), ("mask", "iou", "otsu", 0)]
+
+
+# ---- PUT criteria ----
+
+def test_changing_any_value_of_a_criterion_raises_the_version(env):
+    current = with_answer(env, pipeline())
+    same = update(env, criteria=current["criteria"]).json()
+    assert same["version"] == 1
+
+    for number, change in enumerate(({"strictness": "strict"},
+                                     {"strictness": "custom", "zero_at": 30.0, "full_at": 3.0}), start=2):
+        sent = [{**current["criteria"][0], **change}, current["criteria"][1]]
+        assert update(env, criteria=sent).json()["version"] == number
+        assert update(env, criteria=sent).json()["version"] == number
+
+
+@pytest.mark.parametrize("criteria", [
+    [],
+    [criterion(weight=99)],
+    [criterion(weight=50), criterion(weight=50)],  # the same id twice
+    [criterion(metric="psnr")],
+    [criterion(node_type="otsu")],
+    [criterion(source="number")],
+    [criterion(source="target_file", kind="mask", metric="iou", node_type="otsu")],
+    [criterion(strictness="custom", zero_at=1.0)],
+    [criterion(strictness="custom", zero_at=1.0, full_at=1.0)],
+    [criterion(kind="align", metric="psnr", node_type="affine-align")],
+    [criterion(kind="structure", metric="structure")],
+    None,
+])
+def test_wrong_criteria_are_422_and_change_nothing(env, criteria):
+    before = with_answer(env, pipeline())["criteria"]
+
+    assert update(env, criteria=criteria).status_code == 422
+    assert (row(env).criteria, row(env).version) == (before, 1)
+
+
+@pytest.mark.parametrize("what", ["another lesson", "deleted", "link", "unknown"])
+def test_a_target_must_be_a_live_file_of_this_lesson(env, what):
+    asset = upload_asset(env, png_bytes())["id"]
+    if what == "another lesson":
+        lesson = env["login"]("a").post(f"/api/courses/{env['course']}/lessons").json()["id"]
+        asset = env["login"]("a").post(
+            f"/api/lessons/{lesson}/assets", files={"file": ("x.png", png_bytes(), "image/png")}).json()["id"]
+    elif what == "deleted":
+        assert env["login"]("a").delete(f"/api/lesson-assets/{asset}").status_code == 204
+    elif what == "link":
+        asset = env["login"]("a").post(
+            f"/api/lessons/{env['lesson']}/assets/link", json={"name": "L", "url": "https://example.com"}).json()["id"]
+    else:
+        asset = 999
+    create_empty(env)
+
+    response = update(env, criteria=[criterion(
+        kind="mask", metric="iou", node_type="otsu", source="target_file", target_asset_id=asset)])
+
+    assert response.status_code == 422, response.text
+    assert row(env).criteria == []
+
+
+# ---- a Lab with no answer, and publishing ----
+
+def test_a_lab_without_an_answer_starts_from_one_empty_input(env):
+    created = create_empty(env)
+
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert (body["has_answer"], body["criteria"], body["input_refs"], body["warnings"]) == (False, [], [], [])
+    starter = view(env, "learner").json()["starter_workflow"]
+    assert [(n["type"], n["data"]["payload"], n["data"]["lesson_state"]) for n in starter["nodes"]] == [
+        ("image-input", {}, "editable")]
+    assert create_empty(env).status_code == 409
+    template = env["login"]("a").get(f"/api/lessons/{env['lesson']}/answer-template").json()
+    assert "no_answer" not in template["workflow"]
+
+    answered = set_answer(env, make_template(env, workflow=pipeline())).json()
+    assert (answered["has_answer"], answered["version"]) == (True, 2)
+    assert brief(answered["criteria"])[0] == ("align", "corner_px", "homography-align", 100)
+
+
+@pytest.mark.parametrize("who, expected", [("learner", 403), ("b", 403), ("outsider", 403), (None, 401)])
+def test_only_a_manager_creates_a_lab(env, who, expected):
+    assert env["login"](who).post(base(env)).status_code == expected
+
+
+def blockers(env) -> list[list[str]]:
+    client = env["login"]("a")
+    one = client.get(f"/api/courses/{env['course']}").json()["publish_blockers"]
+    listed = client.get("/api/courses/managed").json()["items"][0]["publish_blockers"]
+    return [one, listed]
+
+
+def test_publishing_is_blocked_while_a_criterion_needs_a_missing_answer(env):
+    status_url = f"/api/courses/{env['course']}/status"
+    assert env["login"]("a").post(status_url, json={"status": "draft"}).status_code == 200
+    create_empty(env)
+    update(env, criteria=[criterion(source="number", target_value=30.0)])
+    assert blockers(env) == [[], []]
+
+    update(env, criteria=[criterion()])
+
+    assert blockers(env) == [[courses.ANSWER_MISSING_BLOCKER]] * 2
+    assert env["login"]("a").post(status_url, json={"status": "published"}).status_code == 409
+    with_answer(env, pipeline())
+    assert blockers(env) == [[], []]
+    assert env["login"]("a").post(status_url, json={"status": "published"}).status_code == 200
+
+
+def test_strictness_presets_follow_the_spec_table():
+    assert activities.STRICTNESS_POINTS["psnr"]["normal"] == (20, 40)
+    assert activities.STRICTNESS_POINTS["corner_px"] == {"lenient": (40, 10), "normal": (20, 5), "strict": (10, 2)}
+    assert activities.STRICTNESS_POINTS["iou"]["strict"] == (0.6, 0.95)
+    assert activities.STRICTNESS_COUNT_PCT == {"lenient": 20, "strict": 5}
+    assert activities.STRICTNESS_RATIO["lower"] == {"lenient": 1.2, "normal": 1.1, "strict": 1.05}
+    json.dumps(activities.STRICTNESS_RATIO)

@@ -18,6 +18,8 @@ from ..database import get_db
 from ..models import Course, Lesson, LessonActivity, LessonAsset, LessonDraft, Template, User
 from ..node_catalog import LESSON_NODE_TYPES, TRAINING_NODE_TYPES
 from ..schemas import (
+    KIND_METRICS,
+    NODE_RESULT_KIND,
     ActivityAnswerUpdate,
     ActivityDeleted,
     ActivityHint,
@@ -28,8 +30,10 @@ from ..schemas import (
     AnswerTemplateSaveResult,
     AnswerTemplateUpdate,
     AnswerTemplateView,
+    Criterion,
     DraftUpdate,
     DraftView,
+    LearnerCriterion,
 )
 from .courses import (
     _active_enrollment,
@@ -65,6 +69,25 @@ DEFAULT_WEIGHTS = {"structure": 40, "result": 60}
 DEFAULT_TOLERANCE = 10
 TRAINING_TOLERANCE = 15
 MATCHER_TOLERANCE = {"flannmatcher": 25}
+
+# Strictness presets of a criterion (spec table "ความเข้มงวด"); grading (T9) reads them.
+# Trial values: they need testing on sample work before real marks depend on them.
+# (value that scores 0%, value that scores 100%)
+STRICTNESS_POINTS = {
+    "psnr": {"lenient": (15, 30), "normal": (20, 40), "strict": (25, 45)},
+    "corner_px": {"lenient": (40, 10), "normal": (20, 5), "strict": (10, 2)},
+    "iou": {"lenient": (0.3, 0.7), "normal": (0.5, 0.85), "strict": (0.6, 0.95)},
+}
+# count_pct: allowed difference in percent. Normal is _tolerance(node_type): 10, FLANN 25, training 15.
+STRICTNESS_COUNT_PCT = {"lenient": 20, "strict": 5}
+# ratio: factor of the reference value, "at least" for higher-is-better, "at most" for lower.
+STRICTNESS_RATIO = {
+    "higher": {"lenient": 0.8, "normal": 0.9, "strict": 0.95},
+    "lower": {"lenient": 1.2, "normal": 1.1, "strict": 1.05},
+}
+SECOND_ROUND_KINDS = {"bbox"}  # spec "ลำดับการทำ": never created from an answer yet
+# answer_workflow of a Lab that has no answer: one empty input, and this mark.
+NO_ANSWER = "no_answer"
 EPOCH_ALLOWANCE = 1.15
 # What /api/detection/train/start uses when a YOLO Train node carries no epochs of its own.
 SERVER_DEFAULT_EPOCHS = 10
@@ -223,16 +246,109 @@ def _epoch_limit(answer: dict) -> int | None:
     return None
 
 
+def _has_answer(activity: LessonActivity) -> bool:
+    return not activity.answer_workflow.get(NO_ANSWER)
+
+
+def _final_results(answer: dict) -> list[dict]:
+    """The scored nodes of an answer with no other scored node downstream: its final results."""
+    scored = {
+        node["id"] for node in answer["nodes"]
+        if NODE_RESULT_KIND.get(node["type"]) not in (None, *SECOND_ROUND_KINDS)
+    }
+    targets: dict[str, list[str]] = {}
+    for edge in answer["edges"]:
+        targets.setdefault(edge["source"], []).append(edge["target"])
+
+    def leads_to_scored(start: str) -> bool:
+        seen, todo = {start}, [start]
+        while todo:
+            for target in targets.get(todo.pop(), []):
+                if target in seen:
+                    continue
+                if target in scored:
+                    return True
+                seen.add(target)
+                todo.append(target)
+        return False
+
+    return [node for node in answer["nodes"] if node["id"] in scored and not leads_to_scored(node["id"])]
+
+
+def _share(total: int, count: int) -> list[int]:
+    return [total // count + (1 if index < total % count else 0) for index in range(count)]
+
+
+def _criteria_from_answer(answer: dict, existing: list[dict], structure_weight: int = 0) -> list[dict]:
+    """existing plus one criterion for each result kind it lacks; existing ones are untouched.
+
+    Starting from nothing, the new result criteria share what structure_weight leaves of 100.
+    Added to existing ones they weigh 0, so the total stays 100 and no set weight moves.
+    One criterion per kind: the first final node of that kind names node_type.
+    """
+    kinds = {item["kind"] for item in existing}
+    new: dict[str, dict] = {}
+    for node in _final_results(answer):
+        kind = NODE_RESULT_KIND[node["type"]]
+        if kind not in kinds and kind not in new:
+            metric = "corner_px" if kind == "align" else next(iter(KIND_METRICS[kind]))
+            new[kind] = {"kind": kind, "metric": metric, "node_type": node["type"], "weight": 0}
+    added = list(new.values())
+    if not existing:
+        if not added:
+            return []  # nothing to score (such as only YOLO Detect): the instructor adds criteria
+        for item, weight in zip(added, _share(100 - structure_weight, len(added))):
+            item["weight"] = weight
+    if "structure" not in kinds:
+        added.append({"kind": "structure", "metric": "structure", "node_type": None,
+                      "weight": 0 if existing else structure_weight})
+    used = {item["id"] for item in existing}
+    result = list(existing)
+    for item in added:
+        base = f"c-{item['kind']}"
+        item_id, number = base, 2
+        while item_id in used:
+            item_id, number = f"{base}-{number}", number + 1
+        used.add(item_id)
+        result.append(Criterion(id=item_id, **item).model_dump())
+    return result
+
+
+def _criteria(activity: LessonActivity) -> list[dict]:
+    """The stored criteria, or an older activity's weights and tolerances read as criteria."""
+    if activity.criteria is not None:
+        return activity.criteria
+    answer = activity.answer_workflow
+    criteria = _criteria_from_answer(answer, [], activity.weights.get("structure", 0))
+    for item in criteria:
+        if item["kind"] != "count":
+            continue
+        node = next(n for n in _final_results(answer) if n["type"] == item["node_type"])
+        percent = activity.tolerances.get(node["id"])
+        if percent is not None:  # the old "±percent" kept as this criterion's own numbers
+            item.update(strictness="custom", full_at=float(percent), zero_at=float(percent) * 2 or 1.0)
+    return criteria
+
+
 def _warnings(activity: LessonActivity) -> list[str]:
-    """Types of hidden answer nodes that learners cannot add, so cannot rebuild the answer."""
+    """Types of hidden answer nodes that learners cannot add, so cannot rebuild the answer,
+    then one message for each criterion whose node is gone from the answer."""
     allowed = set(_allowed_types(activity))
-    return sorted(
+    hidden = sorted(
         {
             node["type"]
             for node in activity.answer_workflow["nodes"]
             if activity.node_states.get(node["id"], HIDDEN) == HIDDEN and node["type"] not in allowed
         }
     )
+    if not _has_answer(activity):
+        return hidden
+    types = {node["type"] for node in activity.answer_workflow["nodes"]}
+    return hidden + [
+        f"เกณฑ์ {item['id']}: เฉลยไม่มีโหนด {item['node_type']} แล้ว"
+        for item in _criteria(activity)
+        if item["source"] == "answer" and item["node_type"] is not None and item["node_type"] not in types
+    ]
 
 
 def _effective_bands(score_bands: list | None, max_score: int | None) -> tuple[list, int]:
@@ -274,6 +390,11 @@ def _learner_view(activity: LessonActivity) -> ActivityLearnerView:
         epoch_limit=_epoch_limit(activity.answer_workflow),
         max_score=max_score,
         score_bands=bands,
+        # Built field by field, like the rest of this view.
+        criteria=[
+            LearnerCriterion(id=item["id"], kind=item["kind"], metric=item["metric"], weight=item["weight"])
+            for item in _criteria(activity)
+        ],
     )
 
 
@@ -305,6 +426,8 @@ def _manager_view(activity: LessonActivity) -> ActivityManagerView:
         epoch_limit=_epoch_limit(activity.answer_workflow),
         reference_status=activity.reference_status,  # never the raw reference_results
         warnings=_warnings(activity),
+        criteria=_criteria(activity),
+        has_answer=_has_answer(activity),
         created_at=activity.created_at,
         updated_at=activity.updated_at,
     )
@@ -357,6 +480,47 @@ def get_activity(
     raise _activity_not_found()
 
 
+def _new_activity(lesson_id: int, user: User, node_states: dict) -> LessonActivity:
+    return LessonActivity(
+        lesson_id=lesson_id,
+        node_states=node_states,
+        allowed_node_types=[],
+        instructions_md="",
+        instructions_html="",
+        hints=[],
+        weights=dict(DEFAULT_WEIGHTS),
+        tolerances={},
+        version=1,
+        created_by=user.id,
+    )
+
+
+@router.post("", response_model=ActivityManagerView, status_code=status.HTTP_201_CREATED)
+def create_activity_without_answer(
+    lesson_id: int,
+    request: Request,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    """A Lab with no answer: learners start from one empty input; criteria come through PUT."""
+    lesson, course, _ = _lock_managed_lesson(db, lesson_id, user)
+    if _live_activity(db, lesson.id) is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This lesson already has an activity")
+    start = {"id": "input-1", "type": "image-input", "position": {"x": 0, "y": 0},
+             "data": {"label": "Image Input", "payload": {}}}
+    activity = _new_activity(lesson.id, user, {start["id"]: EDITABLE})  # editable: the learner picks the file
+    activity.answer_workflow = {"version": 1, "nodes": [start], "edges": [], NO_ANSWER: True}
+    activity.input_refs = []
+    activity.criteria = []
+    db.add(activity)
+    db.flush()
+    _touch(course)
+    _audit(db, user, request, "activity.create", activity, {"version": activity.version})
+    db.commit()
+    db.refresh(activity)
+    return _manager_view(activity)
+
+
 @router.post("/answer", response_model=ActivityManagerView)
 def set_answer(
     lesson_id: int,
@@ -381,20 +545,12 @@ def set_answer(
 
     activity = _live_activity(db, lesson.id)
     if activity is None:
-        activity = LessonActivity(
-            lesson_id=lesson.id,
-            node_states={node["id"]: HIDDEN for node in answer["nodes"]},
-            allowed_node_types=[],
-            instructions_md="",
-            instructions_html="",
-            hints=[],
-            weights=dict(DEFAULT_WEIGHTS),
-            tolerances={},
-            version=1,
-            created_by=user.id,
-        )
+        activity = _new_activity(lesson.id, user, {node["id"]: HIDDEN for node in answer["nodes"]})
+        criteria = _criteria_from_answer(answer, [])
         db.add(activity)
     else:
+        # Read before the answer changes: an older activity converts from the answer it had.
+        criteria = _criteria_from_answer(answer, _criteria(activity))
         # A setting carries over only to the same node: same id and same type. Template ids
         # such as "n3-sift" can name another kind of node in another template, and a
         # "locked" carried across would show learners a node the instructor never opened.
@@ -410,6 +566,7 @@ def set_answer(
     activity.source_template_id = template.id
     activity.answer_copied_at = utc_now()
     activity.answer_workflow = answer
+    activity.criteria = criteria
     activity.input_refs = input_refs_of(answer)
     activity.reference_status = "pending"  # todo T8 runs the answer
     activity.reference_results = None
@@ -422,6 +579,26 @@ def set_answer(
     return _manager_view(activity)
 
 
+def _target_assets(db: Session, lesson_id: int, criteria: list[dict]) -> list[LessonAsset]:
+    """The target files the criteria name: each a live file (not a link) of this lesson."""
+    wanted = {item["target_asset_id"] for item in criteria if item["target_asset_id"] is not None}
+    if not wanted:
+        return []
+    assets = list(db.scalars(select(LessonAsset).where(
+        LessonAsset.id.in_(wanted), LessonAsset.lesson_id == lesson_id,
+        LessonAsset.deleted_at.is_(None), LessonAsset.storage_key.is_not(None),
+    )))
+    missing = sorted(wanted - {asset.id for asset in assets})
+    if missing:
+        raise _unsupported(f"ไฟล์เป้าหมายต้องเป็นไฟล์ของบทนี้ที่ยังไม่ถูกลบ: {', '.join(map(str, missing))}")
+    return assets
+
+
+def is_grading_target(db: Session, lesson_id: int, asset_id: int) -> bool:
+    activity = _live_activity(db, lesson_id)
+    return activity is not None and any(item["target_asset_id"] == asset_id for item in activity.criteria or [])
+
+
 @router.put("", response_model=ActivityManagerView)
 def update_activity(
     lesson_id: int,
@@ -432,6 +609,8 @@ def update_activity(
 ):
     _, course, activity = _managed(db, lesson_id, user)
     sent = payload.model_dump(mode="json", exclude_unset=True)  # score band tuples become lists
+    if payload.criteria is not None:
+        sent["criteria"] = [item.model_dump() for item in payload.criteria]  # stored with every key
     node_ids = [node["id"] for node in activity.answer_workflow["nodes"]]
     for field in ("node_states", "tolerances"):
         unknown = sorted(set(sent.get(field) or {}) - set(node_ids))
@@ -447,11 +626,21 @@ def update_activity(
         if any(score > max_score for _, score in bands):
             raise _unsupported(f"คะแนนในช่วงคะแนนต้องไม่เกินคะแนนเต็ม {max_score}")
 
-    changes = {field: value for field, value in sent.items() if value != getattr(activity, field)}
+    targets = _target_assets(db, activity.lesson_id, sent.get("criteria") or [])
+
+    current = {"criteria": _criteria(activity)} if "criteria" in sent else {}
+    changes = {
+        field: value for field, value in sent.items()
+        if value != (current[field] if field in current else getattr(activity, field))
+    }
     if changes:
         for field, value in changes.items():
             setattr(activity, field, value)
-        activity.updated_at = utc_now()  # the version moves only with the answer
+        for asset in targets:
+            asset.hidden_from_learners = True
+        if "criteria" in changes:
+            activity.version += 1  # like a new answer: older submissions keep their score
+        activity.updated_at = utc_now()  # otherwise the version moves only with the answer
         _touch(course)
         _audit(db, user, request, "activity.update", activity, {"fields": list(changes)})
         db.commit()
@@ -760,7 +949,8 @@ def get_answer_template(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Answer template not found")
         template = Template(
             owner_id=user.id, name=f"เฉลย: {lesson.title}", description="", visibility="private",
-            workflow=activity.answer_workflow, kind="lesson_answer", lesson_id=lesson.id,
+            workflow={key: value for key, value in activity.answer_workflow.items() if key != NO_ANSWER},
+            kind="lesson_answer", lesson_id=lesson.id,
         )
         db.add(template)
         db.commit()

@@ -456,7 +456,14 @@ class LessonAssetPublic(BaseModel):
     url: str | None
     file_url: str | None = None
     source: str
+    hidden_from_learners: bool
     created_at: datetime
+
+
+class LessonAssetUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    hidden_from_learners: StrictBool
 
 
 # ---- Lab ของบท (T3) ----
@@ -484,6 +491,93 @@ class ActivityWeights(BaseModel):
         return self
 
 
+# ---- เกณฑ์การตรวจ (T6b, tasks/lab-grading-spec.md) ----
+CriterionKind = Literal["image", "mask", "count", "higher", "lower", "bbox", "align", "structure"]
+CriterionMetric = Literal["psnr", "iou", "count_pct", "ratio", "f1", "corner_px", "structure"]
+CriterionSource = Literal["answer", "target_file", "number"]
+FiniteFloat = Annotated[float, Field(strict=True, allow_inf_nan=False)]
+
+KIND_METRICS: dict[str, set[str]] = {
+    "image": {"psnr"},
+    "mask": {"iou"},
+    "count": {"count_pct"},
+    "higher": {"ratio"},
+    "lower": {"ratio"},
+    "bbox": {"f1"},
+    "align": {"corner_px", "psnr"},  # against the answer: corner_px, against a target image: psnr
+    "structure": {"structure"},
+}
+# The spec table "อะไรตรวจด้วยอะไร". A node type not listed here is never scored.
+NODE_RESULT_KIND: dict[str, str] = {
+    **dict.fromkeys(("clahe", "msrcr", "zeroDce", "dncnn", "realesrgan", "swinir"), "image"),  # groups still off
+    **dict.fromkeys(("otsu", "snake"), "mask"),
+    **dict.fromkeys(("yolo-train", "classification-evaluation", "detection-evaluation", "psnr", "ssim"), "higher"),
+    "brisque": "lower",
+    **dict.fromkeys(("sift", "orb", "surf", "bfmatcher", "flannmatcher"), "count"),
+    "yolo-detect": "bbox",
+    **dict.fromkeys(("homography-align", "affine-align"), "align"),
+}
+_SOURCE_KINDS = {
+    "target_file": {"image", "mask", "bbox", "align"},
+    "number": {"count", "higher", "lower"},
+}
+
+
+class Criterion(BaseModel):
+    """One grading criterion. Whether the target file exists is checked by the router."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    kind: CriterionKind
+    metric: CriterionMetric
+    node_type: str | None = None
+    source: CriterionSource = "answer"
+    target_asset_id: int | None = Field(default=None, ge=1, le=2**31 - 1, strict=True)
+    target_value: FiniteFloat | None = None
+    strictness: Literal["lenient", "normal", "strict", "custom"] = "normal"
+    zero_at: FiniteFloat | None = None
+    full_at: FiniteFloat | None = None
+    weight: int = Field(ge=0, le=100, strict=True)
+
+    @model_validator(mode="after")
+    def consistent(self):
+        if self.metric not in KIND_METRICS[self.kind]:
+            raise ValueError(f"metric {self.metric} ใช้กับ kind {self.kind} ไม่ได้")
+        if self.kind == "structure":
+            if self.node_type is not None:
+                raise ValueError("เกณฑ์โครงสร้างไม่มี node_type")
+        elif NODE_RESULT_KIND.get(self.node_type or "") != self.kind:
+            raise ValueError(f"node_type {self.node_type} ให้ผลชนิด {self.kind} ไม่ได้")
+        if self.source != "answer" and self.kind not in _SOURCE_KINDS[self.source]:
+            raise ValueError(f"source {self.source} ใช้กับ kind {self.kind} ไม่ได้")
+        if self.kind == "align" and (self.metric == "psnr") != (self.source == "target_file"):
+            raise ValueError("align: เทียบเฉลยใช้ corner_px เทียบภาพเป้าหมายใช้ psnr")
+        if self.source == "target_file" and self.target_asset_id is None:
+            raise ValueError("source = target_file ต้องมี target_asset_id")
+        if self.source == "number" and self.target_value is None:
+            raise ValueError("source = number ต้องมี target_value")
+        if self.strictness == "custom" and (self.zero_at is None or self.full_at is None or self.zero_at == self.full_at):
+            raise ValueError("strictness = custom ต้องมี zero_at และ full_at ที่ไม่เท่ากัน")
+        # Values the chosen source or strictness does not use are never stored.
+        if self.source != "target_file":
+            self.target_asset_id = None
+        if self.source != "number":
+            self.target_value = None
+        if self.strictness != "custom":
+            self.zero_at = self.full_at = None
+        return self
+
+
+class LearnerCriterion(BaseModel):
+    """What a learner may know of a criterion. Never add a target, a threshold or a value."""
+
+    id: str
+    kind: str
+    metric: str
+    weight: int
+
+
 class ActivityUpdate(BaseModel):
     """Every field is optional; only the ones sent change.
 
@@ -499,6 +593,7 @@ class ActivityUpdate(BaseModel):
     hints: list[HintText] | None = Field(default=None, max_length=10)
     weights: ActivityWeights | None = None
     tolerances: dict[str, Percent] | None = None
+    criteria: list[Criterion] | None = Field(default=None, min_length=1, max_length=20)  # the whole list
     # [percent, score] rows, highest percent first. None: the system default.
     score_bands: list[tuple[Percent, Annotated[float, Field(ge=0, le=100, strict=True)]]] | None = Field(
         default=None, min_length=1, max_length=10
@@ -532,6 +627,16 @@ class ActivityUpdate(BaseModel):
                 raise ValueError("ช่วงคะแนนต้องเรียงเปอร์เซ็นต์จากมากไปน้อยและไม่ซ้ำ")
         return value
 
+    @field_validator("criteria")
+    @classmethod
+    def weights_add_up(cls, value: list[Criterion] | None) -> list[Criterion] | None:
+        if value is not None:
+            if len({item.id for item in value}) != len(value):
+                raise ValueError("id ของเกณฑ์ซ้ำกัน")
+            if sum(item.weight for item in value) != 100:
+                raise ValueError("น้ำหนักของเกณฑ์ต้องรวมกันได้ 100")
+        return value
+
     @model_validator(mode="after")
     def null_only_where_it_means_default(self):
         for field in self.model_fields_set - {"score_bands", "max_score", "timeout_minutes"}:
@@ -554,6 +659,7 @@ class ActivityLearnerView(BaseModel):
     epoch_limit: int | None
     max_score: int
     score_bands: list[list[float]]
+    criteria: list[LearnerCriterion]
 
 
 class ActivityManagerView(BaseModel):
@@ -580,6 +686,8 @@ class ActivityManagerView(BaseModel):
     epoch_limit: int | None
     reference_status: str
     warnings: list[str]
+    criteria: list[Criterion]
+    has_answer: bool
     created_at: datetime
     updated_at: datetime
 

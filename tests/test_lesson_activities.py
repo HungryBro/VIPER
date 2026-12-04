@@ -565,7 +565,7 @@ def test_the_learner_view_says_nothing_about_hidden_nodes(env):
     assert not all_keys(body) & {"weights", "tolerances", "reference_results", "hints", "answer_workflow", "input_refs",
                                  "node_states", "source_template_id", "warnings"}
     assert set(body) == {"role", "lesson_id", "version", "instructions_md", "instructions_html", "hint_count", "allowed_node_types",
-                         "starter_workflow", "epoch_limit", "max_score", "score_bands"}
+                         "starter_workflow", "epoch_limit", "max_score", "score_bands", "criteria"}
     assert (body["role"], body["hint_count"], body["epoch_limit"], body["max_score"]) == ("learner", 1, 23, 10)
     starter = body["starter_workflow"]
     assert [(item["id"], item["data"]["lesson_state"]) for item in starter["nodes"]] == [

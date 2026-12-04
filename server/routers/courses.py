@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from ..auth import optional_active_user, require_active_user, utc_now
 from ..database import get_db
-from ..models import AuditLog, Course, Enrollment, Lesson, User
+from ..models import AuditLog, Course, Enrollment, Lesson, LessonActivity, User
 from ..schemas import (
     CourseCreate,
     CourseDelete,
@@ -171,6 +171,24 @@ def _has_content(content_md: str, content_html: str) -> bool:
     return bool(text or content_md.strip())
 
 
+ANSWER_MISSING_BLOCKER = "มี Lab ที่ใช้เกณฑ์เทียบเฉลยแต่ยังไม่มีเฉลย"
+
+
+def _courses_missing_answers(db: Session, course_ids: list[int]) -> set[int]:
+    """Courses with a lesson whose Lab compares against an answer it does not have."""
+    rows = db.execute(
+        select(Lesson.course_id, LessonActivity.answer_workflow, LessonActivity.criteria)
+        .join(LessonActivity, LessonActivity.lesson_id == Lesson.id)
+        .where(Lesson.course_id.in_(course_ids), Lesson.deleted_at.is_(None), LessonActivity.deleted_at.is_(None))
+    )
+    # "no_answer" and criteria None: see routers/lesson_activities.py (an older activity has an answer).
+    return {
+        course_id
+        for course_id, workflow, criteria in rows
+        if workflow.get("no_answer") and any(item["source"] == "answer" for item in criteria or [])
+    }
+
+
 def _blockers_for(contents: list[tuple[str, str]]) -> list[str]:
     if PUBLISH_REQUIRES_LAB:
         raise NotImplementedError("PUBLISH_REQUIRES_LAB needs lab_activities")
@@ -182,7 +200,10 @@ def _blockers_for(contents: list[tuple[str, str]]) -> list[str]:
 
 
 def _publish_blockers(db: Session, course: Course) -> list[str]:
-    return _blockers_for([(lesson.content_md, lesson.content_html) for lesson in _course_lessons(db, course.id)])
+    blockers = _blockers_for([(lesson.content_md, lesson.content_html) for lesson in _course_lessons(db, course.id)])
+    if _courses_missing_answers(db, [course.id]):
+        blockers.append(ANSWER_MISSING_BLOCKER)
+    return blockers
 
 
 def _enrollment_stats(db: Session, course_ids: list[int], user: User | None) -> dict[int, tuple[int, bool]]:
@@ -249,13 +270,15 @@ def _page(db: Session, query, user: User | None) -> CoursePage:
         )
     ):
         contents[course_id].append((content_md, content_html))
+    unanswered = _courses_missing_answers(db, list(contents))
     return CoursePage(
         items=[
             _public(
                 course,
                 user,
                 counts.get(course.id, 0),
-                _blockers_for(contents[course.id]) if course.id in contents else None,
+                _blockers_for(contents[course.id]) + ([ANSWER_MISSING_BLOCKER] if course.id in unanswered else [])
+                if course.id in contents else None,
                 enrollments.get(course.id, (0, False)),
             )
             for course in courses
