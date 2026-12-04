@@ -696,20 +696,27 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 - ยังไม่ได้ตรวจ: รันหลายงานพร้อมกันจาก thread, affine/otsu/snake/quality ยังไม่ได้เทียบค่ากับหน้าเว็บ
 - ผู้เรียก (T8/T9): สร้าง `out_root` ด้วย `new_run_dir()` และลบเองหลังเก็บผลที่ต้องการ
 
-### [ ] T7b ★ ตัวรันกราฟบน server: YOLO, evaluation และ dataset zip
+### [x] T7b ★ ตัวรันกราฟบน server: YOLO และ evaluation
 - เกณฑ์รับ
-  - [ ] รองรับ multi-image-input, yolo-dataset, yolo-train, yolo-detect, yolo-gradcam, detection-evaluation, classification-evaluation (ครบทุกชนิดในกลุ่มที่เปิดอยู่)
-  - [ ] YOLO Train ไม่เทรน ใช้ model จาก `training_jobs` ที่ตรวจเจ้าของและบทแล้ว
-  - [ ] แตก dataset zip ด้วยเพดานจริงระหว่างแตก (นับไบต์ที่เขียนจริง ไม่เชื่อขนาดที่ zip ระบุ) ไม่เกิน 2 GB และ 20,000 ไฟล์ แล้วหยุดพร้อมลบไฟล์ที่แตกไปแล้วเมื่อเกิน
-  - [ ] ย้ายกติกาการเลือก model ของ YOLO Detect/Grad-CAM, csv และ `''` → 0 มาเป็น Python พร้อมเทสต์
-  - [ ] ผลที่ต้องเก็บถาวร (ผลอ้างอิงของเฉลย) ย้ายเข้า `storage/` ด้วย `store_bytes` (ทำร่วมกับ T8)
-  - [ ] เทสต์: Image → YOLO Detect ได้ผลตรงกับ spike, model ของคนอื่น
-- ขึ้นกับ: T7a · ขนาด: M
+  - [x] รองรับ multi-image-input, yolo-dataset, yolo-train, yolo-detect, yolo-gradcam, detection-evaluation, classification-evaluation (ครบทุกชนิดในกลุ่มที่เปิดอยู่)
+  - [x] YOLO Train ไม่เทรน ใช้ model จาก `training_jobs` ที่ตรวจเจ้าของ บท และสถานะแล้ว (`training_job_resolver`) ส่วน mAP อ่านจาก `<run_dir>/results.csv`
+  - [x] model จาก payload รับเฉพาะไฟล์ model ของบทที่เจ้าของเปิดได้ หรือใต้ `models/`
+  - [x] ภาพของ dataset ผ่าน `resolve_input` ทุกภาพ และไฟล์ชนิด dataset (zip) ใช้เป็นภาพไม่ได้
+  - [x] ย้ายกติกาการเลือก model, csv และ `''` → 0 มาเป็น Python พร้อมเทสต์
+  - [x] เทสต์: Detect และ Grad-CAM ได้ค่าตาม T0, job/model ของคนอื่น
+- ข้อตัดสินใจ
+  - mAP: ใช้แถวสุดท้ายของ mAP50-95 (ถ้าไม่มีคอลัมน์ใช้ mAP50) อ่านไม่ได้ = ไม่มี `map` ใน metrics ไม่ error (T9 ให้ 0% พร้อมเหตุผล)
+  - `yolo_adapter.allow_model` เปิดให้โหลดไฟล์เดียวที่ตัวรันตรวจแล้ว (model ของบทอยู่ใต้ `outputs/private/`) กติกาโฟลเดอร์ของ HTTP endpoint ไม่เปลี่ยน
+  - Classification Evaluation จับกรอบด้วย id ของไฟล์บท: หน้าเว็บ (`evaluation.tsx` `imageAnnotations`) เทียบชื่อท้าย URL ซึ่งเป็น `file` ทุกไฟล์ จึงหยิบกรอบของภาพอื่นได้เมื่อภาพทดสอบไม่อยู่ใน dataset (ยังไม่ได้แก้หน้าเว็บ)
+- หมายเหตุ แตก dataset zip: ทำเมื่อมีโหนดหรือผู้เรียกที่ใช้ไฟล์ dataset ของบท (เพดานจริงระหว่างแตก 2 GB / 20,000 ไฟล์ + กัน zip slip ตามผลตรวจ T1)
+- ยังไม่ได้ตรวจ: รันบน GPU, หลายงานพร้อมกันจาก thread, model จากงานเทรนจริงผ่านหน้าเว็บ (เทสต์ใช้สำเนา `models/shapes-best.pt`), ไม่มีเพดานจำนวนภาพใน dataset หรือค่า class ใน y_true (endpoint เดิมก็ไม่มี)
 
 ### [ ] T8 รันเฉลยและเก็บไฟล์จากผลรัน
 - เกณฑ์รับ
   - [ ] ~~(จาก T3) คัดลอกไฟล์ input ของเฉลยเข้า lesson_assets~~ ตัดออกตาม plan ข้อ 34: input ของเฉลยเป็นไฟล์ของบทตั้งแต่ T3b แล้ว ให้ตรวจแค่ว่าทุก input_refs ชี้ไฟล์ของบทที่ยังไม่ถูกลบก่อนรันเฉลย ถ้าไม่ใช่ ให้ reference_status = failed พร้อมเหตุผล
   - [ ] รันเฉลยเฉพาะเมื่อมีเกณฑ์ `source = answer` (Lab ที่ไม่มีเฉลยหรือใช้แต่ไฟล์เป้าหมาย/ตัวเลขข้ามขั้นนี้)
+  - [ ] (จาก T7b) ส่ง `resolve_model(โหนด train, dataset_yaml ที่สร้างในการรันนั้น) -> (path ของ weights, {"map": ...})` ให้ `run_graph` เพื่อเทรนหรือใช้ model ของเฉลยเอง
+  - [ ] (จาก T7) ผลที่ต้องเก็บถาวร (ผลอ้างอิงของเฉลย) ย้ายเข้า `storage/` ด้วย `store_bytes`
   - [ ] เมื่อกำหนดหรืออัปเดตเฉลย ระบบเข้าคิวรันเฉลยด้วยตัวรันจาก T7 ถ้าเฉลยมี YOLO Train ให้เทรนจริงครั้งเดียว แล้วเก็บ `reference_results` ตาม version
   - [ ] สถานะ `pending/running/done/failed` แสดงในหน้าออกแบบเป็น "กำลังตรวจ" พร้อมไอคอนหมุน และ poll ทุก 3 วินาที
   - [ ] ปุ่ม "เก็บเป็นไฟล์ของบท" ใช้กับผลรันเฉลยที่เป็น model หรือภาพ แล้วสร้าง `LessonAsset` (source=`answer_run`) ได้ทั้งผู้สอนและ admin ส่วน model `.pt` ถูกโหลดด้วย `weights_only=True` เสมอ

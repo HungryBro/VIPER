@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
 
@@ -42,6 +44,21 @@ def allowed_model_roots() -> tuple[Path, Path]:
     )
 
 
+# One weights file outside the allowed folders that the server has checked itself: a lesson's
+# model file in server/workflow_runner.py. Never set from a request, so the HTTP endpoints
+# keep the folder rule below.
+_checked_model: ContextVar[Optional[str]] = ContextVar("checked_model", default=None)
+
+
+@contextmanager
+def allow_model(path: str):
+    token = _checked_model.set(str(Path(path).resolve()))
+    try:
+        yield
+    finally:
+        _checked_model.reset(token)
+
+
 def _resolve_model(value: str) -> str:
     """Resolve local weights or keep an Ultralytics model alias unchanged."""
     model_value = (value or DEFAULT_MODEL).strip()
@@ -53,7 +70,9 @@ def _resolve_model(value: str) -> str:
         candidate = candidate.resolve()
         # F1: weights load only from the bundled models folder or from this app's own
         # training runs, never from uploads or anywhere else a client can name.
-        if not any(candidate.is_relative_to(root) for root in allowed_model_roots()):
+        if str(candidate) != _checked_model.get() and not any(
+            candidate.is_relative_to(root) for root in allowed_model_roots()
+        ):
             raise ValueError(
                 "YOLO model must be under models/ or a training run in outputs/detection/train"
             )
