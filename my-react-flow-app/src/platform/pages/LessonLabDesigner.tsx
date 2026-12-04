@@ -37,6 +37,7 @@ const SHOW_LESSON_LIBRARY_PICKER: boolean = false;
 // T6c: เกณฑ์การตรวจ (CriteriaEditor) แทน slider โครงสร้าง/ผลลัพธ์ และช่องคลาดเคลื่อนรายโหนด โค้ดเดิมยังอยู่ครบ
 const SHOW_LEGACY_WEIGHTS: boolean = false;
 import CriteriaEditor from '../CriteriaEditor';
+import ReferencePanel from '../ReferencePanel';
 import { criteriaError, fromCriterionForm, toCriterionForm, type CriterionForm } from '../criteria';
 import { nextNodeState } from '../nodeState';
 import { openAnswerInLab } from '../openAnswerInLab';
@@ -407,6 +408,27 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
 
   const lessonTitle = lesson.data && !lesson.data.locked ? lesson.data.lesson.title : '';
 
+  // T8: ถามผลรันเฉลยทุก 3 วินาทีเฉพาะตอนที่ยังไม่จบ อัปเดตเฉพาะช่องผล ฟอร์มที่กำลังแก้ไม่ถูกแตะ
+  const answerRunning = Boolean(activity?.referenceNeeded && (activity.referenceStatus === 'pending' || activity.referenceStatus === 'running'));
+  useEffect(() => {
+    if (!answerRunning) return;
+    let active = true;
+    const timer = window.setInterval(async () => {
+      try {
+        const latest = await getLessonActivity(lessonId);
+        if (!active || !latest) return;
+        const { referenceNeeded, referenceStatus, referenceError, referenceOutputs } = latest;
+        setActivity((previous) => previous && { ...previous, referenceNeeded, referenceStatus, referenceError, referenceOutputs });
+      } catch {
+        // ถามใหม่รอบถัดไป
+      }
+    }, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [answerRunning, lessonId]);
+
   const isDirty = Boolean(form && baseline && !sameForm(form, baseline));
   const blocker = useBlocker(isDirty);
   useEffect(() => {
@@ -629,6 +651,8 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
               }
             />
           </section>
+
+          {activity.referenceNeeded && <ReferencePanel lessonId={lessonId} activity={activity} />}
 
           {SHOW_LESSON_LIBRARY_PICKER ? (
           <section className="panel">

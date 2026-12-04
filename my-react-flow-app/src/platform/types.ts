@@ -75,6 +75,10 @@ export type LessonActivityWeights = { structure: number; result: number };
 // [เปอร์เซ็นต์ขั้นต่ำ, คะแนน] เรียงเปอร์เซ็นต์จากมากไปน้อย
 export type ScoreBand = [number, number];
 
+export type ReferenceOutputName = 'image' | 'mask' | 'model';
+// โหนดของผลรันเฉลยที่เก็บเป็นไฟล์ของบทได้ (ไม่มีค่าผลหรือ path ของไฟล์)
+export type ReferenceOutput = { nodeId: string; nodeType: string; label: string; outputs: ReferenceOutputName[] };
+
 // สิ่งที่ผู้จัดการบทเห็นที่หน้าออกแบบ Lab (GET /api/lessons/{id}/activity, role "manager")
 export type LessonActivityDetail = {
   lessonId: string;
@@ -98,6 +102,10 @@ export type LessonActivityDetail = {
   timeoutMinutes: number | null;
   epochLimit: number | null;
   referenceStatus: 'pending' | 'running' | 'done' | 'failed';
+  // false: ไม่มีเกณฑ์ที่เทียบเฉลย server จึงไม่รันเฉลย (สถานะ pending ค้างไว้เฉยๆ)
+  referenceNeeded: boolean;
+  referenceError: string | null;
+  referenceOutputs: ReferenceOutput[];
   warnings: string[];
   criteria: Criterion[];
   hasAnswer: boolean;

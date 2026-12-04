@@ -109,6 +109,7 @@ export async function createLessonActivity(lessonId) {
     answerWorkflow: { version: 1, nodes: [start], edges: [] }, inputRefs: [], nodeStates: { 'input-1': 'editable' }, criteria: [], hasAnswer: false };
   return JSON.parse(JSON.stringify(activityStore[lessonId]));
 }
+export async function keepReferenceFile(lessonId, nodeId, output) { window.__kept = [lessonId, nodeId, output]; }
 export async function deleteLessonActivity(lessonId) {
   delete activityStore[lessonId];
   return { submissionCount: 0 };
@@ -409,6 +410,34 @@ with sync_playwright() as p:
     pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
     ok("T6c คำเตือนของเกณฑ์แสดงที่เกณฑ์", "เฉลยไม่มีโหนด homography-align แล้ว" in pg.get_by_role("listitem", name="เกณฑ์ข้อที่ 1").get_by_role("alert").inner_text())
 
+    # T8: ผลของเฉลยในหน้าออกแบบ
+    pg, errs = page_for(user("user", True))
+    pg.add_init_script("window.__activityPatch = {referenceNeeded: true, referenceStatus: 'running', referenceError: null, referenceOutputs: []};")
+    pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
+    ok("T8 กำลังรันเฉลย พร้อมไอคอนหมุน", "กำลังรันเฉลย" in pg.inner_text('main') and pg.locator('main .animate-spin').count() == 1)
+    pg.locator(".answer-preview-node").first.click(); pg.wait_for_timeout(150)
+    pg.evaluate("Object.assign(window.__activityStore.l1, {referenceStatus: 'failed', referenceError: 'โหนด SURF: ใช้ไม่ได้'})")
+    pg.wait_for_timeout(3600)
+    ok("T8 poll แล้วแสดง failed พร้อมเหตุผล", "รันเฉลยไม่สำเร็จ: โหนด SURF: ใช้ไม่ได้" in pg.inner_text('main') and "กำลังรันเฉลย" not in pg.inner_text('main'))
+    ok("T8 poll ไม่ล้างฟอร์มที่กำลังแก้", not pg.get_by_role("button", name="บันทึก").is_disabled())
+    pg.evaluate("Object.assign(window.__activityStore.l1, {referenceStatus: 'done', referenceError: null})")
+    pg.wait_for_timeout(3600)
+    ok("T8 จบแล้วหยุด poll", "รันเฉลยไม่สำเร็จ" in pg.inner_text('main'))
+    ok("T8 running no errors", not errs, str(errs[:2]))
+
+    pg, errs = page_for(user("user", True))
+    pg.add_init_script("window.__activityPatch = {referenceNeeded: true, referenceStatus: 'done', referenceError: null, referenceOutputs: [{nodeId: 'n7', nodeType: 'yolo-train', label: 'YOLO Train', outputs: ['model']}, {nodeId: 'n8', nodeType: 'snake', label: 'Snake', outputs: ['image', 'mask']}]};")
+    pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
+    ok("T8 ปุ่มเก็บตามชนิดผล", pg.get_by_role("button", name="เก็บ model", exact=False).count() == 1 and pg.get_by_role("button", name="เก็บภาพของ Snake เป็นไฟล์ของบท").count() == 1 and pg.get_by_role("button", name="เก็บ mask", exact=False).count() == 1)
+    ok("T8 บอกว่าผู้เรียนเปิดไฟล์ที่เก็บได้", "ผู้เรียนของบทนี้เปิดได้" in pg.inner_text('main'))
+    pg.get_by_role("button", name="เก็บ mask", exact=False).click(); pg.wait_for_timeout(300)
+    ok("T8 เก็บเป็นไฟล์ของบท", pg.evaluate("window.__kept") == ["l1", "n8", "mask"] and "เก็บเป็นไฟล์ของบทแล้ว" in pg.inner_text('body'))
+    ok("T8 done no errors", not errs, str(errs[:2]))
+
+    pg, errs = page_for(user("user", True))
+    pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
+    ok("T8 ไม่มีเกณฑ์เทียบเฉลย: ไม่มีส่วนผลของเฉลย", "ผลของเฉลย" not in pg.inner_text('main'))
+
     # T6c: Lab ไม่มีเฉลย
     pg, errs = page_for(user("user", True))
     pg.add_init_script("window.__assets = [];")
@@ -480,6 +509,14 @@ with sync_playwright() as p:
       return got.criteria[0];
     }""")
     ok("T6c learningApi อ่านและส่ง criteria ครบทุกช่อง", back["targetAssetId"] == "7" and puts == [{"criteria": [raw]}], str(puts)[:300])
+
+    kept = []
+    def keep_api(route, request):
+        kept.append((request.method, request.post_data_json))
+        route.fulfill(status=201, json={})
+    pg.route("**/api/lessons/1/activity/reference/files", keep_api)
+    pg.evaluate("import('/src/lib/learningApi.ts').then((api) => api.keepReferenceFile('1', 'n8', 'mask'))")
+    ok("T8 learningApi ส่งคำขอเก็บไฟล์", kept == [("POST", {"node_id": "n8", "output": "mask"})], str(kept))
 
     import os as _o, sys as _s
     _o.environ["DATABASE_URL"] = "sqlite://"; _o.environ["AUTO_CREATE_TABLES"] = "false"
