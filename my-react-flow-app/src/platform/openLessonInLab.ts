@@ -28,6 +28,8 @@ export function openPreviewInLab(navigate: NavigateFunction, params: Params, act
         hintCount: activity.hints.length,
         openedHints: [],
         allHints: activity.hints,
+        // พรีวิวแบบผู้เรียน: ตัดให้เหลือเท่าที่ผู้เรียนได้รับ
+        criteria: activity.criteria.map(({ id, kind, metric, weight }) => ({ id, kind, metric, weight })),
         allowedNodeTypes: activity.allowedNodeTypes,
         epochLimit: activity.epochLimit,
       },
@@ -52,6 +54,7 @@ export async function openLessonInLab(navigate: NavigateFunction, params: Params
           hintCount: activity.hintCount,
           openedHints: draft.openedHints,
           adjusted: draft.adjusted,
+          criteria: activity.criteria,
           allowedNodeTypes: activity.allowedNodeTypes,
           epochLimit: activity.epochLimit,
           // draft เก่ากว่าเวอร์ชันของ Lab ตอนนี้ (ผู้สอนแก้เฉลยหลังผู้เรียนเริ่มทำ)

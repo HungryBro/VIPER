@@ -103,7 +103,7 @@
   gap: 6px;
 }
 @media (max-width: 767px) {
-  /* จอแคบ: แถบลอยด้านล่าง พับได้ ไม่เกิน 40% ของพื้นที่ canvas */
+  /* จอแคบ: แถบลอยด้านล่าง พับได้ ไม่เกิน 30% ของพื้นที่ canvas (จอ 812px ต้องเหลือ canvas >= 50% ของจอ) */
   .lesson-lab-panel,
   .lesson-lab-panel:not(.lesson-lab-panel--open) {
     position: absolute;
@@ -112,7 +112,7 @@
     bottom: 8px;
     width: auto;
     height: auto;
-    max-height: 40%;
+    max-height: 30%;
     border: 1px solid var(--lab-line);
     border-radius: 8px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
@@ -120,4 +120,16 @@
   .lesson-lab-panel:not(.lesson-lab-panel--open) .lesson-lab-panel-toggle span {
     display: inline;
   }
+}
+
+.lesson-lab-panel-criteria ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lesson-lab-panel-criteria li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
 }

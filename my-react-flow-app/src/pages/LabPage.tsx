@@ -697,6 +697,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
               instructionsHtml: activity.instructionsHtml,
               hintCount: activity.hintCount,
               openedHints: saved.openedHints,
+              criteria: activity.criteria,
               allowedNodeTypes: activity.allowedNodeTypes,
               epochLimit: activity.epochLimit,
               staleDraft: undefined,

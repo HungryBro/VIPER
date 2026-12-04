@@ -38,8 +38,21 @@ export async function createLesson() { return null; }
 export async function updateLesson(id, fields) { const m = JSON.parse(sessionStorage.getItem('lessonHtml') || '{}'); m[id] = fields.contentHtml; sessionStorage.setItem('lessonHtml', JSON.stringify(m)); return null; }
 export async function deleteLesson() {}
 export async function moveLesson() { return []; }
-export async function listLessonAssets() { return []; }
-export async function uploadLessonAsset() { return null; }
+const asset = (id, name, hidden = false) => ({ id, kind: 'image', name, size: 100, contentType: 'image/png', url: null, fileUrl: '/api/lesson-assets/' + id + '/file', source: 'upload', hiddenFromLearners: hidden, createdAt: '2026-11-01T00:00:00Z' });
+export async function listLessonAssets() { return JSON.parse(JSON.stringify(window.__assets || [])); }
+export async function uploadLessonAsset(lessonId, file, options) {
+  if (!window.__assets) return null;
+  const made = asset('77', file.name, !!(options && options.hidden));
+  window.__lastUpload = { name: file.name, options };
+  window.__assets.push(made);
+  return made;
+}
+export async function updateLessonAsset(id, hidden) {
+  if (!hidden && id === window.__targetId) throw new Error('ไฟล์นี้เป็นไฟล์เป้าหมายของเกณฑ์ ต้องซ่อนจากผู้เรียนเสมอ');
+  const found = window.__assets.find((a) => a.id === id);
+  found.hiddenFromLearners = hidden;
+  return found;
+}
 export async function addLessonLink() { return null; }
 export async function deleteLessonAsset() {}
 export class InvalidAnswerRefsError extends Error { constructor(m, refs) { super(m); this.invalidRefs = refs; } }
@@ -70,7 +83,11 @@ const activityStore = {
     weights: { structure: 40, result: 60 }, tolerances: {},
     effectiveTolerances: Object.fromEntries(answerNodes.map((n) => [n.id, n.type === 'flannmatcher' ? 25 : 10])),
     scoreBands: null, maxScore: null, effectiveScoreBands: [[85, 10], [70, 8], [50, 5]], effectiveMaxScore: 10,
-    timeoutMinutes: null, epochLimit: null, referenceStatus: 'pending', warnings: [],
+    timeoutMinutes: null, epochLimit: null, referenceStatus: 'pending', warnings: [], hasAnswer: true,
+    criteria: [
+      { id: 'c-align', kind: 'align', metric: 'corner_px', nodeType: 'homography-align', source: 'answer', targetAssetId: null, targetValue: null, strictness: 'normal', zeroAt: null, fullAt: null, weight: 100 },
+      { id: 'c-structure', kind: 'structure', metric: 'structure', nodeType: null, source: 'answer', targetAssetId: null, targetValue: null, strictness: 'normal', zeroAt: null, fullAt: null, weight: 0 },
+    ],
     createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z',
   },
 };
@@ -85,6 +102,12 @@ export async function updateLessonActivity(lessonId, changes) {
   const merged = { ...current, ...changes };
   activityStore[lessonId] = merged;
   return JSON.parse(JSON.stringify(merged));
+}
+export async function createLessonActivity(lessonId) {
+  const start = { id: 'input-1', type: 'image-input', position: { x: 0, y: 0 }, data: { label: 'Image Input', payload: {} } };
+  activityStore[lessonId] = { ...JSON.parse(JSON.stringify(activityStore.l1)), lessonId, version: 1, sourceTemplateId: null, answerCopiedAt: null,
+    answerWorkflow: { version: 1, nodes: [start], edges: [] }, inputRefs: [], nodeStates: { 'input-1': 'editable' }, criteria: [], hasAnswer: false };
+  return JSON.parse(JSON.stringify(activityStore[lessonId]));
 }
 export async function deleteLessonActivity(lessonId) {
   delete activityStore[lessonId];
@@ -133,6 +156,11 @@ export async function getLessonLearnerActivity(lessonId) {
     allowedNodeTypes: ['flannmatcher', 'homography-align'],
     starterWorkflow: { version: 1, nodes: newer ? [...starterNodes(), newLocked] : starterNodes(), edges: starterEdges() },
     epochLimit: 12, maxScore: 10, scoreBands: [],
+    criteria: [
+      { id: 'c-align', kind: 'align', metric: 'psnr', weight: 70 },
+      { id: 'n', kind: 'count', metric: 'count_pct', weight: 30 },
+      { id: 'c-structure', kind: 'structure', metric: 'structure', weight: 0 },
+    ],
   };
 }
 export async function getLessonDraft() {
@@ -311,24 +339,160 @@ with sync_playwright() as p:
     else:
         ok("T4 ไม่มีส่วนเลือกคลังโหนดในหน้าออกแบบ และมีข้อความแทน", "คลังโหนดที่ผู้เรียนเพิ่มเองได้" not in pg.inner_text('main') and "ผู้เรียนเพิ่มโหนดได้ทุกชนิดใน Lab" in pg.inner_text('main') and pg.get_by_text("Feature Extraction", exact=True).count() == 0)
 
-    slider = pg.get_by_role("slider", name="สัดส่วนน้ำหนักโครงสร้าง")
-    slider.fill("50"); pg.wait_for_timeout(150)
-    ok("T4 slider น้ำหนัก: โครงสร้าง 50 → ผลลัพธ์ 50 แสดงทั้งสองค่า", "โครงสร้าง 50% · ผลลัพธ์ 50%" in pg.inner_text('main'))
-    ok("T4 slider น้ำหนักรวม 100 เสมอ ไม่มีข้อความเตือน", "ต้องรวมกันได้ 100" not in pg.inner_text('main'))
-    slider.fill("40"); pg.wait_for_timeout(150)
-    ok("T4 slider กลับ 40 แสดง 40/60", "โครงสร้าง 40% · ผลลัพธ์ 60%" in pg.inner_text('main'))
-    ok("T4 น้ำหนักครบ 100 เปิดปุ่มบันทึกอีกครั้ง", not pg.get_by_role("button", name="บันทึก").is_disabled())
+    legacy_on = _re.search(r"const SHOW_LEGACY_WEIGHTS: boolean = (true|false)", open(_os_root + "/my-react-flow-app/src/platform/pages/LessonLabDesigner.tsx").read()).group(1) == "true"
+    if legacy_on:
+        slider = pg.get_by_role("slider", name="สัดส่วนน้ำหนักโครงสร้าง")
+        slider.fill("50"); pg.wait_for_timeout(150)
+        ok("T4 slider น้ำหนัก: โครงสร้าง 50 → ผลลัพธ์ 50 แสดงทั้งสองค่า", "โครงสร้าง 50% · ผลลัพธ์ 50%" in pg.inner_text('main'))
+        ok("T4 slider น้ำหนักรวม 100 เสมอ ไม่มีข้อความเตือน", "ต้องรวมกันได้ 100" not in pg.inner_text('main'))
+        slider.fill("40"); pg.wait_for_timeout(150)
+        ok("T4 slider กลับ 40 แสดง 40/60", "โครงสร้าง 40% · ผลลัพธ์ 60%" in pg.inner_text('main'))
+        ok("T4 น้ำหนักครบ 100 เปิดปุ่มบันทึกอีกครั้ง", not pg.get_by_role("button", name="บันทึก").is_disabled())
+    else:
+        ok("T6c ซ่อน slider โครงสร้าง/ผลลัพธ์ และช่องคลาดเคลื่อนรายโหนด", pg.get_by_role("slider", name="สัดส่วนน้ำหนักโครงสร้าง").count() == 0 and "ช่วงคลาดเคลื่อนรายโหนด" not in pg.inner_text('main'))
     ok("T4 designer no errors", not errs, str(errs[:2]))
 
-    # PUT ส่งเฉพาะ field ที่เปลี่ยน: เริ่มหน้าใหม่ (activityStore สดใหม่) แล้วแก้แค่น้ำหนัก
+    if legacy_on:
+        # PUT ส่งเฉพาะ field ที่เปลี่ยน: เริ่มหน้าใหม่ (activityStore สดใหม่) แล้วแก้แค่น้ำหนัก
+        pg, errs = page_for(user("user", True))
+        pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
+        pg.get_by_role("slider", name="สัดส่วนน้ำหนักโครงสร้าง").fill("30"); pg.wait_for_timeout(150)
+        pg.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(300)
+        sent = pg.evaluate("window.__lastPutChanges")
+        ok("T4 PUT ส่งเฉพาะ field ที่เปลี่ยน (weights เท่านั้น)", sent is not None and list(sent.keys()) == ["weights"], str(sent))
+        ok("T4 PUT weights จาก slider = {structure:30, result:70}", sent is not None and sent.get("weights") == {"structure": 30, "result": 70}, str(sent))
+        ok("T4 PUT send no errors", not errs, str(errs[:2]))
+
+    # T6c: รายการเกณฑ์ในหน้าออกแบบ
     pg, errs = page_for(user("user", True))
     pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
-    pg.get_by_role("slider", name="สัดส่วนน้ำหนักโครงสร้าง").fill("30"); pg.wait_for_timeout(150)
+    editor = pg.get_by_role("region", name="เกณฑ์การตรวจ")
+    first = editor.get_by_role("listitem", name="เกณฑ์ข้อที่ 1")
+    ok("T6c ประโยคและตัววัดของเกณฑ์", "ภาพจัดตำแหน่งได้ตรงกับเฉลย" in first.inner_text() and "ตัววัด: ระยะคลาดมุมภาพ (px)" in first.inner_text())
+    ok("T6c ความเข้มงวดเริ่มที่ปกติ", first.get_by_role("button", name="ปกติ").get_attribute("aria-pressed") == "true")
+    first.get_by_role("button", name="เข้มงวด", exact=True).click()
     pg.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(300)
     sent = pg.evaluate("window.__lastPutChanges")
-    ok("T4 PUT ส่งเฉพาะ field ที่เปลี่ยน (weights เท่านั้น)", sent is not None and list(sent.keys()) == ["weights"], str(sent))
-    ok("T4 PUT weights จาก slider = {structure:30, result:70}", sent is not None and sent.get("weights") == {"structure": 30, "result": 70}, str(sent))
-    ok("T4 PUT send no errors", not errs, str(errs[:2]))
+    ok("T6c เปลี่ยนความเข้มงวดแล้ว PUT ส่ง criteria เท่านั้น", list(sent.keys()) == ["criteria"] and sent["criteria"][0]["strictness"] == "strict" and sent["criteria"][0]["zeroAt"] is None, str(sent)[:300])
+
+    save = pg.get_by_role("button", name="บันทึก")
+    editor.get_by_role("slider", name="น้ำหนักของเกณฑ์ข้อที่ 1").fill("70"); pg.wait_for_timeout(150)
+    ok("T6c น้ำหนักไม่ครบ 100 บันทึกไม่ได้", save.is_disabled() and "ต้องรวมกันได้ 100 (ตอนนี้รวม 70)" in editor.inner_text())
+    editor.get_by_role("slider", name="น้ำหนักของเกณฑ์ข้อที่ 2").fill("30"); pg.wait_for_timeout(150)
+    ok("T6c น้ำหนักครบ 100 บันทึกได้", not save.is_disabled())
+
+    ok("T6c ขั้นสูงปิดไว้เป็นค่าเริ่มต้น", first.locator("details").get_attribute("open") is None)
+    first.locator("summary").click()
+    full = first.get_by_label("ค่าที่ได้ 100%")
+    ok("T6c ขั้นสูงเติมค่าของระดับที่ใช้อยู่ (strict corner_px 10 → 2)", first.get_by_label("ค่าที่ได้ 0%").input_value() == "10" and full.input_value() == "2")
+    full.fill("3"); pg.wait_for_timeout(150)
+    ok("T6c แก้ตัวเลขแล้วเป็นกำหนดเอง", "กำหนดเอง" in first.inner_text() and first.get_by_role("button", name="เข้มงวด", exact=True).get_attribute("aria-pressed") == "false")
+    save.click(); pg.wait_for_timeout(300)
+    got = pg.evaluate("window.__lastPutChanges.criteria[0]")
+    ok("T6c PUT กำหนดเองส่ง zero_at/full_at", (got["strictness"], got["zeroAt"], got["fullAt"]) == ("custom", 10, 3), str(got))
+
+    editor.get_by_role("button", name="เพิ่มเกณฑ์").click()
+    add = editor.get_by_role("group", name="เพิ่มเกณฑ์", exact=True)
+    add.get_by_label("ชนิดผล").select_option("count")
+    add.get_by_label("โหนด").select_option("flannmatcher")
+    add.get_by_role("button", name="เพิ่ม", exact=True).click()
+    ok("T6c เพิ่มเกณฑ์จำนวน น้ำหนัก 0", "จำนวนคู่ที่จับได้ใกล้เคียงเฉลย" in editor.inner_text() and "น้ำหนัก 0%" in editor.inner_text())
+    editor.get_by_role("button", name="ลบเกณฑ์ข้อที่ 3").click()
+    editor.get_by_role("button", name="ลบเกณฑ์ข้อที่ 2").click()
+    ok("T6c เหลือเกณฑ์เดียว: ไม่มี slider และน้ำหนักเป็น 100", editor.get_by_role("slider").count() == 0)
+    save.click(); pg.wait_for_timeout(300)
+    ok("T6c เกณฑ์เดียวส่ง weight 100", [c["weight"] for c in pg.evaluate("window.__lastPutChanges.criteria")] == [100])
+    ok("T6c criteria no errors", not errs, str(errs[:2]))
+
+    pg, errs = page_for(user("user", True))
+    pg.add_init_script("window.__activityPatch = {warnings: ['เกณฑ์ c-align: เฉลยไม่มีโหนด homography-align แล้ว']};")
+    pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
+    ok("T6c คำเตือนของเกณฑ์แสดงที่เกณฑ์", "เฉลยไม่มีโหนด homography-align แล้ว" in pg.get_by_role("listitem", name="เกณฑ์ข้อที่ 1").get_by_role("alert").inner_text())
+
+    # T6c: Lab ไม่มีเฉลย
+    pg, errs = page_for(user("user", True))
+    pg.add_init_script("window.__assets = [];")
+    pg.goto(BASE+"/teach/c3/lessons/l2/lab"); pg.wait_for_timeout(700)
+    pg.get_by_role("button", name="สร้าง Lab แบบไม่มีเฉลย").click(); pg.wait_for_timeout(500)
+    editor = pg.get_by_role("region", name="เกณฑ์การตรวจ")
+    ok("T6c Lab ไม่มีเฉลยแสดง 2 ปุ่ม", editor.get_by_role("button", name="อัปโหลดผลลัพธ์ที่ต้องการ").count() == 1 and editor.get_by_role("button", name="กำหนดค่าขั้นต่ำ").count() == 1 and editor.get_by_role("button", name="เพิ่มเกณฑ์").count() == 0)
+    editor.get_by_role("button", name="กำหนดค่าขั้นต่ำ").click()
+    add = editor.get_by_role("group", name="กำหนดค่าขั้นต่ำ")
+    add.get_by_label("โหนด").select_option("flannmatcher")
+    add.get_by_label("ค่าขั้นต่ำ").fill("30")
+    add.get_by_role("button", name="เพิ่ม", exact=True).click()
+    ok("T6c เกณฑ์ตัวเลข: ประโยคอย่างน้อย 30", "จำนวนคู่ที่จับได้อย่างน้อย 30" in editor.inner_text())
+    editor.get_by_role("button", name="อัปโหลดผลลัพธ์ที่ต้องการ").click()
+    editor.get_by_label("เลือกภาพเป้าหมาย").set_input_files(files=[{"name": "goal.png", "mimeType": "image/png", "buffer": b"x"}])
+    pg.wait_for_timeout(500)
+    ok("T6c อัปโหลดเป้าหมายแบบซ่อน", pg.evaluate("window.__lastUpload.options.hidden") is True)
+    ok("T6c ได้เกณฑ์ target_file น้ำหนัก 0", "พื้นที่ที่แบ่งได้ตรงกับภาพเป้าหมาย" in editor.inner_text())
+    pg.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(300)
+    got = pg.evaluate("window.__lastPutChanges.criteria")
+    ok("T6c PUT ของ Lab ไม่มีเฉลย", [(c["source"], c["targetValue"], c["targetAssetId"], c["weight"]) for c in got] == [("number", 30, None, 100), ("target_file", None, "77", 0)], str(got)[:300])
+    ok("T6c no-answer no errors", not errs, str(errs[:2]))
+
+    # T6c: ป้ายและปุ่มซ่อนไฟล์ในรายการไฟล์ของบท
+    pg, errs = page_for(user("user", True))
+    pg.add_init_script("window.__targetId = '2'; window.__assets = ['1','2'].map((id) => ({ id, kind: 'image', name: 'f' + id + '.png', size: 100, contentType: 'image/png', url: null, fileUrl: '/api/lesson-assets/' + id + '/file', source: 'upload', hiddenFromLearners: id === '2', createdAt: '2026-11-01T00:00:00Z' }));")
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    pg.get_by_role("button", name="แก้ บทที่ 1").click(); pg.wait_for_timeout(500)
+    files = pg.get_by_role("region", name="ไฟล์ของบท")
+    ok("T6c ป้ายซ่อนจากผู้เรียนเฉพาะไฟล์ที่ซ่อน", files.get_by_text("ซ่อนจากผู้เรียน", exact=True).count() == 1)
+    files.get_by_role("button", name="ซ่อน f1.png จากผู้เรียน").click(); pg.wait_for_timeout(300)
+    ok("T6c สลับเป็นซ่อน", files.get_by_text("ซ่อนจากผู้เรียน", exact=True).count() == 2)
+    files.get_by_role("button", name="แสดง f2.png ให้ผู้เรียน").click(); pg.wait_for_timeout(300)
+    ok("T6c 409 แสดงข้อความจาก server", "ต้องซ่อนจากผู้เรียนเสมอ" in pg.inner_text('body') and files.get_by_text("ซ่อนจากผู้เรียน", exact=True).count() == 2)
+    ok("T6c asset no errors", not errs, str(errs[:2]))
+
+    # T6c: ผู้เรียนเห็นชื่อเกณฑ์และน้ำหนัก ไม่มีตัวเลขเป้าหมาย
+    pg, errs = page_for(user())
+    pg.goto(BASE+"/lessons/l1"); pg.wait_for_timeout(700)
+    pg.get_by_role("button", name="เปิด Lab ของบทนี้").click(); pg.wait_for_timeout(1500)
+    box = pg.locator('.lesson-lab-panel-criteria')
+    lines = box.locator('li').all_inner_texts()
+    ok("T6c ผู้เรียนเห็นเกณฑ์และน้ำหนัก (น้ำหนัก 0 ไม่แสดง)", [l.split() for l in lines] == [["ภาพจัดตำแหน่งได้ตรงกับที่กำหนด", "70%"], ["จำนวนที่ได้ตามที่กำหนด", "30%"]], str(lines))
+    ok("T6c ผู้เรียนไม่เห็นตัวเลขหรือไฟล์เป้าหมาย", not any(w in box.inner_text() for w in ("เป้าหมาย", "อย่างน้อย", ".png", "PSNR")))
+    ok("T6c learner no errors", not errs, str(errs[:3]))
+
+    # T6c: learningApi ตัวจริง (ไม่ใช้ FAKE) แปลง criteria เป็น snake_case และตารางของเว็บตรงกับ server
+    raw = {"id": "k", "kind": "mask", "metric": "iou", "node_type": "otsu", "source": "target_file", "target_asset_id": 7,
+           "target_value": None, "strictness": "custom", "zero_at": 0.2, "full_at": 0.9, "weight": 100}
+    manager = {"role": "manager", "lesson_id": 1, "version": 1, "source_template_id": None, "answer_copied_at": None,
+               "answer_workflow": {"version": 1, "nodes": [], "edges": []}, "input_refs": [], "node_states": {}, "allowed_node_types": [],
+               "instructions_md": "", "instructions_html": "", "hints": [], "weights": {"structure": 40, "result": 60}, "tolerances": {},
+               "effective_tolerances": {}, "score_bands": None, "max_score": None, "effective_score_bands": [], "effective_max_score": 10,
+               "timeout_minutes": None, "epoch_limit": None, "reference_status": "pending", "warnings": [], "criteria": [raw],
+               "has_answer": False, "created_at": "", "updated_at": ""}
+    puts = []
+    def activity_api(route, request):
+        if request.method == "PUT":
+            puts.append(request.post_data_json)
+        route.fulfill(json=manager)
+    pg = b.new_page()
+    pg.route("**/api/**", lambda r, q: r.fulfill(json=[]))
+    pg.route("**/api/lessons/1/activity", activity_api)
+    pg.goto(BASE+"/"); pg.wait_for_timeout(500)
+    back = pg.evaluate("""async () => {
+      const api = await import('/src/lib/learningApi.ts');
+      const got = await api.getLessonActivity('1');
+      await api.updateLessonActivity('1', { criteria: got.criteria });
+      return got.criteria[0];
+    }""")
+    ok("T6c learningApi อ่านและส่ง criteria ครบทุกช่อง", back["targetAssetId"] == "7" and puts == [{"criteria": [raw]}], str(puts)[:300])
+
+    import os as _o, sys as _s
+    _o.environ["DATABASE_URL"] = "sqlite://"; _o.environ["AUTO_CREATE_TABLES"] = "false"
+    _s.path.insert(0, _os_root)
+    from server.schemas import NODE_RESULT_KIND
+    from server.routers import lesson_activities as act
+    web = pg.evaluate("""async () => {
+      const m = await import('/src/platform/criteria.ts');
+      return { kinds: m.NODE_RESULT_KIND, points: m.STRICTNESS_POINTS, ratio: m.STRICTNESS_RATIO };
+    }""")
+    ok("T6c NODE_RESULT_KIND ตรงกับ server", web["kinds"] == NODE_RESULT_KIND)
+    ok("T6c ค่าความเข้มงวดตรงกับ server", web["points"] == json.loads(json.dumps(act.STRICTNESS_POINTS)) and web["ratio"] == act.STRICTNESS_RATIO)
+    pg.close()
 
     # เนื้อหา HTML: พิมพ์ตัวหนาและตัวยกผ่านแถบเครื่องมือ บันทึก แล้วหน้าผู้เรียนต้องมี <strong> และ <sup>
     pg, errs = page_for(user("user", True))

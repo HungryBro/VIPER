@@ -7,6 +7,7 @@ import { openNextHint } from '../lib/learningApi';
 import type { LessonLabContext } from '../types';
 import type { NextHint } from './types';
 import { RichContent } from './RichText';
+import { learnerSentence } from './criteria';
 import { draftStatusText, type DraftStatus } from './draftStatus';
 import './styles/LessonLabPanel.css';
 
@@ -32,6 +33,9 @@ export default function LessonLabPanel({
   const [hintError, setHintError] = useState('');
   const [staleBusy, setStaleBusy] = useState(false);
   if (!panel) return null;
+
+  // เกณฑ์น้ำหนัก 0 (เช่น โครงสร้างโดยค่าเริ่มต้น) ไม่คิดคะแนน จึงไม่แสดง
+  const criteria = (panel.criteria ?? []).filter((item) => item.weight > 0);
 
   const opened = isPreview ? (panel.allHints?.length ?? 0) : panel.openedHints.length;
   const shownHints = isPreview ? (panel.allHints ?? []) : panel.openedHints;
@@ -102,6 +106,19 @@ export default function LessonLabPanel({
           <div className="lesson-lab-panel-instructions">
             <RichContent html={panel.instructionsHtml} md={panel.instructionsMd} empty={<p>ผู้สอนยังไม่ได้เขียนโจทย์</p>} />
           </div>
+          {criteria.length > 0 && (
+            <div className="lesson-lab-panel-criteria">
+              <strong>เกณฑ์การตรวจ</strong>
+              <ul>
+                {criteria.map((item) => (
+                  <li key={item.id}>
+                    <span>{learnerSentence(item)}</span>
+                    <span>{item.weight}%</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {shownHints.map((hint, index) => (
             <div key={index} className="lesson-lab-panel-hint">
               <strong>คำใบ้ {index + 1}</strong>
