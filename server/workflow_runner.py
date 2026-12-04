@@ -778,7 +778,9 @@ def run_graph(
         try:
             output = _ADAPTERS[node["type"]](run, node)
         except Exception as exc:
-            raise WorkflowError(f"โหนด {_node_name(node)}: {_without_server_paths(str(exc))}") from exc
+            error = WorkflowError(f"โหนด {_node_name(node)}: {_without_server_paths(str(exc))}")
+            error.node = _node_name(node)  # grading words its own message from this and the cause
+            raise error from exc
         produced = [output.json_path, output.mask_path, output.dataset_yaml]
         if node["type"] != "image-input":  # its pictures are the lesson files themselves
             produced += [output.image_path, output.preview_path]

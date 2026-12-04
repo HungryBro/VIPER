@@ -751,6 +751,88 @@ class DraftView(BaseModel):
     adjusted: bool = False
 
 
+# ---- งานที่ส่ง (T9a) ----
+class SubmissionCriterionResult(BaseModel):
+    """What a learner sees of one criterion. raw is the learner's own measured value; no
+    reference value, target value or threshold belongs here."""
+
+    id: str
+    kind: str
+    weight: int
+    pct: float
+    raw: float | str | None
+    reason: str | None
+    warning: str | None
+
+
+class SubmissionView(BaseModel):
+    """Everything a learner may know of their own submission. Built field by field."""
+
+    role: Literal["learner"] = "learner"
+    id: int
+    lesson_id: int
+    activity_version: int
+    status: Literal["queued", "running", "done", "failed"]
+    queue_ahead_rounds: int | None
+    structure_pct: float | None
+    result_pct: float | None
+    total_pct: float | None
+    score: float | None
+    max_score: int
+    overridden: bool
+    best_score: float | None
+    criteria: list[SubmissionCriterionResult]
+    failure_reason: str | None
+    created_at: datetime
+    graded_at: datetime | None
+
+
+class SubmissionDetail(SubmissionView):
+    """For the course managers: also the work, the whole feedback and the override."""
+
+    role: Literal["manager"] = "manager"
+    user_id: int
+    user_name: str
+    workflow: dict[str, Any]
+    feedback: dict[str, Any] | None
+    auto_score: float | None
+    override_score: float | None
+    override_reason: str | None
+
+
+class SubmissionBrief(BaseModel):
+    id: int
+    status: str
+    score: float | None
+    activity_version: int
+    created_at: datetime
+
+
+class SubmissionLearner(BaseModel):
+    user_id: int
+    user_name: str
+    best_score: float | None
+    attempts: int
+    last_submitted_at: datetime
+    submissions: list[SubmissionBrief]
+
+
+class SubmissionList(BaseModel):
+    max_score: int
+    learners: list[SubmissionLearner]
+
+
+class ScoreOverride(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    score: float = Field(ge=0, allow_inf_nan=False)
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+
+
+class RegradeResult(BaseModel):
+    queued: int
+
+
 # ---- Template เฉลยของบท (T3b) ----
 class AnswerTemplateUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")

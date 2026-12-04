@@ -1,0 +1,538 @@
+"""Handing work in, the grading queue and who sees what (todo T9a).
+
+Submitting only asks a slot to look at the queue (conftest.queued_gradings holds the asks), so
+each test runs grading_runner.work_once itself. The grading process is replaced by a plain
+call, except in the tests about the process itself: a real child cannot see an in-memory
+database or a monkeypatch.
+"""
+import json
+import multiprocessing
+import os
+import threading
+import time
+
+os.environ["AUTO_CREATE_TABLES"] = "false"
+
+import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
+import test_lesson_assets
+from server import grading, grading_runner, utils_io
+from server import workflow_runner as runner
+from server.models import AuditLog, LessonActivity, LessonDraft, Submission
+from server.routers import submissions as submission_routes
+from test_courses_api import set_course
+from test_lesson_assets import env  # noqa: F401  (a fixture)
+from test_reference_runner import base, run_queued, set_answer, small_answer
+from test_workflow_runner import add_job, edge, graph, lab, node  # noqa: F401  (lab is a fixture)
+
+STRUCTURE_ONLY = [{"id": "s", "kind": "structure", "metric": "structure", "weight": 100}]
+
+
+class _Box:
+    def send(self, value):
+        self.value = value
+
+    def close(self):
+        pass
+
+
+@pytest.fixture
+def inline(monkeypatch):
+    """Run the grading process's function here."""
+    def call(target, args, timeout_s):
+        box = _Box()
+        target(box, *args)
+        return box.value
+
+    monkeypatch.setattr(grading_runner, "_run_process", call)
+
+
+def put_activity(lab, **changes) -> None:
+    response = lab["login"]("a").put(base(lab), json=changes)
+    assert response.status_code == 200, response.text
+
+
+def setup(lab, queued, *, answer=None, states=None, criteria=None) -> None:
+    """A Lab: image (locked) -> otsu (hidden), its answer already run."""
+    set_answer(lab, answer or small_answer(lab))
+    if criteria:
+        put_activity(lab, criteria=criteria)
+    run_queued(queued)
+    put_activity(lab, node_states=states or {"img": "locked"})
+
+
+def draft_url(lab) -> str:
+    return f"/api/lessons/{lab['lesson']}/draft"
+
+
+def save_draft(lab, nodes=(), edges=(), who="learner"):
+    """The starter plus the learner's own nodes, saved the way the Lab saves it."""
+    client = lab["login"](who)
+    workflow = client.get(draft_url(lab)).json()["workflow"]
+    ids = {n["id"] for n in nodes}
+    workflow["nodes"] = [n for n in workflow["nodes"] if n["id"] not in ids] + list(nodes)
+    workflow["edges"] += list(edges)
+    response = client.put(draft_url(lab), json={"workflow": workflow})
+    assert response.status_code == 200, response.text
+    return response.json()["workflow"]
+
+
+def submit(lab, who="learner"):
+    return lab["login"](who).post(f"/api/lessons/{lab['lesson']}/submissions")
+
+
+def hand_in(lab, who="learner") -> int:
+    """A right answer of the default Lab: its own otsu on the locked picture."""
+    save_draft(lab, [node("mine", "otsu")], [edge("img", "mine")], who=who)
+    response = submit(lab, who)
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+def grade_all() -> None:
+    while grading_runner.work_once():
+        pass
+
+
+def view(lab, submission_id, who="learner"):
+    return lab["login"](who).get(f"/api/submissions/{submission_id}")
+
+
+def listing(lab, who="a"):
+    return lab["login"](who).get(f"/api/lessons/{lab['lesson']}/submissions")
+
+
+def override(lab, submission_id, score, who="a", reason="ดูงานแล้ว"):
+    return lab["login"](who).patch(f"/api/submissions/{submission_id}/score", json={"score": score, "reason": reason})
+
+
+def regrade(lab, who="a"):
+    return lab["login"](who).post(f"/api/lessons/{lab['lesson']}/submissions/regrade")
+
+
+def stored(lab, submission_id) -> Submission:
+    with Session(lab["engine"]) as db:
+        row = db.get(Submission, submission_id)
+        db.expunge_all()
+        return row
+
+
+def set_row(lab, submission_id, **values) -> None:
+    with Session(lab["engine"]) as db:
+        row = db.get(Submission, submission_id)
+        for key, value in values.items():
+            setattr(row, key, value)
+        db.commit()
+
+
+def audit_actions(lab) -> list[str]:
+    with Session(lab["engine"]) as db:
+        return list(db.scalars(select(AuditLog.action).order_by(AuditLog.id)))
+
+
+def enroll_second(lab) -> None:
+    assert lab["login"]("outsider").post(f"/api/courses/{lab['course']}/enroll").status_code == 200
+
+
+# ---- handing in and grading ----
+
+def test_a_right_answer_is_queued_then_graded_full_marks(lab, queued_reference_runs, queued_gradings, inline):
+    setup(lab, queued_reference_runs)
+    submission_id = hand_in(lab)
+
+    waiting = view(lab, submission_id).json()
+    assert (waiting["status"], waiting["queue_ahead_rounds"], waiting["score"]) == ("queued", 1, None)
+    assert waiting["structure_pct"] is None  # structure weighs nothing here
+    assert len(queued_gradings) == 1
+
+    grade_all()
+
+    done = view(lab, submission_id).json()
+    assert done["status"] == "done", done
+    assert (done["total_pct"], done["score"], done["best_score"], done["max_score"]) == (100, 10, 10, 10)
+    assert done["queue_ahead_rounds"] is None
+    assert stored(lab, submission_id).auto_score == 10
+    runs = os.path.join(utils_io.PRIVATE_CACHE_DIR, "runs")
+    assert not os.path.exists(runs) or not os.listdir(runs)
+    assert "submission.create" in audit_actions(lab)
+
+
+def test_structure_is_shown_at_once_when_it_weighs_something(lab, queued_reference_runs):
+    setup(lab, queued_reference_runs, criteria=STRUCTURE_ONLY)
+    save_draft(lab)
+
+    body = submit(lab).json()
+
+    assert (body["status"], body["total_pct"]) == ("queued", None)
+    assert body["structure_pct"] == 25  # one node of two, no edge of one
+
+
+# ---- who may hand in ----
+
+def test_who_may_not_hand_in(lab, queued_reference_runs):
+    setup(lab, queued_reference_runs)
+    assert submit(lab).status_code == 409  # nothing saved yet
+    assert submit(lab, "outsider").status_code == 404
+    assert submit(lab, "a").status_code == 403  # manages the course, is not enrolled
+    assert submit(lab, None).status_code == 401
+
+    save_draft(lab)
+    set_course(lab["engine"], lab["course"], status="archived")
+    refused = submit(lab)
+    assert refused.status_code == 409, refused.text
+
+
+def test_not_before_the_answer_has_run(lab, queued_reference_runs):
+    set_answer(lab, small_answer(lab))  # never run
+    put_activity(lab, node_states={"img": "locked"})
+    save_draft(lab)
+
+    refused = submit(lab)
+
+    assert (refused.status_code, refused.json()["detail"]) == (409, submission_routes.REFERENCE_NOT_READY)
+
+
+# ---- what is really graded ----
+
+def test_locked_nodes_are_the_answers_and_hidden_ones_are_gone(lab, queued_reference_runs):
+    answer = small_answer(lab)
+    answer["nodes"][0]["data"]["payload"]["name"] = "answer.png"
+    setup(lab, queued_reference_runs, answer=answer)
+    save_draft(lab)
+    # A draft the server did not clean (an old one, or a changed browser): written straight in.
+    with Session(lab["engine"]) as db:
+        draft = db.scalar(select(LessonDraft))
+        workflow = json.loads(json.dumps(draft.workflow))
+        workflow["nodes"][0]["data"]["payload"] = {"url": "/api/lesson-assets/999/file", "name": "mine.png"}
+        workflow["nodes"].append(node("bin", "otsu", params={"smuggled": True}))  # "bin" is hidden
+        draft.workflow = workflow
+        db.commit()
+    body = submit(lab).json()
+
+    graded = {n["id"]: n for n in stored(lab, body["id"]).workflow["nodes"]}
+    assert set(graded) == {"img"}
+    assert graded["img"]["data"]["payload"] == answer["nodes"][0]["data"]["payload"]
+
+
+# ---- YOLO Train: the learner's own job ----
+
+def train_lab(lab, queued) -> None:
+    answer = graph([node("train", "yolo-train", params={"epochs": 2})])
+    setup(lab, queued, answer=answer, states={"train": "locked"}, criteria=STRUCTURE_ONLY)
+
+
+def train_with(job_id, **progress) -> dict:
+    return node("train", "yolo-train", params={"epochs": 99}, training_progress={"job_id": job_id, **progress})
+
+
+def test_the_job_id_survives_saving_a_draft_and_nothing_else_of_the_progress(lab, queued_reference_runs):
+    set_answer(lab, graph([node("train", "yolo-train", params={"epochs": 2}, training_progress={"job_id": "key"})]))
+    run_queued(queued_reference_runs)
+    put_activity(lab, node_states={"train": "editable"}, criteria=STRUCTURE_ONLY)
+    own = [
+        node("own", "yolo-train", training_progress={"job_id": "j" * 65}),
+        node("other", "otsu", training_progress={"job_id": "job-9"}),
+    ]
+
+    saved = save_draft(lab, [train_with("job-1", progress=50, message="x"), *own])
+
+    payloads = {n["id"]: n["data"]["payload"] for n in saved["nodes"]}
+    assert payloads["train"]["training_progress"] == {"job_id": "job-1"}
+    assert "training_progress" not in payloads["own"] and "training_progress" not in payloads["other"]
+    again = lab["login"]("learner").get(draft_url(lab)).json()
+    assert again["workflow"] == saved and again["adjusted"] is False
+    # Never in the answer, nor in the answer's Template.
+    manager = lab["login"]("a")
+    assert "training_progress" not in manager.get(base(lab)).text
+    assert "training_progress" not in manager.get(f"/api/lessons/{lab['lesson']}/answer-template").text
+
+
+def test_a_locked_train_node_keeps_the_learners_job_and_the_answers_settings(lab, queued_reference_runs):
+    train_lab(lab, queued_reference_runs)
+    saved = save_draft(lab, [train_with("job-1")])
+    assert saved["nodes"][0]["data"]["payload"] == {"params": {"epochs": 2}, "training_progress": {"job_id": "job-1"}}
+
+    body = submit(lab).json()
+
+    assert stored(lab, body["id"]).workflow["nodes"][0]["data"]["payload"] == saved["nodes"][0]["data"]["payload"]
+
+
+def test_someone_elses_job_id_fails_with_no_model(lab, queued_reference_runs, inline):
+    train_lab(lab, queued_reference_runs)
+    add_job(lab, job_id="theirs", who="a")
+    save_draft(lab, [train_with("theirs")])
+    submission_id = submit(lab).json()["id"]
+
+    grade_all()
+
+    body = view(lab, submission_id).json()
+    assert (body["status"], body["failure_reason"]) == ("failed", runner.NO_MODEL)
+    assert body["structure_pct"] == 100 and body["score"] is None
+
+
+def test_the_learners_own_job_is_used(lab, queued_reference_runs, inline):
+    train_lab(lab, queued_reference_runs)
+    add_job(lab, job_id="mine")
+    save_draft(lab, [train_with("mine")])
+    submission_id = submit(lab).json()["id"]
+
+    grade_all()
+
+    assert view(lab, submission_id).json()["status"] == "done"
+
+
+# ---- what a learner is told ----
+
+def test_a_learner_is_told_no_reference_value_or_hidden_node(lab, queued_reference_runs, inline):
+    criteria = [
+        {"id": "m", "kind": "mask", "metric": "iou", "node_type": "otsu", "weight": 50},
+        {"id": "s", "kind": "structure", "metric": "structure", "weight": 50},
+    ]
+    setup(lab, queued_reference_runs, criteria=criteria)
+    save_draft(lab)  # no otsu of their own
+    submission_id = submit(lab).json()["id"]
+    grade_all()
+
+    response = view(lab, submission_id)
+
+    body = response.json()
+    assert body["status"] == "done", body
+    assert "otsu" not in response.text  # the hidden node's type, which grading.py names
+    mask = body["criteria"][0]
+    assert set(mask) == {"id", "kind", "weight", "pct", "raw", "reason", "warning"}
+    assert mask["reason"] == submission_routes.MISSING_NODE
+    assert not {"workflow", "feedback", "auto_score", "override_reason", "override_score"} & set(body)
+    manager = view(lab, submission_id, "a").json()
+    assert manager["feedback"]["criteria"][0]["reason"] == "ไม่พบโหนด otsu ในงาน"
+
+
+def test_a_warning_about_the_reference_value_is_not_passed_on():
+    item = {"id": "c", "kind": "count", "weight": 100, "pct": 0.0, "raw": 3.0, "reason": None,
+            "metric": "count_pct", "warning": grading.ZERO_COUNT, "reference": 0}
+
+    shown = submission_routes._learner_criterion(item).model_dump()
+
+    assert shown["warning"] is None and "reference" not in shown and "metric" not in shown
+    item["warning"] = grading.RESIZED_MASK
+    assert submission_routes._learner_criterion(item).warning == grading.RESIZED_MASK
+
+
+def test_nobody_else_can_read_or_change_a_submission(lab, queued_reference_runs):
+    setup(lab, queued_reference_runs)
+    submission_id = hand_in(lab)
+    enroll_second(lab)  # a classmate
+
+    for who in ("outsider", "b"):  # classmate, another teacher
+        assert view(lab, submission_id, who).status_code == 404
+        assert override(lab, submission_id, 10, who).status_code == 404
+        assert listing(lab, who).status_code == 403
+        assert regrade(lab, who).status_code == 403
+    assert override(lab, submission_id, 10, "learner").status_code == 403
+    assert listing(lab, "learner").status_code == 403
+    assert regrade(lab, "learner").status_code == 403
+    assert view(lab, submission_id, None).status_code == 401
+    assert view(lab, submission_id + 1).status_code == 404
+    assert stored(lab, submission_id).override_score is None
+    for who in ("a", "admin"):
+        assert view(lab, submission_id, who).json()["user_name"] == "learner"
+
+
+# ---- scores ----
+
+def test_the_best_attempt_counts_and_an_override_replaces_its_own_attempt(lab, queued_reference_runs, inline):
+    setup(lab, queued_reference_runs)
+    save_draft(lab)
+    first = submit(lab).json()["id"]  # no otsu: 0
+    second = hand_in(lab)  # 10
+    grade_all()
+
+    assert view(lab, first).json()["best_score"] == 10
+    assert override(lab, second, 4).status_code == 200
+    assert view(lab, first).json()["best_score"] == 4
+    assert override(lab, first, 7).status_code == 200
+    body = view(lab, second).json()
+    assert (body["score"], body["best_score"], body["overridden"]) == (4, 7, True)
+
+    learner = listing(lab).json()["learners"][0]
+    assert (learner["best_score"], learner["attempts"]) == (7, 2)
+    assert [item["score"] for item in learner["submissions"]] == [7, 4]
+    detail = view(lab, second, "a").json()
+    assert (detail["auto_score"], detail["override_score"], detail["override_reason"]) == (10, 4, "ดูงานแล้ว")
+    assert "submission.score_override" in audit_actions(lab)
+
+
+@pytest.mark.parametrize("payload", [
+    {"score": 11, "reason": "x"}, {"score": -1, "reason": "x"}, {"score": 5, "reason": "   "}, {"score": 5},
+])
+def test_an_override_needs_a_score_in_range_and_a_reason(lab, queued_reference_runs, payload):
+    setup(lab, queued_reference_runs)
+    submission_id = hand_in(lab)
+
+    response = lab["login"]("a").patch(f"/api/submissions/{submission_id}/score", json=payload)
+
+    assert response.status_code == 422, response.text
+
+
+def test_regrade_queues_every_submission_again_and_keeps_the_override(lab, queued_reference_runs, queued_gradings,
+                                                                      inline):
+    setup(lab, queued_reference_runs)
+    first, second = hand_in(lab), hand_in(lab)
+    grade_all()
+    override(lab, first, 3)
+    put_activity(lab, score_bands=[[50, 8]])
+    queued_gradings.clear()
+
+    assert regrade(lab).json() == {"queued": 2}
+
+    assert [stored(lab, i).status for i in (first, second)] == ["queued", "queued"]
+    assert len(queued_gradings) == 2
+    assert view(lab, second).json()["score"] == 10  # the old mark stays until the new one
+    grade_all()
+    a, b = view(lab, first).json(), view(lab, second).json()
+    assert (a["score"], b["score"]) == (3, 8)
+    version = lab["login"]("a").get(base(lab)).json()["version"]
+    assert a["activity_version"] == b["activity_version"] == version
+    assert "activity.regrade" in audit_actions(lab)
+
+
+def test_deleting_the_lab_and_saving_the_answer_template_count_submissions(lab, queued_reference_runs):
+    setup(lab, queued_reference_runs)
+    hand_in(lab)
+    manager = lab["login"]("a")
+    saved = manager.put(f"/api/lessons/{lab['lesson']}/answer-template", json={"workflow": small_answer(lab)})
+
+    assert saved.json()["submission_count"] == 1
+    assert manager.delete(base(lab)).json() == {"submission_count": 1}
+
+
+# ---- failures, restarts, the queue ----
+
+def test_over_time_is_failed_and_says_the_minutes(lab, queued_reference_runs, monkeypatch):
+    setup(lab, queued_reference_runs, criteria=STRUCTURE_ONLY)
+    put_activity(lab, timeout_minutes=2)
+    save_draft(lab)
+    submission_id = submit(lab).json()["id"]
+    monkeypatch.setattr(grading_runner, "_run_process", lambda target, args, timeout_s: ("timeout", None))
+
+    grade_all()
+
+    row = stored(lab, submission_id)
+    assert (row.status, row.failure_reason) == ("failed", "ใช้เวลาตรวจเกิน 2 นาที")
+    assert row.structure_pct == 25
+
+
+def test_a_node_that_fails_is_named_and_a_broken_reference_is_the_systems_fault(lab, queued_reference_runs, inline):
+    setup(lab, queued_reference_runs)
+    save_draft(lab, [node("mine", "sift")])  # sift with no picture
+    broken = submit(lab).json()["id"]
+    grade_all()
+    reason = view(lab, broken).json()["failure_reason"]
+    assert reason.startswith("โหนด sift (mine) รันไม่สำเร็จ: "), reason
+
+    good = hand_in(lab)
+    with Session(lab["engine"]) as db:
+        db.scalar(select(LessonActivity)).reference_results = None
+        db.commit()
+    grade_all()
+    assert view(lab, good).json()["failure_reason"] == grading_runner.SYSTEM_FAILURE
+
+
+def test_a_restart_puts_running_work_back_in_the_queue(lab, queued_reference_runs, queued_gradings, inline):
+    setup(lab, queued_reference_runs)
+    first, second = hand_in(lab), hand_in(lab)
+    set_row(lab, first, status="running")
+    queued_gradings.clear()
+
+    assert grading_runner.requeue_interrupted() == 2
+
+    assert [stored(lab, i).status for i in (first, second)] == ["queued", "queued"]
+    assert len(queued_gradings) == 2
+    grade_all()
+    assert [stored(lab, i).status for i in (first, second)] == ["done", "done"]
+
+
+def test_an_answer_that_arrives_after_a_regrade_is_dropped(lab, queued_reference_runs):
+    setup(lab, queued_reference_runs)
+    submission_id = hand_in(lab)
+    job = grading_runner._claim()
+    regrade(lab)
+
+    grading_runner._finish(job, "failed", "เก่า")
+
+    row = stored(lab, submission_id)
+    assert (row.status, row.failure_reason) == ("queued", None)
+
+
+@pytest.fixture
+def file_lab(tmp_path, monkeypatch, request):
+    """lab on a database file: other threads and a real grading process can read it."""
+    url = f"sqlite:///{tmp_path / 'viper.db'}"
+    monkeypatch.setattr(
+        test_lesson_assets, "make_engine",
+        lambda: create_engine(url, connect_args={"check_same_thread": False, "timeout": 30}),
+    )
+    found = request.getfixturevalue("lab")
+    # what the child reads at import
+    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv("N2N_OUT", utils_io.OUT)
+    monkeypatch.setenv("VIPER_STORAGE_DIR", utils_io.STORAGE_DIR)
+    return found
+
+
+def test_ten_submissions_never_run_more_than_the_slots(file_lab, queued_reference_runs, monkeypatch):
+    setup(file_lab, queued_reference_runs, criteria=STRUCTURE_ONLY)
+    save_draft(file_lab)
+    ids = [submit(file_lab).json()["id"] for _ in range(10)]
+    rounds = [view(file_lab, i).json()["queue_ahead_rounds"] for i in ids]
+    assert rounds == [1, 1, 1, 1, 2, 2, 2, 2, 3, 3]
+
+    lock, running, seen = threading.Lock(), [], []
+
+    def slow(target, args, timeout_s):
+        with lock:
+            running.append(args[0])
+            seen.append(len(running))
+        time.sleep(0.3)
+        with lock:
+            running.remove(args[0])
+        return "failed", "x"
+
+    monkeypatch.setattr(grading_runner, "_run_process", slow)
+    futures = [grading_runner._executor.submit(grading_runner.work_once) for _ in ids]
+
+    assert all(future.result(timeout=60) for future in futures)
+    assert max(seen) == grading_runner.GRADING_SLOTS == 4
+    assert len(seen) == 10 and {stored(file_lab, i).status for i in ids} == {"failed"}
+
+
+def test_a_real_grading_process_grades_a_submission(file_lab, queued_reference_runs):
+    setup(file_lab, queued_reference_runs)
+    submission_id = hand_in(file_lab)
+
+    grade_all()
+
+    row = stored(file_lab, submission_id)
+    assert (row.status, row.score) == ("done", 10), row.failure_reason
+
+
+def _sleep_forever(connection):
+    time.sleep(120)
+
+
+def _die(connection):
+    os._exit(3)
+
+
+def test_a_process_over_its_time_is_terminated():
+    started = time.monotonic()
+
+    assert grading_runner._run_process(_sleep_forever, (), 3) == ("timeout", None)
+
+    assert time.monotonic() - started < 60
+    assert multiprocessing.active_children() == []
+
+
+def test_a_process_that_dies_is_the_systems_fault():
+    assert grading_runner._run_process(_die, (), 60) == ("failed", grading_runner.SYSTEM_FAILURE)

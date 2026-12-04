@@ -10,13 +10,13 @@ import json
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..auth import optional_active_user, require_active_user, utc_now
 from ..database import get_db
-from ..models import Course, Lesson, LessonActivity, LessonAsset, LessonDraft, Template, User
+from ..models import Course, Lesson, LessonActivity, LessonAsset, LessonDraft, Submission, Template, User
 from ..node_catalog import LESSON_NODE_TYPES, TRAINING_NODE_TYPES
 from ..schemas import (
     KIND_METRICS,
@@ -132,6 +132,21 @@ def _invalid_input_refs(message: str, refs: list[dict]) -> HTTPException:
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         detail={"message": message, "invalid_refs": refs},
     )
+
+
+MAX_JOB_ID = 64
+
+
+def _carry_job_id(source: dict, target: dict) -> None:
+    """A learner's YOLO Train node keeps the id of its training job, nothing else of the progress:
+    grading finds their model by it (training_job_resolver checks owner, lesson and status).
+    Only drafts: an answer is trimmed by _answer_node and never has one."""
+    data = source.get("data")
+    payload = data.get("payload") if isinstance(data, dict) else None
+    progress = payload.get("training_progress") if isinstance(payload, dict) else None
+    job_id = progress.get("job_id") if isinstance(progress, dict) else None
+    if source["type"] == target["type"] == "yolo-train" and isinstance(job_id, str) and 0 < len(job_id) <= MAX_JOB_ID:
+        target["data"].setdefault("payload", {})["training_progress"] = {"job_id": job_id}
 
 
 def _answer_node(node: dict) -> dict:
@@ -506,6 +521,14 @@ def _live_activity(db: Session, lesson_id: int) -> LessonActivity | None:
     )
 
 
+def _submission_count(db: Session, activity: LessonActivity | None) -> int:
+    if activity is None:
+        return 0
+    return db.scalar(select(func.count(Submission.id)).where(
+        Submission.activity_id == activity.id, Submission.deleted_at.is_(None)
+    ))
+
+
 def _managed(db: Session, lesson_id: int, user: User) -> tuple[Lesson, Course, LessonActivity]:
     # Also locks the course, so two edits of one activity cannot interleave.
     lesson, course, _ = _lock_managed_lesson(db, lesson_id, user)
@@ -770,8 +793,7 @@ def delete_activity(
     _, course, activity = _managed(db, lesson_id, user)
     activity.deleted_at = utc_now()
     _touch(course)
-    # There is no submissions table yet: todo T9 counts the real submissions here.
-    submission_count = 0
+    submission_count = _submission_count(db, activity)
     _audit(db, user, request, "activity.delete", activity, {"version": activity.version})
     db.commit()
     return ActivityDeleted(submission_count=submission_count)
@@ -877,6 +899,7 @@ def _reconcile_draft(activity: LessonActivity, workflow: dict, prev_shown: set[s
                 fresh = copy.deepcopy(starter[node_id])
                 if isinstance(node.get("position"), dict):
                     fresh["position"] = node["position"]
+                _carry_job_id(node, fresh)  # the learner's own job, never the answer's
                 nodes.append(fresh)
             else:
                 mine = copy.deepcopy(node)
@@ -968,6 +991,8 @@ def _clean_draft_workflow(
         )
 
     cleaned = answer_from_workflow(workflow) if nodes else {"version": 1, "nodes": [], "edges": []}
+    for sent, node in zip(nodes, cleaned["nodes"]):
+        _carry_job_id(sent, node)
     kept = [n for n in cleaned["nodes"] if states.get(n["id"]) != LOCKED]
     invalid = _check_asset_refs(db, activity.lesson_id, {"nodes": kept, "edges": []})
     if invalid:
@@ -1106,5 +1131,5 @@ def put_answer_template(
     db.commit()
     db.refresh(template)
     view = _answer_template_view(db, lesson.id, template)
-    # There is no submissions table yet: todo T9 counts the real submissions here.
-    return AnswerTemplateSaveResult(template=view, in_use_version=view.in_use_version, submission_count=0)
+    count = _submission_count(db, _live_activity(db, lesson.id))
+    return AnswerTemplateSaveResult(template=view, in_use_version=view.in_use_version, submission_count=count)

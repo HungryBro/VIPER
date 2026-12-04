@@ -1,0 +1,292 @@
+"""Handing work in for grading and reading the outcome (todo T9a).
+
+A learner sees only their own submissions, and of those never a reference value, a target
+value, a threshold or the type of a hidden node: the learner view is built field by field.
+"""
+import math
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import Session
+
+from .. import grading, grading_runner
+from ..auth import require_active_user, utc_now
+from ..database import get_db
+from ..models import Course, LessonActivity, Submission, User
+from ..schemas import (
+    RegradeResult,
+    ScoreOverride,
+    SubmissionBrief,
+    SubmissionCriterionResult,
+    SubmissionDetail,
+    SubmissionLearner,
+    SubmissionList,
+    SubmissionView,
+)
+from .courses import (
+    _active_enrollment,
+    _add_audit,
+    _can_manage,
+    _get_visible_lesson,
+    _lock_lessons,
+    _lock_managed_lesson,
+    _require_managed_course,
+)
+from .lesson_activities import (
+    _activity_not_found,
+    _draft_row,
+    _effective_bands,
+    _live_activity,
+    _public_workflow,
+    _reconcile_draft,
+    answer_fingerprint,
+    needs_reference,
+)
+
+router = APIRouter(prefix="/api", tags=["submissions"])
+
+# The only warnings a learner gets: the others say something about a reference or target value.
+_LEARNER_WARNINGS = (grading.RESIZED_PICTURE, grading.RESIZED_MASK)
+# grading.py names the node type it looked for, which may be a hidden node of the answer.
+MISSING_NODE = "ไม่พบโหนดผลลัพธ์ที่เกณฑ์นี้ตรวจ"
+REFERENCE_NOT_READY = "ระบบยังเตรียมผลของเฉลยไม่เสร็จ"
+
+
+def _not_found() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Submission not found")
+
+
+def _conflict(message: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=message)
+
+
+def _require_reference(activity: LessonActivity) -> None:
+    if needs_reference(activity) and not (
+        activity.reference_status == "done"
+        and (activity.reference_results or {}).get("fingerprint") == answer_fingerprint(activity)
+    ):
+        raise _conflict(REFERENCE_NOT_READY)
+
+
+def _next_seq(db: Session) -> int:
+    return (db.scalar(select(func.max(Submission.queue_seq))) or 0) + 1
+
+
+def _queue_ahead_rounds(db: Session, row: Submission) -> int | None:
+    if row.status != "queued":
+        return None
+    position = db.scalar(select(func.count(Submission.id)).where(
+        Submission.status == "queued", Submission.deleted_at.is_(None),
+        or_(Submission.queue_seq < row.queue_seq,
+            and_(Submission.queue_seq == row.queue_seq, Submission.id <= row.id)),
+    ))
+    return math.ceil(position / grading_runner.GRADING_SLOTS)
+
+
+def _best_score(db: Session, activity_id: int, user_id: int) -> float | None:
+    """The mark of the Lab: the best attempt, each counted at its override when it has one."""
+    return db.scalar(select(func.max(Submission.score)).where(
+        Submission.activity_id == activity_id, Submission.user_id == user_id, Submission.deleted_at.is_(None)
+    ))
+
+
+def _max_score(activity: LessonActivity, row: Submission) -> int:
+    return (row.feedback or {}).get("max_score") or _effective_bands(activity.score_bands, activity.max_score)[1]
+
+
+def _learner_criterion(item: dict) -> SubmissionCriterionResult:
+    reason, warning = item.get("reason"), item.get("warning")
+    return SubmissionCriterionResult(
+        id=item["id"], kind=item["kind"], weight=item["weight"], pct=item["pct"],
+        raw=item.get("raw"),  # always measured on the learner's own result (grading.py)
+        reason=MISSING_NODE if reason and reason.startswith("ไม่พบโหนด") else reason,
+        warning=warning if warning in _LEARNER_WARNINGS else None,
+    )
+
+
+def _learner_view(db: Session, row: Submission) -> SubmissionView:
+    activity = db.get(LessonActivity, row.activity_id)
+    return SubmissionView(
+        id=row.id, lesson_id=row.lesson_id, activity_version=row.activity_version, status=row.status,
+        queue_ahead_rounds=_queue_ahead_rounds(db, row), structure_pct=row.structure_pct,
+        result_pct=row.result_pct, total_pct=row.total_pct, score=row.score,
+        max_score=_max_score(activity, row), overridden=row.override_score is not None,
+        best_score=_best_score(db, row.activity_id, row.user_id),
+        criteria=[_learner_criterion(item) for item in (row.feedback or {}).get("criteria", [])],
+        failure_reason=row.failure_reason, created_at=row.created_at, graded_at=row.graded_at,
+    )
+
+
+def _detail_view(db: Session, row: Submission) -> SubmissionDetail:
+    base = _learner_view(db, row).model_dump(exclude={"role"})
+    return SubmissionDetail(
+        **base, user_id=row.user_id, user_name=db.get(User, row.user_id).display_name, workflow=row.workflow,
+        feedback=row.feedback, auto_score=row.auto_score, override_score=row.override_score,
+        override_reason=row.override_reason,
+    )
+
+
+def _visible_submission(db: Session, submission_id: int, user: User, *, lock: bool = False) -> tuple[Submission, Course]:
+    """The submission, for its owner or a course manager; to anyone else it does not exist."""
+    query = select(Submission).where(Submission.id == submission_id, Submission.deleted_at.is_(None))
+    row = db.scalar(query.with_for_update() if lock else query)
+    if row is None:
+        raise _not_found()
+    try:
+        _, course = _get_visible_lesson(db, row.lesson_id, user)
+    except HTTPException:
+        raise _not_found() from None
+    if not (_can_manage(user, course) or row.user_id == user.id):
+        raise _not_found()
+    return row, course
+
+
+@router.post("/lessons/{lesson_id}/submissions", response_model=SubmissionView, status_code=status.HTTP_201_CREATED)
+def create_submission(
+    lesson_id: int,
+    request: Request,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    """Hand in the draft the server holds: no workflow is taken from the request."""
+    lesson, course = _get_visible_lesson(db, lesson_id, user)
+    _lock_lessons(db, course.id)  # the Lab does not change between the checks and the row
+    activity = _live_activity(db, lesson.id)
+    if activity is None:
+        raise _activity_not_found()
+    if _active_enrollment(db, course.id, user) is None:
+        if not _can_manage(user, course):
+            raise _activity_not_found()
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="ต้องลงทะเบียนเรียนจึงส่งงานได้")
+    if course.status == "archived":
+        raise _conflict("คอร์สนี้เก็บถาวรแล้ว ส่งงานไม่ได้")
+    _require_reference(activity)
+    draft = _draft_row(db, lesson.id, user)
+    if draft is None:
+        raise _conflict("ยังไม่มีงานที่บันทึกไว้ให้ส่ง")
+    # Whatever the browser saved: hidden nodes of the answer go, locked ones are the answer's.
+    workflow = _public_workflow(_reconcile_draft(activity, draft.workflow, None))
+    row = Submission(
+        lesson_id=lesson.id, activity_id=activity.id, activity_version=activity.version, user_id=user.id,
+        workflow=workflow, status="queued", queue_seq=_next_seq(db),
+        structure_pct=grading_runner.structure_now(activity, workflow),
+    )
+    db.add(row)
+    db.flush()
+    _add_audit(
+        db, actor_id=user.id, action="submission.create", target_type="submission", target_id=row.id,
+        request=request, details={"lesson_id": lesson.id, "version": activity.version},
+        status_code=status.HTTP_201_CREATED,
+    )
+    db.commit()
+    grading_runner.submit()
+    db.refresh(row)
+    return _learner_view(db, row)
+
+
+@router.get("/submissions/{submission_id}", response_model=None)
+def get_submission(
+    submission_id: int,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+) -> SubmissionDetail | SubmissionView:
+    row, course = _visible_submission(db, submission_id, user)
+    return _detail_view(db, row) if _can_manage(user, course) else _learner_view(db, row)
+
+
+@router.get("/lessons/{lesson_id}/submissions", response_model=SubmissionList)
+def list_submissions(
+    lesson_id: int,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    lesson, course = _get_visible_lesson(db, lesson_id, user)
+    _require_managed_course(db, course.id, user)
+    activity = _live_activity(db, lesson.id)
+    if activity is None:
+        raise _activity_not_found()
+    rows = db.execute(
+        select(Submission, User.display_name).join(User, User.id == Submission.user_id)
+        .where(Submission.activity_id == activity.id, Submission.deleted_at.is_(None))
+        .order_by(Submission.id)
+    ).all()
+    learners: dict[int, dict] = {}
+    for row, name in rows:
+        learner = learners.setdefault(row.user_id, {"user_id": row.user_id, "user_name": name, "submissions": []})
+        learner["submissions"].append(SubmissionBrief(
+            id=row.id, status=row.status, score=row.score,
+            activity_version=row.activity_version, created_at=row.created_at,
+        ))
+    return SubmissionList(
+        max_score=_effective_bands(activity.score_bands, activity.max_score)[1],
+        learners=[
+            SubmissionLearner(
+                **learner,
+                best_score=max((s.score for s in learner["submissions"] if s.score is not None), default=None),
+                attempts=len(learner["submissions"]),
+                last_submitted_at=learner["submissions"][-1].created_at,
+            )
+            for learner in learners.values()
+        ],
+    )
+
+
+@router.patch("/submissions/{submission_id}/score", response_model=SubmissionDetail)
+def override_score(
+    submission_id: int,
+    payload: ScoreOverride,
+    request: Request,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    row, course = _visible_submission(db, submission_id, user, lock=True)
+    if not _can_manage(user, course):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="เฉพาะผู้สอนของคอร์สแก้คะแนนได้")
+    maximum = _max_score(db.get(LessonActivity, row.activity_id), row)
+    if payload.score > maximum:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"คะแนนเต็ม {maximum}")
+    before = row.score
+    row.override_score = row.score = payload.score
+    row.override_reason = payload.reason
+    row.updated_at = utc_now()
+    _add_audit(
+        db, actor_id=user.id, action="submission.score_override", target_type="submission", target_id=row.id,
+        request=request, details={"before": before, "after": payload.score, "reason": payload.reason},
+    )
+    db.commit()
+    db.refresh(row)
+    return _detail_view(db, row)
+
+
+@router.post("/lessons/{lesson_id}/submissions/regrade", response_model=RegradeResult)
+def regrade(
+    lesson_id: int,
+    request: Request,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    """Queue every submission of the Lab again, against the answer and criteria as they are
+    now. Scores stay until the new ones arrive; an override stays for good."""
+    lesson, _, _ = _lock_managed_lesson(db, lesson_id, user)
+    activity = _live_activity(db, lesson.id)
+    if activity is None:
+        raise _activity_not_found()
+    _require_reference(activity)
+    rows = list(db.scalars(
+        select(Submission)
+        .where(Submission.activity_id == activity.id, Submission.deleted_at.is_(None))
+        .order_by(Submission.id)
+        .with_for_update()
+    ))
+    for seq, row in enumerate(rows, start=_next_seq(db)):
+        row.status, row.queue_seq, row.failure_reason = "queued", seq, None
+        row.structure_pct = grading_runner.structure_now(activity, row.workflow)
+        row.updated_at = utc_now()
+    _add_audit(
+        db, actor_id=user.id, action="activity.regrade", target_type="lesson_activity", target_id=activity.id,
+        request=request, details={"lesson_id": lesson.id, "version": activity.version, "count": len(rows)},
+    )
+    db.commit()
+    for _ in rows:
+        grading_runner.submit()
+    return RegradeResult(queued=len(rows))

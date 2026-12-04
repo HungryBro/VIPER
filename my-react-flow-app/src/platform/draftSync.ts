@@ -22,6 +22,11 @@ function draftNode(node: RFNode) {
   for (const key of INPUT_KEYS[node.type ?? ''] ?? []) if (key in payload) kept[key] = payload[key];
   const params = payload.params ?? node.data?.params;
   if (params && typeof params === 'object') kept.params = params;
+  // ตัวตรวจ (T9) หา model ที่ผู้เรียนเทรนจาก job_id นี้ ส่วนความคืบหน้าอื่นไม่เก็บ (server ตัดซ้ำด้วยกติกาเดียวกัน)
+  const jobId = (payload.training_progress as { job_id?: unknown } | undefined)?.job_id;
+  if (node.type === 'yolo-train' && typeof jobId === 'string' && jobId && jobId.length <= 64) {
+    kept.training_progress = { job_id: jobId };
+  }
   return {
     id: node.id,
     type: node.type,
@@ -51,6 +56,14 @@ export function draftWorkflowOf(nodes: RFNode[], edges: Edge[]): WorkflowDocumen
 /** ลายเซ็นของโหนดเดียวโดยไม่รวมตำแหน่ง: ใช้ตัดสินว่าโหนดที่ server ส่งมาเหมือนที่อยู่บน canvas ไหม (เหมือนก็คงตัวเดิมไว้ ผลรันไม่หาย) */
 export const nodeSignature = (node: RFNode): string => JSON.stringify({ ...draftNode(node), position: null });
 
+// job_id ไม่ใช่เหตุให้แทนโหนด locked: อาจเพิ่งเริ่มเทรนหลังส่ง PUT ครั้งนั้นไป
+function lockedData(node: RFNode): string {
+  const data = draftNode(node).data;
+  const payload = { ...data.payload };
+  delete payload.training_progress;
+  return JSON.stringify({ ...data, payload });
+}
+
 export const draftSignature = (nodes: RFNode[], edges: Edge[]): string => JSON.stringify(draftWorkflowOf(nodes, edges));
 
 /**
@@ -64,9 +77,11 @@ export function mergeServerLocked(current: RFNode[], server: WorkflowDocument): 
   for (const node of server.nodes as RFNode[]) {
     if (node.data?.lesson_state !== 'locked') continue;
     const mine = byId.get(node.id);
-    if (mine && mine.type === node.type && JSON.stringify(draftNode(mine).data) === JSON.stringify(draftNode(node).data)) continue;
+    if (mine && mine.type === node.type && lockedData(mine) === lockedData(node)) continue;
     changed = true;
     const replacement = { ...node, position: mine?.position ?? node.position ?? { x: 0, y: 0 } } as RFNode;
+    const progress = (mine?.type === node.type ? mine?.data?.payload as Record<string, unknown> | undefined : undefined)?.training_progress;
+    if (progress) replacement.data = { ...replacement.data, payload: { ...replacement.data.payload, training_progress: progress } };
     const index = next.findIndex((candidate) => candidate.id === node.id);
     if (index >= 0) next[index] = replacement;
     else next.push(replacement);

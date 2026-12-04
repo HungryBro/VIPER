@@ -1,0 +1,263 @@
+"""Grade submitted work (todo T9a).
+
+The queue is the submissions table: GRADING_SLOTS threads each take the oldest queued row,
+grade it in a process of its own (so that a run over its time can really be stopped), and
+record the outcome. The child only reads the database; the thread that started it writes.
+"""
+import copy
+import logging
+import multiprocessing
+import shutil
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from typing import Optional
+
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from . import grading, utils_io
+from . import workflow_runner as runner
+from .auth import utc_now
+from .models import LessonActivity, LessonAsset, Submission, User
+from .reference_runner import DEFAULT_TIMEOUT_MINUTES, _json_safe, _one_line
+from .routers import detection
+from .routers.lesson_activities import LOCKED, _carry_job_id, _criteria, _has_answer, _starter_workflow
+
+logger = logging.getLogger(__name__)
+
+# shortcut: todo T11 moves this to the admin settings.
+GRADING_SLOTS = 4
+SYSTEM_FAILURE = "ระบบตรวจขัดข้อง"
+# How long a child that has answered, or was told to stop, gets before it is forced.
+_EXIT_GRACE_S = 5
+
+_executor = ThreadPoolExecutor(max_workers=GRADING_SLOTS, thread_name_prefix="viper-grading")
+
+
+@dataclass
+class _Job:
+    submission_id: int
+    queue_seq: int
+    timeout_minutes: int
+
+
+def submit() -> None:
+    """Ask one slot to take the oldest queued row. Call once per row put in the queue."""
+    _executor.submit(_work_logged)
+
+
+def _work_logged() -> None:
+    try:
+        work_once()
+    except Exception:  # nobody reads the future: without this the error would vanish
+        logger.exception("grading worker")
+
+
+def requeue_interrupted() -> int:
+    """At startup: work the last process was grading goes back to the queue (it keeps its
+    place), and every queued row is asked for again."""
+    with detection._job_db() as db:
+        db.execute(update(Submission).where(Submission.status == "running").values(status="queued"))
+        db.commit()
+        waiting = len(list(db.scalars(select(Submission.id).where(
+            Submission.status == "queued", Submission.deleted_at.is_(None)
+        ))))
+    for _ in range(waiting):
+        submit()
+    return waiting
+
+
+def structure_now(activity: LessonActivity, workflow: dict) -> Optional[float]:
+    """The structure percentage shown as soon as work is handed in: only when structure
+    weighs something (plan 10)."""
+    weighs = any(item["kind"] == "structure" and item["weight"] > 0 for item in _criteria(activity))
+    if not (weighs and _has_answer(activity)):
+        return None
+    return grading.structure_pct(activity.answer_workflow, workflow)
+
+
+def _with_current_locked(activity: LessonActivity, workflow: dict) -> dict:
+    """The locked nodes as the answer has them NOW (it may have changed since the work was
+    handed in, then regraded). Nothing of the learner's own is dropped here."""
+    locked = {n["id"]: n for n in _starter_workflow(activity)["nodes"] if n["data"]["lesson_state"] == LOCKED}
+
+    def fresh(node: dict) -> dict:
+        new = copy.deepcopy(locked[node["id"]])
+        if "position" in node:
+            new["position"] = node["position"]
+        _carry_job_id(node, new)
+        return new
+
+    nodes = [fresh(node) if node["id"] in locked else node for node in workflow["nodes"]]
+    have = {node["id"] for node in workflow["nodes"]}
+    nodes += [copy.deepcopy(node) for node_id, node in locked.items() if node_id not in have]
+    return {**workflow, "nodes": nodes}
+
+
+def _claim() -> Optional[_Job]:
+    with detection._job_db() as db:
+        while True:
+            row = db.scalar(
+                select(Submission)
+                .where(Submission.status == "queued", Submission.deleted_at.is_(None))
+                .order_by(Submission.queue_seq, Submission.id)
+                .limit(1)
+            )
+            if row is None:
+                return None
+            taken = db.execute(
+                update(Submission).where(Submission.id == row.id, Submission.status == "queued")
+                .values(status="running")
+            ).rowcount
+            db.commit()
+            if not taken:
+                continue  # another slot got it first
+            activity = db.get(LessonActivity, row.activity_id)
+            if activity is None or activity.deleted_at is not None:
+                row.status, row.failure_reason = "failed", SYSTEM_FAILURE
+                db.commit()
+                continue
+            row.workflow = _with_current_locked(activity, row.workflow)
+            row.activity_version = activity.version
+            db.commit()
+            return _Job(row.id, row.queue_seq, activity.timeout_minutes or DEFAULT_TIMEOUT_MINUTES)
+
+
+def work_once() -> bool:
+    """Grade the oldest queued submission, if there is one."""
+    job = _claim()
+    if job is None:
+        return False
+    out_root = runner.new_run_dir()
+    try:
+        try:
+            outcome, value = _run_process(
+                _child, (job.submission_id, out_root, job.timeout_minutes * 60), job.timeout_minutes * 60
+            )
+        except Exception:
+            logger.exception("grading process of submission %s", job.submission_id)
+            outcome, value = "failed", SYSTEM_FAILURE
+        if outcome == "timeout":
+            outcome, value = "failed", f"ใช้เวลาตรวจเกิน {job.timeout_minutes} นาที"
+        _finish(job, outcome, value)
+    finally:
+        shutil.rmtree(out_root, ignore_errors=True)
+    return True
+
+
+def _run_process(target, args: tuple, timeout_s: float) -> tuple[str, object]:
+    """target(connection, *args) in a new process, which sends back one (outcome, value).
+    ("timeout", None) when it sends nothing in time; the process never outlives this call."""
+    context = multiprocessing.get_context("spawn")  # no threads or connections copied over
+    receive, send = context.Pipe(duplex=False)
+    process = context.Process(target=target, args=(send, *args))
+    process.start()
+    send.close()  # so that a child that dies reads as end-of-file here
+    answered = False
+    try:
+        if not receive.poll(timeout_s):
+            return "timeout", None
+        try:
+            result = receive.recv()
+        except EOFError:
+            logger.error("grading process ended without an answer (exit code %s)", process.exitcode)
+            return "failed", SYSTEM_FAILURE
+        answered = True
+        return result
+    finally:
+        receive.close()
+        if answered:
+            process.join(_EXIT_GRACE_S)
+        if process.is_alive():
+            process.terminate()
+            process.join(_EXIT_GRACE_S)
+        if process.is_alive():
+            process.kill()
+            process.join()
+
+
+def _child(connection, submission_id: int, out_root: str, timeout_s: float) -> None:
+    """The grading process."""
+    try:
+        outcome = "done", grade_submission(submission_id, out_root, timeout_s)
+    except runner.WorkflowTimeout:
+        outcome = "timeout", None
+    except runner.WorkflowError as exc:
+        outcome = "failed", _failure_reason(exc)
+    except Exception:  # includes grading.GradingError: not the learner's fault
+        logger.exception("grading submission %s", submission_id)
+        outcome = "failed", SYSTEM_FAILURE
+    connection.send(outcome)
+    connection.close()
+
+
+def _failure_reason(exc: Exception) -> str:
+    if str(exc.__cause__) == runner.NO_MODEL:
+        return runner.NO_MODEL
+    node = getattr(exc, "node", None)
+    return _one_line(f"โหนด {node} รันไม่สำเร็จ: {exc.__cause__}" if node else str(exc))
+
+
+def grade_submission(submission_id: int, out_root: str, timeout_s: float) -> dict:
+    """Run the submitted graph as the learner, then grade it. Reads only."""
+    with detection._job_db() as db:
+        row = db.get(Submission, submission_id)
+        activity = db.get(LessonActivity, row.activity_id)
+        lesson_id, user_id, workflow = row.lesson_id, row.user_id, row.workflow
+        settings = {
+            "criteria": _criteria(activity),
+            "score_bands": activity.score_bands,
+            "max_score": activity.max_score,
+            "answer_workflow": activity.answer_workflow,
+            "reference": activity.reference_results,
+        }
+
+    # A session per lookup: a long run must not hold a transaction open.
+    def resolve_input(reference: str) -> str:
+        with detection._job_db() as db:
+            return runner.lesson_input_resolver(db, lesson_id, db.get(User, user_id))(reference)
+
+    def resolve_model(node: dict, dataset_yaml: Optional[str]) -> tuple[str, dict]:
+        with detection._job_db() as db:
+            return runner.training_job_resolver(db, lesson_id, db.get(User, user_id))(node, dataset_yaml)
+
+    def open_target(asset_id: int) -> str:
+        # The grader's own file: a target is usually hidden from the learner.
+        with detection._job_db() as db:
+            asset = db.get(LessonAsset, asset_id)
+            if asset is None or asset.deleted_at is not None or asset.lesson_id != lesson_id or not asset.storage_key:
+                raise ValueError("target file is gone")
+            return utils_io.materialize(asset.storage_key)
+
+    outputs = runner.run_graph(
+        workflow, out_root=out_root, resolve_input=resolve_input, resolve_model=resolve_model, timeout_s=timeout_s,
+    )
+    return _json_safe(grading.grade(
+        **settings, learner_workflow=workflow, outputs=outputs, open_target=open_target
+    ))
+
+
+def _finish(job: _Job, outcome: str, value) -> None:
+    with detection._job_db() as db:
+        row = _locked_row(db, job.submission_id)
+        # Regraded while it ran: it has a new place in the queue, and this answer is stale.
+        if row is None or row.status != "running" or row.queue_seq != job.queue_seq:
+            return
+        row.status = outcome
+        row.updated_at = row.graded_at = utc_now()
+        if outcome == "done":
+            row.failure_reason = None
+            row.feedback = value
+            row.structure_pct = value["structure_pct"]
+            row.result_pct = value["result_pct"]
+            row.total_pct = value["total_pct"]
+            row.auto_score = value["score"]
+            row.score = row.override_score if row.override_score is not None else row.auto_score
+        else:
+            # What an earlier grading gave stays: a failed regrade takes no mark away.
+            row.failure_reason = value
+        db.commit()
+
+
+def _locked_row(db: Session, submission_id: int) -> Optional[Submission]:
+    return db.scalar(select(Submission).where(Submission.id == submission_id).with_for_update())

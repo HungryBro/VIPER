@@ -21,12 +21,13 @@ from .utils_io import checked_upload_extension, UploadRejected, static_url, ensu
 from .routers import (
     admin, auth, courses, me, templates,
     features, matching, alignment, quality, 
-    classification, detection, evaluation, lesson_activities, lesson_assets,
+    classification, detection, evaluation, lesson_activities, lesson_assets, submissions,
     # enhancement, restoration, segmentation
 )
 
 from .database import SessionLocal, engine, get_db
 from . import models
+from . import grading_runner
 from . import reference_runner
 from .official_templates import ensure_official_template_records
 
@@ -134,6 +135,10 @@ async def lifespan(_: FastAPI):
         reference_runner.requeue_interrupted()  # answer runs the last process did not finish (T8)
     except SQLAlchemyError:
         pass  # no lesson_activities table yet
+    try:
+        grading_runner.requeue_interrupted()  # submissions waiting or cut off by the restart (T9a)
+    except SQLAlchemyError:
+        pass  # no submissions table yet
     yield
 
 
@@ -282,6 +287,7 @@ app.include_router(lesson_assets.router)
 app.include_router(lesson_activities.router)
 app.include_router(lesson_activities.answer_template_router)
 app.include_router(lesson_activities.draft_router)
+app.include_router(submissions.router)
 processing_audit_required = [Depends(audit_processing_activity)]
 # The lesson-asset check runs first (T3b-1): it must reject before audit_processing_activity
 # starts timing the request, and well before the handler itself runs. Not on /api/upload,

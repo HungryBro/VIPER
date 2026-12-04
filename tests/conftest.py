@@ -36,3 +36,14 @@ def queued_reference_runs(monkeypatch):
     monkeypatch.setattr(reference_runner, "submit", queued.append)
     return queued
 
+
+@pytest.fixture(autouse=True)
+def queued_gradings(monkeypatch):
+    """Submitting asks a grading thread to look at the queue (todo T9a). Tests count the
+    asks here and call grading_runner.work_once themselves."""
+    from server import grading_runner
+
+    asked: list[None] = []
+    monkeypatch.setattr(grading_runner, "submit", lambda: asked.append(None))
+    return asked
+

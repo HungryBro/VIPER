@@ -212,7 +212,8 @@ function YoloNode({ id, data, selected, mode }: NodeProps<CustomNodeData> & { mo
           <div className="break-all text-xs text-cyan-300" title={data.payload.best_model_path}>Output model: {compactPath(data.payload.best_model_path)}</div>
         )}
 
-        {mode === 'train' && (isRunning || trainingProgress) && (
+        {/* โหนดที่เปิดจาก draft มีแค่ job_id: ไม่มีความคืบหน้าให้แสดง */}
+        {mode === 'train' && (isRunning || trainingProgress?.progress != null) && (
           <div className="rounded border border-cyan-400/40 bg-gray-900/70 p-2">
             <div className="mb-1 flex justify-between text-[10px] text-cyan-200">
               <span>{trainingProgress?.message || 'Preparing training…'}</span>

@@ -372,6 +372,41 @@ class TrainingJob(Base):
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
 
+class Submission(Base):
+    """A learner's work handed in for grading (todo T9a). The queue is these rows: status
+    "queued", oldest queue_seq first (server/grading_runner.py)."""
+
+    __tablename__ = "submissions"
+    __table_args__ = (
+        CheckConstraint("status IN ('queued','running','done','failed')", name="ck_submissions_status"),
+        Index("ix_submissions_queue", "status", "queue_seq"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    lesson_id = Column(Integer, ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False, index=True)
+    # A Lab removed and made again starts at version 1: the version alone does not name it.
+    activity_id = Column(Integer, ForeignKey("lesson_activities.id", ondelete="CASCADE"), nullable=False, index=True)
+    activity_version = Column(Integer, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    # What is actually graded: locked nodes as the answer has them, hidden ones gone.
+    workflow = Column(JSON_DOCUMENT, nullable=False)
+    status = Column(String(8), nullable=False, default="queued", server_default="queued")
+    queue_seq = Column(Integer, nullable=False)
+    structure_pct = Column(Float, nullable=True)
+    result_pct = Column(Float, nullable=True)
+    total_pct = Column(Float, nullable=True)
+    score = Column(Float, nullable=True)  # override_score when there is one, else auto_score
+    auto_score = Column(Float, nullable=True)
+    override_score = Column(Float, nullable=True)
+    override_reason = Column(Text, nullable=True)
+    feedback = Column(NULLABLE_JSON, nullable=True)  # all of grade(): learners get it filtered
+    failure_reason = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+    graded_at = Column(DateTime(timezone=True), nullable=True)
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
+
+
 class Enrollment(Base):
     __tablename__ = "enrollments"
     __table_args__ = (
