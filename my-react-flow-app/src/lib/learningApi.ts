@@ -17,6 +17,8 @@ import type {
   LessonActivityDetail,
   LessonDraft,
   LessonLearnerActivity,
+  Criterion,
+  LearnerCriterion,
   NextHint,
   LessonActivityChanges,
   LessonActivitySummary,
@@ -324,6 +326,7 @@ type RawLessonAsset = {
   url: string | null;
   file_url: string | null;
   source: LessonAsset['source'];
+  hidden_from_learners: boolean;
   created_at: string;
 };
 
@@ -337,6 +340,7 @@ function toLessonAsset(raw: RawLessonAsset): LessonAsset {
     url: raw.url,
     fileUrl: raw.file_url,
     source: raw.source,
+    hiddenFromLearners: raw.hidden_from_learners,
     createdAt: raw.created_at,
   };
 }
@@ -359,9 +363,10 @@ export async function listLessonAssets(lessonId: string): Promise<LessonAsset[]>
   return (await readCourseJson<RawLessonAsset[]>(response, ASSET_ERRORS)).map(toLessonAsset);
 }
 
-export async function uploadLessonAsset(lessonId: string, file: File): Promise<LessonAsset> {
+export async function uploadLessonAsset(lessonId: string, file: File, options?: { hidden?: boolean }): Promise<LessonAsset> {
   const body = new FormData();
   body.append('file', file);
+  if (options?.hidden) body.append('hidden_from_learners', 'true');
   // ไม่ตั้ง Content-Type เอง: เบราว์เซอร์ต้องใส่ boundary ของ multipart
   const response = await courseFetch(assetsPath(lessonId), { method: 'POST', body });
   if (response.status === 422) {
@@ -379,6 +384,20 @@ export async function addLessonLink(lessonId: string, link: { name: string; url:
     body: JSON.stringify(link),
   });
   return toLessonAsset(await readCourseJson<RawLessonAsset>(response, LINK_ERRORS));
+}
+
+// 409 = ไฟล์เป็นไฟล์เป้าหมายของเกณฑ์ จึงเปิดให้ผู้เรียนไม่ได้ (แสดงข้อความของ server)
+export async function updateLessonAsset(assetId: string, hiddenFromLearners: boolean): Promise<LessonAsset> {
+  const response = await courseFetch(`/api/lesson-assets/${encodeURIComponent(assetId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ hidden_from_learners: hiddenFromLearners }),
+  });
+  if (response.status === 409) {
+    const detail = (await response.clone().json().catch(() => null))?.detail;
+    if (typeof detail === 'string') throw new Error(detail);
+  }
+  return toLessonAsset(await readCourseJson<RawLessonAsset>(response, ASSET_ERRORS));
 }
 
 export async function deleteLessonAsset(assetId: string): Promise<void> {
@@ -494,9 +513,57 @@ type RawActivityManagerView = {
   epoch_limit: number | null;
   reference_status: LessonActivityDetail['referenceStatus'];
   warnings: string[];
+  criteria: RawCriterion[];
+  has_answer: boolean;
   created_at: string;
   updated_at: string;
 };
+
+type RawCriterion = {
+  id: string;
+  kind: Criterion['kind'];
+  metric: Criterion['metric'];
+  node_type: string | null;
+  source: Criterion['source'];
+  target_asset_id: number | null;
+  target_value: number | null;
+  strictness: Criterion['strictness'];
+  zero_at: number | null;
+  full_at: number | null;
+  weight: number;
+};
+
+function toCriterion(raw: RawCriterion): Criterion {
+  return {
+    id: raw.id,
+    kind: raw.kind,
+    metric: raw.metric,
+    nodeType: raw.node_type,
+    source: raw.source,
+    targetAssetId: raw.target_asset_id === null ? null : String(raw.target_asset_id),
+    targetValue: raw.target_value,
+    strictness: raw.strictness,
+    zeroAt: raw.zero_at,
+    fullAt: raw.full_at,
+    weight: raw.weight,
+  };
+}
+
+function fromCriterion(item: Criterion): RawCriterion {
+  return {
+    id: item.id,
+    kind: item.kind,
+    metric: item.metric,
+    node_type: item.nodeType,
+    source: item.source,
+    target_asset_id: item.targetAssetId === null ? null : Number(item.targetAssetId),
+    target_value: item.targetValue,
+    strictness: item.strictness,
+    zero_at: item.zeroAt,
+    full_at: item.fullAt,
+    weight: item.weight,
+  };
+}
 
 function toActivityDetail(raw: RawActivityManagerView): LessonActivityDetail {
   return {
@@ -522,6 +589,8 @@ function toActivityDetail(raw: RawActivityManagerView): LessonActivityDetail {
     epochLimit: raw.epoch_limit,
     referenceStatus: raw.reference_status,
     warnings: raw.warnings,
+    criteria: raw.criteria.map(toCriterion),
+    hasAnswer: raw.has_answer,
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
   };
@@ -555,6 +624,7 @@ export async function updateLessonActivity(
   if (changes.scoreBands !== undefined) body.score_bands = changes.scoreBands;
   if (changes.maxScore !== undefined) body.max_score = changes.maxScore;
   if (changes.timeoutMinutes !== undefined) body.timeout_minutes = changes.timeoutMinutes;
+  if (changes.criteria !== undefined) body.criteria = changes.criteria.map(fromCriterion);
   const response = await courseFetch(`${lessonPath(lessonId)}/activity`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -564,10 +634,19 @@ export async function updateLessonActivity(
     const detail = (await response.clone().json().catch(() => null))?.detail;
     const message = Array.isArray(detail)
       ? detail.map((item: { loc?: unknown[]; msg?: string }) => `${item.loc?.at(-1) ?? 'input'}: ${item.msg}`).join('; ')
-      : detail;
+      : (detail?.message ?? detail);
     throw new Error(typeof message === 'string' && message ? message : 'บันทึกไม่สำเร็จ');
   }
   if (response.status === 403 || response.status === 404) throw new AnswerAccessError(NO_DESIGN_ACCESS);
+  checkResponse(response, COURSE_ERRORS);
+  return toActivityDetail(await response.json());
+}
+
+// Lab ที่ไม่มีเฉลย: ผู้เรียนเริ่มจากโหนด input ว่าง เกณฑ์เพิ่มภายหลังผ่าน PUT
+export async function createLessonActivity(lessonId: string): Promise<LessonActivityDetail> {
+  const response = await courseFetch(`${lessonPath(lessonId)}/activity`, { method: 'POST' });
+  if (response.status === 403 || response.status === 404) throw new AnswerAccessError(NO_DESIGN_ACCESS);
+  if (response.status === 409) throw new Error('บทนี้มี Lab อยู่แล้ว โหลดหน้าใหม่');
   checkResponse(response, COURSE_ERRORS);
   return toActivityDetail(await response.json());
 }
@@ -619,6 +698,8 @@ export async function getLessonLearnerActivity(lessonId: string): Promise<Lesson
     epochLimit: raw.epoch_limit,
     maxScore: raw.max_score,
     scoreBands: raw.score_bands,
+    // เลือกทีละช่อง: ต่อให้ server ส่งเกินมา หน้าของผู้เรียนก็ไม่เก็บ
+    criteria: ((raw.criteria ?? []) as LearnerCriterion[]).map(({ id, kind, metric, weight }) => ({ id, kind, metric, weight })),
   };
 }
 

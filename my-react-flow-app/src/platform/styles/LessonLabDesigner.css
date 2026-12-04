@@ -45,3 +45,58 @@
 .viper-platform .node-library-types label {
   min-width: 32px;
 }
+
+/* เกณฑ์การตรวจ (T6c) */
+.viper-platform .criteria-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.viper-platform .criterion {
+  padding: 12px 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+.viper-platform .criterion-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.viper-platform .criterion-head div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.viper-platform .criterion-head .icon-btn {
+  min-width: 32px;
+  min-height: 32px;
+}
+.viper-platform .criterion-strictness,
+.viper-platform .criterion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+.viper-platform .criterion-advanced summary {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.viper-platform .criterion-advanced summary::before {
+  content: '▸';
+}
+.viper-platform .criterion-advanced[open] summary::before {
+  content: '▾';
+}
+.viper-platform .criterion-advanced-body,
+.viper-platform .criterion-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 16px;
+}

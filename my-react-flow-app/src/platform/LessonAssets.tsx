@@ -1,10 +1,10 @@
 // ไฟล์ของบท (T2): LessonAssetsSection ให้ผู้สอนจัดการใน LessonEditor, LessonDocuments ให้ผู้อ่านในหน้าบทเรียน
 // ชื่อไฟล์และ URL แสดงเป็นข้อความของ React เท่านั้น
 import { useEffect, useRef, useState } from 'react';
-import { Box, Download, ExternalLink, Eye, FileArchive, FileImage, FileText, Link2, Plus, Trash2, Upload } from 'lucide-react';
+import { Box, Download, ExternalLink, Eye, EyeOff, FileArchive, FileImage, FileText, Link2, Plus, Trash2, Upload } from 'lucide-react';
 
 import { apiUrl } from '../lib/http';
-import { addLessonLink, deleteLessonAsset, listLessonAssets, uploadLessonAsset } from '../lib/learningApi';
+import { addLessonLink, deleteLessonAsset, listLessonAssets, updateLessonAsset, uploadLessonAsset } from '../lib/learningApi';
 import { useToast } from './toast';
 import type { LessonAsset, LessonAssetKind } from './types';
 import { errorText, useLoaded } from './useLoaded';
@@ -58,6 +58,7 @@ function AssetRow({ asset, children }: { asset: LessonAsset; children?: React.Re
         </small>
         {asset.kind === 'link' && <small className="muted asset-url" title={asset.url ?? undefined}>{asset.url}</small>}
         {asset.source === 'answer_run' && <Badge>จากเฉลย</Badge>}
+        {asset.hiddenFromLearners && <Badge tone="amber">ซ่อนจากผู้เรียน</Badge>}
       </div>
       {children && <div className="asset-actions">{children}</div>}
     </li>
@@ -172,9 +173,26 @@ export function LessonAssetsSection({ lessonId, onUploadingChange }: { lessonId:
     }
   };
 
+  const toggleHidden = (asset: LessonAsset) =>
+    void change(
+      () => updateLessonAsset(asset.id, !asset.hiddenFromLearners),
+      asset.hiddenFromLearners ? 'แสดงให้ผู้เรียนแล้ว' : 'ซ่อนจากผู้เรียนแล้ว',
+    );
+
   const actions = (asset: LessonAsset) => (
     <>
       <ReaderLink asset={asset} />
+      <button
+        type="button"
+        className="icon-btn"
+        aria-label={asset.hiddenFromLearners ? `แสดง ${asset.name} ให้ผู้เรียน` : `ซ่อน ${asset.name} จากผู้เรียน`}
+        aria-pressed={asset.hiddenFromLearners}
+        title={asset.hiddenFromLearners ? 'แสดงให้ผู้เรียน' : 'ซ่อนจากผู้เรียน'}
+        disabled={busy}
+        onClick={() => toggleHidden(asset)}
+      >
+        {asset.hiddenFromLearners ? <EyeOff size={15} /> : <Eye size={15} />}
+      </button>
       <button type="button" className="icon-btn" aria-label={`ลบ ${asset.name}`} disabled={busy} onClick={() => remove(asset)}>
         <Trash2 size={15} />
       </button>

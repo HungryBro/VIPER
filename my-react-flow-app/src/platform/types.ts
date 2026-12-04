@@ -99,9 +99,32 @@ export type LessonActivityDetail = {
   epochLimit: number | null;
   referenceStatus: 'pending' | 'running' | 'done' | 'failed';
   warnings: string[];
+  criteria: Criterion[];
+  hasAnswer: boolean;
   createdAt: string;
   updatedAt: string;
 };
+
+// ---- เกณฑ์การตรวจ (Criterion ใน server/schemas.py, T6c) ----
+export type CriterionKind = 'image' | 'mask' | 'count' | 'higher' | 'lower' | 'bbox' | 'align' | 'structure';
+export type CriterionMetric = 'psnr' | 'iou' | 'count_pct' | 'ratio' | 'f1' | 'corner_px' | 'structure';
+export type CriterionSource = 'answer' | 'target_file' | 'number';
+export type CriterionStrictness = 'lenient' | 'normal' | 'strict' | 'custom';
+export type Criterion = {
+  id: string;
+  kind: CriterionKind;
+  metric: CriterionMetric;
+  nodeType: string | null;
+  source: CriterionSource;
+  targetAssetId: string | null;
+  targetValue: number | null;
+  strictness: CriterionStrictness;
+  zeroAt: number | null;
+  fullAt: number | null;
+  weight: number;
+};
+// ที่ผู้เรียนได้รับ (LearnerCriterion): ห้ามเพิ่มค่าเป้าหมายหรือตัวเลขเกณฑ์
+export type LearnerCriterion = Pick<Criterion, 'id' | 'kind' | 'metric' | 'weight'>;
 
 // ส่งเฉพาะ field ที่เปลี่ยนไป PUT /api/lessons/{id}/activity (null ได้เฉพาะ scoreBands/maxScore/timeoutMinutes)
 export type LessonActivityChanges = Partial<{
@@ -115,6 +138,7 @@ export type LessonActivityChanges = Partial<{
   scoreBands: ScoreBand[] | null;
   maxScore: number | null;
   timeoutMinutes: number | null;
+  criteria: Criterion[];
 }>;
 
 // ส่วนของบทเรียนที่ผู้ยังไม่ลงทะเบียนเห็นได้ (หน้าล็อก)
@@ -130,6 +154,8 @@ export type LessonAsset = {
   url: string | null;
   fileUrl: string | null;
   source: 'upload' | 'answer_run';
+  // true: เฉพาะผู้จัดการคอร์สเห็นและเปิดได้ (เช่น ไฟล์เป้าหมายของเกณฑ์)
+  hiddenFromLearners: boolean;
   createdAt: string;
 };
 
@@ -253,6 +279,7 @@ export type LessonLearnerActivity = {
   epochLimit: number | null;
   maxScore: number;
   scoreBands: ScoreBand[];
+  criteria: LearnerCriterion[];
 };
 
 // DraftView ของ server. saved = "มีแถว draft อยู่" (เปิดคำใบ้ก่อนบันทึกก็ได้ saved=true) ห้ามใช้เป็นสถานะว่าผู้เรียนบันทึกแล้ว

@@ -18,6 +18,7 @@ import {
 
 import {
   AnswerAccessError,
+  createLessonActivity,
   deleteLessonActivity,
   getAnswerTemplate,
   getCourse,
@@ -33,6 +34,10 @@ import AnswerPreview from '../AnswerPreview';
 // ผู้ใช้ตัดสินใจเมื่อ 1 ธ.ค. 2569 ให้ผู้เรียนใช้ได้ทุกโหนด จึงซ่อนส่วนเลือกคลังโหนดและคำเตือนของมัน (server: LESSON_LIBRARY_RESTRICTED)
 // ตั้งเป็น true เพื่อเปิดกลับ (ต้องเปิดค่าคงที่ฝั่ง server เป็น True ด้วย) โค้ดส่วนนี้ยังอยู่ครบ
 const SHOW_LESSON_LIBRARY_PICKER: boolean = false;
+// T6c: เกณฑ์การตรวจ (CriteriaEditor) แทน slider โครงสร้าง/ผลลัพธ์ และช่องคลาดเคลื่อนรายโหนด โค้ดเดิมยังอยู่ครบ
+const SHOW_LEGACY_WEIGHTS: boolean = false;
+import CriteriaEditor from '../CriteriaEditor';
+import { criteriaError, fromCriterionForm, toCriterionForm, type CriterionForm } from '../criteria';
 import { nextNodeState } from '../nodeState';
 import { openAnswerInLab } from '../openAnswerInLab';
 import { openPreviewInLab } from '../openLessonInLab';
@@ -61,6 +66,7 @@ type FormState = {
   scoreBandRows: ScoreBandRow[];
   maxScore: string;
   timeoutMinutes: string;
+  criteria: CriterionForm[];
 };
 
 function formFromActivity(activity: LessonActivityDetail): FormState {
@@ -76,6 +82,7 @@ function formFromActivity(activity: LessonActivityDetail): FormState {
     scoreBandRows: (activity.scoreBands ?? []).map(([percent, score]) => ({ percent: String(percent), score: String(score) })),
     maxScore: activity.maxScore === null ? '' : String(activity.maxScore),
     timeoutMinutes: activity.timeoutMinutes === null ? '' : String(activity.timeoutMinutes),
+    criteria: activity.criteria.map(toCriterionForm),
   };
 }
 
@@ -92,6 +99,7 @@ function normalizeForm(form: FormState) {
     scoreBandRows: form.scoreBandRows.filter((row) => row.percent.trim() !== '' || row.score.trim() !== ''),
     maxScore: form.maxScore,
     timeoutMinutes: form.timeoutMinutes,
+    criteria: form.criteria,
   };
 }
 
@@ -150,6 +158,7 @@ function computeChanges(baseline: FormState, form: FormState): LessonActivityCha
   if (nb.timeoutMinutes !== nf.timeoutMinutes) {
     changes.timeoutMinutes = form.timeoutMinutes.trim() === '' ? null : Number(form.timeoutMinutes);
   }
+  if (JSON.stringify(nb.criteria) !== JSON.stringify(nf.criteria)) changes.criteria = form.criteria.map(fromCriterionForm);
   return changes;
 }
 
@@ -426,7 +435,12 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
   const weightsSum = form ? (Number(form.structure) || 0) + (Number(form.result) || 0) : 100;
   const scoreBandError = form ? validateScoreBands(form.scoreBandRows) : null;
   const timeoutInvalid = Boolean(form?.timeoutMinutes.trim() && (Number(form.timeoutMinutes) < 1 || Number(form.timeoutMinutes) > 30));
-  const canSave = Boolean(form && baseline && !sameForm(form, baseline) && weightsSum === 100 && !scoreBandError && !timeoutInvalid && !saving);
+  const criteriaChanged = Boolean(form && baseline && JSON.stringify(form.criteria) !== JSON.stringify(baseline.criteria));
+  const criteriaInvalid = Boolean(form && criteriaChanged && criteriaError(form.criteria));
+  const canSave = Boolean(form && baseline && !sameForm(form, baseline) && weightsSum === 100 && !criteriaInvalid && !scoreBandError && !timeoutInvalid && !saving);
+  // Lab ไม่มีเฉลย: server สร้าง Template จากโหนด input ว่างให้เอง ซึ่งยังไม่ใช่เฉลยที่ควรเสนอให้ใช้
+  const noAnswer = activity?.hasAnswer === false;
+  const templateIsAnswer = !noAnswer || Boolean(answerTemplate?.workflow.nodes.some((n) => !INPUT_NODE_TYPES.has(n.type ?? '')));
 
   const openAnswer = async () => {
     if (openingAnswer || !lessonTitle) return;
@@ -488,6 +502,16 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
     }
   };
 
+  const createWithoutAnswer = async () => {
+    try {
+      await createLessonActivity(lessonId);
+      await loadActivityAndTemplate();
+      notify('สร้าง Lab แบบไม่มีเฉลยแล้ว');
+    } catch (failure) {
+      notify(errorText(failure, 'สร้าง Lab ไม่สำเร็จ'));
+    }
+  };
+
   const confirmRemove = async () => {
     await deleteLessonActivity(lessonId);
     setRemovingLab(false);
@@ -509,7 +533,7 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
     );
   }
 
-  const inputNodesWithoutRefs = activity
+  const inputNodesWithoutRefs = activity && !noAnswer
     ? activity.answerWorkflow.nodes.some((n) => INPUT_NODE_TYPES.has(n.type ?? '')) && activity.inputRefs.length === 0
     : false;
 
@@ -527,7 +551,7 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
         <div className="course-heading-actions">
           <Button kind="secondary" disabled={openingAnswer} onClick={() => void openAnswer()}>
             <Play size={15} />
-            {activity || answerTemplate ? 'แก้เฉลยใน Lab' : 'สร้างเฉลยใน Lab'}
+            {(activity && !noAnswer) || (!activity && answerTemplate) ? 'แก้เฉลยใน Lab' : 'สร้างเฉลยใน Lab'}
           </Button>
           {activity && (
             <Button
@@ -539,7 +563,7 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
               พรีวิวแบบผู้เรียน
             </Button>
           )}
-          {activity && answerTemplate && new Date(answerTemplate.updatedAt) > new Date(activity.answerCopiedAt ?? 0) && (
+          {activity && answerTemplate && templateIsAnswer && new Date(answerTemplate.updatedAt) > new Date(activity.answerCopiedAt ?? 0) && (
             <Button kind="secondary" onClick={() => setUpdatingFromTemplate(true)}>
               <RefreshCw size={15} />
               อัปเดตเฉลยจาก Template
@@ -549,7 +573,10 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
       </div>
 
       {!activity && !answerTemplate && (
-        <Empty title="บทนี้ยังไม่มีเฉลย">
+        <Empty
+          title="บทนี้ยังไม่มีเฉลย"
+          action={<Button kind="secondary" onClick={() => void createWithoutAnswer()}>สร้าง Lab แบบไม่มีเฉลย</Button>}
+        >
           สร้างเฉลยใน Lab ก่อนจึงจะออกแบบ Lab ของบทนี้ได้
         </Empty>
       )}
@@ -557,7 +584,10 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
       {!activity && answerTemplate && (
         <section className="panel">
           <p>บทนี้มี Template เฉลยอยู่แล้ว แต่ยังไม่ได้ใช้เป็นเฉลยของบทนี้</p>
-          <Button onClick={() => void applyThisAnswer()}>ใช้เฉลยนี้</Button>
+          <div className="criterion-actions">
+            <Button onClick={() => void applyThisAnswer()}>ใช้เฉลยนี้</Button>
+            <Button kind="secondary" onClick={() => void createWithoutAnswer()}>สร้าง Lab แบบไม่มีเฉลย</Button>
+          </div>
         </section>
       )}
 
@@ -572,7 +602,7 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
 
           <section className="panel">
             <div className="section-title">
-              <h2>พรีวิวเฉลย</h2>
+              <h2>{noAnswer ? 'โหนดเริ่มต้นของผู้เรียน (ไม่มีเฉลย)' : 'พรีวิวเฉลย'}</h2>
               <div className="course-heading-actions">
                 <Button
                   kind="secondary"
@@ -627,6 +657,17 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
             <HintsEditor hints={form.hints} onChange={(next) => setForm({ ...form, hints: next })} />
           </section>
 
+          <CriteriaEditor
+            lessonId={lessonId}
+            criteria={form.criteria}
+            hasAnswer={!noAnswer}
+            changed={criteriaChanged}
+            warnings={activity.warnings}
+            onChange={(next) => setForm((previous) => (previous ? { ...previous, criteria: typeof next === 'function' ? next(previous.criteria) : next } : previous))}
+          />
+
+          {SHOW_LEGACY_WEIGHTS && (
+          <>
           <section className="panel">
             <h2>น้ำหนักการให้คะแนน</h2>
             <label className="field">
@@ -663,6 +704,8 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
               </label>
             ))}
           </section>
+          </>
+          )}
 
           <section className="panel">
             <h2>ช่วงคะแนน</h2>

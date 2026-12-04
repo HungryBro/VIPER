@@ -1,0 +1,235 @@
+// เกณฑ์การตรวจ Lab (T6c): ตารางชนิดผล ข้อความประโยค และค่าฟอร์ม (tasks/lab-grading-spec.md ส่วนที่ 1)
+import { nodeSpec, NODE_CATALOG, NODE_GROUPS } from '../lib/nodeCatalog';
+import type {
+  Criterion,
+  CriterionKind,
+  CriterionMetric,
+  CriterionSource,
+  CriterionStrictness,
+  LearnerCriterion,
+} from './types';
+
+// ต้องตรงกับ NODE_RESULT_KIND ใน server/schemas.py (ui_checks_phase3.py เทียบให้)
+export const NODE_RESULT_KIND: Record<string, CriterionKind> = {
+  clahe: 'image', msrcr: 'image', zeroDce: 'image', dncnn: 'image', realesrgan: 'image', swinir: 'image',
+  otsu: 'mask', snake: 'mask',
+  'yolo-train': 'higher', 'classification-evaluation': 'higher', 'detection-evaluation': 'higher', psnr: 'higher', ssim: 'higher',
+  brisque: 'lower',
+  sift: 'count', orb: 'count', surf: 'count', bfmatcher: 'count', flannmatcher: 'count',
+  'yolo-detect': 'bbox',
+  'homography-align': 'align', 'affine-align': 'align',
+};
+
+// ต้องตรงกับ STRICTNESS_* ใน server/routers/lesson_activities.py ; ใช้เติมช่องขั้นสูงเท่านั้น server เป็นผู้คิดคะแนน
+export const STRICTNESS_POINTS: Partial<Record<CriterionMetric, Record<string, [number, number]>>> = {
+  psnr: { lenient: [15, 30], normal: [20, 40], strict: [25, 45] },
+  corner_px: { lenient: [40, 10], normal: [20, 5], strict: [10, 2] },
+  iou: { lenient: [0.3, 0.7], normal: [0.5, 0.85], strict: [0.6, 0.95] },
+};
+const COUNT_PCT: Record<string, number> = { lenient: 20, normal: 10, strict: 5 };
+const COUNT_PCT_NORMAL: Record<string, number> = { flannmatcher: 25, 'yolo-train': 15 };
+export const STRICTNESS_RATIO: Record<string, Record<string, number>> = {
+  higher: { lenient: 0.8, normal: 0.9, strict: 0.95 },
+  lower: { lenient: 1.2, normal: 1.1, strict: 1.05 },
+};
+
+export const STRICTNESS_LABELS: Array<[Exclude<CriterionStrictness, 'custom'>, string]> = [
+  ['lenient', 'ผ่อนปรน'],
+  ['normal', 'ปกติ'],
+  ['strict', 'เข้มงวด'],
+];
+
+export const KIND_LABELS: Record<CriterionKind, string> = {
+  image: 'ภาพที่ปรับแล้ว',
+  mask: 'พื้นที่ที่แบ่ง (mask)',
+  count: 'จำนวน',
+  higher: 'ค่ายิ่งสูงยิ่งดี',
+  lower: 'ค่ายิ่งต่ำยิ่งดี',
+  bbox: 'กรอบวัตถุ',
+  align: 'ภาพจัดตำแหน่ง',
+  structure: 'โครงสร้าง',
+};
+
+export const METRIC_LABELS: Record<CriterionMetric, string> = {
+  psnr: 'PSNR (dB)',
+  iou: 'IoU ของ mask',
+  count_pct: 'ช่วงต่างของจำนวน (±%)',
+  ratio: 'สัดส่วนต่อค่าอ้างอิง',
+  f1: 'F1 ของกรอบ',
+  corner_px: 'ระยะคลาดมุมภาพ (px)',
+  structure: 'โหนดและเส้นเชื่อม',
+};
+
+export const SOURCE_LABELS: Record<CriterionSource, string> = {
+  answer: 'เฉลย',
+  target_file: 'ไฟล์เป้าหมาย',
+  number: 'ตัวเลข',
+};
+
+const VALUE_NAMES: Record<string, string> = {
+  'yolo-train': 'mAP ของโมเดล',
+  'classification-evaluation': 'ผลประเมินการจำแนก',
+  'detection-evaluation': 'ผลประเมินการตรวจจับ',
+  psnr: 'ค่า PSNR',
+  ssim: 'ค่า SSIM',
+  brisque: 'ค่า BRISQUE',
+};
+
+export const nodeLabel = (type: string) => nodeSpec(type)?.label ?? type;
+
+// โหนดของกลุ่มที่เปิดอยู่ ที่ให้ผลชนิดนี้
+export function nodesOfKind(kind: CriterionKind): string[] {
+  const enabled = new Set<string>(NODE_GROUPS.filter((group) => group.enabled).map((group) => group.name));
+  return NODE_CATALOG.filter((spec) => enabled.has(spec.group) && NODE_RESULT_KIND[spec.type] === kind).map((spec) => spec.type);
+}
+
+export function sourcesFor(kind: CriterionKind): CriterionSource[] {
+  if (kind === 'count' || kind === 'higher' || kind === 'lower') return ['answer', 'number'];
+  return kind === 'structure' ? ['answer'] : ['answer', 'target_file'];
+}
+
+export function metricFor(kind: CriterionKind, source: CriterionSource): CriterionMetric {
+  if (kind === 'align') return source === 'target_file' ? 'psnr' : 'corner_px';
+  const metrics: Record<Exclude<CriterionKind, 'align'>, CriterionMetric> = {
+    image: 'psnr', mask: 'iou', count: 'count_pct', higher: 'ratio', lower: 'ratio', bbox: 'f1', structure: 'structure',
+  };
+  return metrics[kind];
+}
+
+// ประโยคของผู้สอน
+export function criterionSentence(item: { kind: CriterionKind; nodeType: string | null; source: CriterionSource; targetValue: string }): string {
+  const { kind, nodeType, source } = item;
+  const type = nodeType ?? '';
+  const reference = source === 'target_file' ? 'ภาพเป้าหมาย' : source === 'number' ? 'ค่าที่กำหนด' : 'เฉลย';
+  const number = source === 'number' ? item.targetValue.trim() || '…' : null;
+  if (kind === 'structure') return 'โครงสร้างของ workflow ตรงกับเฉลย';
+  if (kind === 'image') return `ภาพผลลัพธ์ใกล้เคียง${reference}`;
+  if (kind === 'mask') return `พื้นที่ที่แบ่งได้ตรงกับ${reference}`;
+  if (kind === 'bbox') return `ตรวจจับวัตถุได้ตรงกับ${reference}`;
+  if (kind === 'align') return `ภาพจัดตำแหน่งได้ตรงกับ${reference}`;
+  if (kind === 'count') {
+    const what = type.endsWith('matcher') ? 'คู่ที่จับได้' : 'จุดเด่น';
+    return number === null ? `จำนวน${what}ใกล้เคียง${reference}` : `จำนวน${what}อย่างน้อย ${number}`;
+  }
+  const name = VALUE_NAMES[type] ?? nodeLabel(type);
+  return `${name}${kind === 'higher' ? 'ไม่ต่ำกว่า' : 'ไม่สูงกว่า'}${number === null ? reference : ` ${number}`}`;
+}
+
+// ประโยคของผู้เรียน: server ส่งมาแค่ kind กับ metric จึงไม่มีทางแสดงค่าหรือไฟล์เป้าหมาย
+export function learnerSentence(item: LearnerCriterion): string {
+  const sentences: Record<CriterionKind, string> = {
+    image: 'ภาพผลลัพธ์ใกล้เคียงที่กำหนด',
+    mask: 'พื้นที่ที่แบ่งได้ตรงกับที่กำหนด',
+    count: 'จำนวนที่ได้ตามที่กำหนด',
+    higher: 'ค่าที่วัดได้ไม่ต่ำกว่าที่กำหนด',
+    lower: 'ค่าที่วัดได้ไม่สูงกว่าที่กำหนด',
+    bbox: 'ตรวจจับวัตถุได้ตรงกับที่กำหนด',
+    align: 'ภาพจัดตำแหน่งได้ตรงกับที่กำหนด',
+    structure: 'โครงสร้างของ workflow',
+  };
+  return sentences[item.kind];
+}
+
+// ---- ค่าฟอร์ม: ตัวเลขเป็น string ให้ลบจนว่างได้ ----
+export type CriterionForm = {
+  id: string;
+  kind: CriterionKind;
+  metric: CriterionMetric;
+  nodeType: string | null;
+  source: CriterionSource;
+  targetAssetId: string;
+  targetValue: string;
+  strictness: CriterionStrictness;
+  zeroAt: string;
+  fullAt: string;
+  weight: number;
+};
+
+const text = (value: number | string | null) => (value === null ? '' : String(value));
+
+export function toCriterionForm(item: Criterion): CriterionForm {
+  return {
+    ...item,
+    targetAssetId: text(item.targetAssetId),
+    targetValue: text(item.targetValue),
+    zeroAt: text(item.zeroAt),
+    fullAt: text(item.fullAt),
+  };
+}
+
+const numberOrNull = (value: string) => (value.trim() === '' ? null : Number(value));
+
+// เกณฑ์จำนวน (Q79): ไม่ใส่ 0% = 2 × ช่วง 100% (server รับ zero_at เท่า full_at ไม่ได้ จึงใช้ 1 เมื่อช่วงเป็น 0)
+function zeroAtOf(item: CriterionForm): number | null {
+  if (item.metric === 'count_pct' && item.zeroAt.trim() === '' && item.fullAt.trim() !== '') return Number(item.fullAt) * 2 || 1;
+  return numberOrNull(item.zeroAt);
+}
+
+export function fromCriterionForm(item: CriterionForm): Criterion {
+  const custom = item.strictness === 'custom';
+  return {
+    id: item.id,
+    kind: item.kind,
+    metric: item.metric,
+    nodeType: item.nodeType,
+    source: item.source,
+    targetAssetId: item.source === 'target_file' ? item.targetAssetId || null : null,
+    targetValue: item.source === 'number' ? numberOrNull(item.targetValue) : null,
+    strictness: item.strictness,
+    zeroAt: custom ? zeroAtOf(item) : null,
+    fullAt: custom ? numberOrNull(item.fullAt) : null,
+    weight: item.weight,
+  };
+}
+
+/** ค่าของระดับสำเร็จรูป ใช้เติมช่องขั้นสูง: [ค่าที่ได้ 0%, ค่าที่ได้ 100%] ; null = ไม่มีค่าสำเร็จรูป */
+export function presetPoints(item: CriterionForm): [number, number] | null {
+  const level = item.strictness === 'custom' ? 'normal' : item.strictness;
+  if (item.metric === 'count_pct') {
+    const full = level === 'normal' ? (COUNT_PCT_NORMAL[item.nodeType ?? ''] ?? COUNT_PCT.normal) : COUNT_PCT[level];
+    return [full * 2, full];
+  }
+  return STRICTNESS_POINTS[item.metric]?.[level] ?? null;
+}
+
+export function withWeights(items: CriterionForm[]): CriterionForm[] {
+  // เกณฑ์เดียวไม่มี slider จึงต้องเป็น 100 เสมอ
+  return items.length === 1 && items[0].weight !== 100 ? [{ ...items[0], weight: 100 }] : items;
+}
+
+export function newCriterion(
+  items: CriterionForm[],
+  kind: CriterionKind,
+  nodeType: string | null,
+  source: CriterionSource,
+  values: { targetAssetId?: string; targetValue?: string } = {},
+): CriterionForm[] {
+  const used = new Set(items.map((item) => item.id));
+  let id = `c-${kind}`;
+  for (let number = 2; used.has(id); number += 1) id = `c-${kind}-${number}`;
+  return withWeights([
+    ...items,
+    {
+      id, kind, metric: metricFor(kind, source), nodeType, source,
+      targetAssetId: values.targetAssetId ?? '', targetValue: values.targetValue ?? '',
+      strictness: 'normal', zeroAt: '', fullAt: '', weight: 0,
+    },
+  ]);
+}
+
+export const weightSum = (items: CriterionForm[]) => items.reduce((total, item) => total + item.weight, 0);
+
+/** ข้อความที่ทำให้บันทึกเกณฑ์ไม่ได้ หรือ null */
+export function criteriaError(items: CriterionForm[]): string | null {
+  if (!items.length) return 'ต้องมีเกณฑ์อย่างน้อย 1 ข้อ';
+  if (weightSum(items) !== 100) return `น้ำหนักของเกณฑ์ต้องรวมกันได้ 100 (ตอนนี้รวม ${weightSum(items)})`;
+  for (const form of items) {
+    const item = fromCriterionForm(form);
+    if (item.source === 'target_file' && item.targetAssetId === null) return 'เลือกไฟล์เป้าหมายให้ครบ';
+    if (item.source === 'number' && !Number.isFinite(item.targetValue)) return 'ใส่ค่าตัวเลขของเกณฑ์ให้ครบ';
+    if (item.strictness === 'custom' && (!Number.isFinite(item.zeroAt) || !Number.isFinite(item.fullAt) || item.zeroAt === item.fullAt)) {
+      return 'เกณฑ์แบบกำหนดเองต้องใส่ค่า 0% และ 100% ที่ไม่เท่ากัน';
+    }
+  }
+  return null;
+}
