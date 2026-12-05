@@ -1,7 +1,7 @@
 // File: src/pages/LabPage.tsx (editor เดิมจาก src/App.tsx ย้ายมาเป็นหน้า /lab ใน T4)
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, CircleHelp, Play, Save, Square } from 'lucide-react';
+import { ArrowLeft, CircleHelp, FolderOpen, Play, Save, Square } from 'lucide-react';
 import { ReactFlowProvider } from 'reactflow';
 import 'reactflow/dist/style.css';
 
@@ -22,6 +22,8 @@ import { usePlatformTheme } from '../platform/theme';
 import { lastPlatformPath } from '../platform/lastPlatformPath';
 import SaveTemplateDialog from '../platform/SaveTemplateDialog';
 import AnswerConfirmDialog from '../platform/AnswerConfirmDialog';
+import AnswerTemplatePicker from '../platform/AnswerTemplatePicker';
+import { adoptSampleImages } from '../lib/lessonAssetFiles';
 import LessonLabPanel from '../platform/LessonLabPanel';
 import type { DraftStatus } from '../platform/draftStatus';
 import { draftNode, draftSignature, draftWorkflowOf, mergeServerLocked, nodeSignature } from '../platform/draftSync';
@@ -436,6 +438,27 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
     }
   }, [answerContext, savingAnswer]);
 
+  // โหลด Template ลงแท็บเฉลยปัจจุบัน (แท็บใหม่ไม่ใช่แท็บเฉลย) ; ภาพตัวอย่างอัปโหลดครบก่อนจึงแทน canvas
+  const [answerTemplateOpen, setAnswerTemplateOpen] = useState(false);
+  const handleAnswerTemplate = useCallback(async (template: TemplateDetail) => {
+    if (!answerContext) return;
+    const tabId = activeTabIdRef.current;
+    const hasNodes = (canvasRef.current?.getSnapshot().nodes.length ?? 0) > 0;
+    if (hasNodes && !window.confirm(`แทนที่ canvas ของเฉลยด้วย "${template.name}"? งานในแท็บนี้ที่ยังไม่ได้เก็บจะหาย`)) return;
+    const { nodes, skipped } = await adoptSampleImages(
+      answerContext.lessonId,
+      template.workflow.nodes.map((n) => ({ ...n, data: { ...n.data, status: 'idle' as NodeStatus } })),
+    );
+    if (activeTabIdRef.current !== tabId || isRunningRef.current) {
+      throw new Error('สลับแท็บหรือมี pipeline รันระหว่างโหลด จึงยังไม่ได้แทน canvas ลองใหม่อีกครั้ง');
+    }
+    canvasRef.current?.restoreSnapshot(nodes, template.workflow.edges, 'fit');
+    setAnswerTemplateOpen(false);
+    setLabNotice(skipped.length
+      ? `โหลดแล้ว แต่ไฟล์เหล่านี้ไม่ใช่ไฟล์ของบท ต้องเลือกใหม่ก่อนเก็บเฉลย: ${skipped.map((path) => path.split('/').pop()).join(', ')}`
+      : `โหลด "${template.name}" ลงเฉลยแล้ว กด "เก็บเฉลย" เพื่อบันทึก`);
+  }, [answerContext]);
+
   const getCurrentWorkflow = useCallback(() => {
     const snapshot = canvasRef.current?.getSnapshot();
     if (!snapshot) return null;
@@ -836,6 +859,19 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
         >
           <CircleHelp size={18} />
         </button>
+        {answerContext && (
+          <button
+            type="button"
+            onClick={() => setAnswerTemplateOpen(true)}
+            disabled={isRunning || savingAnswer}
+            aria-label="โหลด Template"
+            title="โหลด Template"
+            className="flex h-8 shrink-0 touch-manipulation items-center justify-center gap-1.5 rounded-md border border-[var(--lab-line)] bg-[var(--lab-panel)] px-2.5 text-xs font-semibold text-[var(--lab-ink)] hover:border-[var(--lab-blue)] hover:bg-[var(--lab-subtle)] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <FolderOpen size={15} />
+            <span className="hidden sm:inline">โหลด Template</span>
+          </button>
+        )}
         {activeLessonContext && !answerContext ? null : answerContext ? (
           <button
             type="button"
@@ -887,7 +923,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
               templateRefreshKey={templateRefreshKey}
             />
             <div className="flex-1 h-full relative">
-              <FlowCanvas ref={canvasRef} isRunning={isRunning} onPipelineDone={handleStop} onFlowChange={handleFlowChange} currentTabName={activeTabName} active={active && !saveTemplateOpen && !helpOpen} />
+              <FlowCanvas ref={canvasRef} isRunning={isRunning} onPipelineDone={handleStop} onFlowChange={handleFlowChange} currentTabName={activeTabName} active={active && !saveTemplateOpen && !helpOpen && !answerTemplateOpen} />
             </div>
             {/* แผงโจทย์เป็นคอลัมน์ข้าง canvas (จอแคบเป็นแถบลอยด้านล่าง) ไม่ทับโหนด */}
             {hasLessonPanel && activeLessonContext && (
@@ -908,6 +944,9 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
       {helpOpen && <LabHelpDialog onClose={() => setHelpOpen(false)} />}
       {saveTemplateOpen && (
         <SaveTemplateDialog getCurrentWorkflow={getCurrentWorkflow} onSaveFile={() => canvasRef.current?.saveFile()} onImport={handleImportWorkflow} onClose={() => setSaveTemplateOpen(false)} onSaved={bumpTemplateList} />
+      )}
+      {answerTemplateOpen && answerContext && (
+        <AnswerTemplatePicker onPick={handleAnswerTemplate} onClose={() => setAnswerTemplateOpen(false)} />
       )}
       {answerConfirm && (
         <AnswerConfirmDialog

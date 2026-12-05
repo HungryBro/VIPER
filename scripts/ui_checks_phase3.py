@@ -67,7 +67,7 @@ const serverAnswer = (wf) => ({ ...wf, nodes: wf.nodes.map((n) => {
   return { id: n.id, type: n.type, position: n.position, data: { label: n.data.label, payload: kept } };
 }) });
 export async function getAnswerTemplate() { const s = sessionStorage.getItem('answerWf'); const sorted = (_k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v; return s ? { id: '1', name: 'เฉลย', workflow: JSON.parse(s, sorted), updatedAt: '2026-11-01T00:00:00Z', inUseVersion: null } : null; }
-export async function saveAnswerTemplate(lessonId, body) { if (sessionStorage.getItem('answerWf')) sessionStorage.setItem('answerWf', JSON.stringify(serverAnswer(body.workflow))); return { template: { id: '1', name: 'เฉลย', workflow: { version: 1, nodes: [], edges: [] }, updatedAt: '2026-11-01T00:00:00Z', inUseVersion: null }, inUseVersion: null, submissionCount: 0 }; }
+export async function saveAnswerTemplate(lessonId, body) { window.__savedAnswer = body.workflow; if (sessionStorage.getItem('answerWf')) sessionStorage.setItem('answerWf', JSON.stringify(serverAnswer(body.workflow))); return { template: { id: '1', name: 'เฉลย', workflow: { version: 1, nodes: [], edges: [] }, updatedAt: '2026-11-01T00:00:00Z', inUseVersion: null }, inUseVersion: null, submissionCount: 0 }; }
 
 // ---- หน้าออกแบบ Lab ของบท (T4) ----
 const answerNodes = [
@@ -1211,6 +1211,71 @@ with sync_playwright() as p:
     got = save_answer()
     ok("จุดตรวจ3-5 เฉลยที่เก็บตรงกับรายการบนโหนด", [i["name"] for i in got["m"].get("dataset_images", [])] == ["b.png"], str(got["m"]))
     ok("จุดตรวจ3-5 no errors", not [e for e in errs if "Failed to load resource" not in e and "Image load failed" not in e], str(errs[:3]))  # ไฟล์ของบท mock ไม่มีภาพจริง
+
+    # จุดตรวจ 3 ข้อ 4: โหลด Template ทางการ (YOLO) ลงแท็บเฉลย ภาพตัวอย่างเป็นไฟล์ของบท กรอบครบ และเก็บเฉลยผ่านตัวตรวจจริงของ server
+    import os, sys
+    sys.path.insert(0, _os_root)
+    from server.routers.lesson_activities import _check_asset_refs, answer_from_workflow
+    official = next(t for t in json.load(open(os.path.join(_os_root, "server", "official_templates.json")))
+                    if t["official_key"] == "Shapes — End-to-End Training & Evaluation")
+    other = {"version": 1, "edges": [], "nodes": [node("o", "image-input", 0, {"name": "mine.png", "url": "/static/uploads/mine.png"})]}
+    summary = lambda i, name: {"id": i, "name": name}
+    pg, errs = page_for(user("user", True))
+    pg.add_init_script("window.__assets = []; window.__nextAssetId = 201;")
+    pg.route("**/api/templates/official", lambda r, q: r.fulfill(json=[summary(7, "Shapes YOLO")]))
+    pg.route("**/api/templates/mine", lambda r, q: r.fulfill(json=[summary(8, "ของฉันเอง")]))
+    pg.route("**/api/templates/7/load", lambda r, q: r.fulfill(json={**summary(7, "Shapes YOLO"), "workflow": official["workflow"]}))
+    pg.route("**/api/templates/8/load", lambda r, q: r.fulfill(json={**summary(8, "ของฉันเอง"), "workflow": other}))
+    broken = {"on": True}
+    def sample(route, request):
+        if broken["on"] and request.url.endswith("multi_005.jpg"): return route.fulfill(status=404, body="")
+        route.fulfill(body=request.url.split("/")[-1].encode(), content_type="image/jpeg")
+    pg.route("**/static/**", sample)
+    answer = {"ok": False}; dialogs = []
+    pg.on("dialog", lambda d: (dialogs.append(d.message), d.accept() if answer["ok"] else d.dismiss()))
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    pg.evaluate("(wf) => { sessionStorage.setItem('answerWf', JSON.stringify(wf)); }", {"version": 1, "edges": [], "nodes": [node("s", "sift", 0, {})]})
+    pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first.click(); pg.wait_for_timeout(1200)
+    tab_count = lambda: pg.evaluate("JSON.parse(localStorage.getItem('n2n_app_tabs')).length")
+    on_canvas = lambda: pg.locator('.react-flow__node').count()
+    tabs_before = tab_count()
+    def load(name):
+        if not pg.get_by_role("dialog").count():
+            pg.get_by_role("button", name="โหลด Template").click(); pg.wait_for_timeout(300)
+        pg.get_by_role("dialog").get_by_role("button", name=name).click(); pg.wait_for_timeout(2000)
+    load("Shapes YOLO")
+    ok("จุดตรวจ3-4 มี Template อยู่แล้วถามก่อน ปฏิเสธแล้วไม่เปลี่ยน", len(dialogs) == 1 and on_canvas() == 1 and pg.evaluate("window.__assets.length") == 0, f"{dialogs} nodes={on_canvas()}")
+    answer["ok"] = True
+    load("Shapes YOLO")
+    alert = pg.get_by_role("dialog").get_by_role("alert")
+    ok("จุดตรวจ3-4 อัปโหลดล้มกลางทาง แจ้งและไม่แทน canvas", alert.count() == 1 and "multi_005.jpg" in alert.inner_text() and on_canvas() == 1, f"nodes={on_canvas()}")
+    broken["on"] = False
+    load("Shapes YOLO")
+    count = len(official["workflow"]["nodes"])
+    made = pg.evaluate("window.__assets.map((a) => [a.name, a.hiddenFromLearners])")
+    ok("จุดตรวจ3-4 โหลดลงแท็บเฉลยเดิม ไม่เปิดแท็บใหม่", on_canvas() == count and tab_count() == tabs_before and not pg.get_by_role("dialog").count(), f"nodes={on_canvas()} tabs={tab_count()}")
+    ok("จุดตรวจ3-4 ภาพตัวอย่างเป็นไฟล์ของบท 9 ไฟล์ ไม่ซ้ำ ผู้เรียนเห็น", len(made) == 9 and len({n for n, _ in made}) == 9 and not any(h for _, h in made), str(made))
+    class Db:
+        def scalars(self, _query): return pg.evaluate("window.__assets.map((a) => Number(a.id))")
+    def saved():
+        pg.get_by_role("button", name="เก็บเฉลย").click(); pg.wait_for_timeout(500)
+        pg.get_by_role("button", name="ยังไม่ใช้").click(); pg.wait_for_timeout(200)
+        wf = answer_from_workflow(pg.evaluate("window.__savedAnswer"))
+        payload = {n["type"]: n["data"]["payload"] for n in wf["nodes"]}
+        boxes = payload["yolo-dataset"]["annotations_by_image"]
+        paths = [i["path"] for i in payload["multi-image-input"]["dataset_images"]]
+        return _check_asset_refs(Db(), 1, wf), sum(len(v) for v in boxes.values()), set(boxes) == set(paths), payload["yolo-dataset"].get("class_names")
+    want = next(n for n in official["workflow"]["nodes"] if n["type"] == "yolo-dataset")["data"]["payload"].get("class_names")
+    got = saved()
+    ok("จุดตรวจ3-4 เก็บเฉลยผ่านตัวตรวจ กรอบครบ 16 ตรง path ใหม่ class ครบ", got == ([], 16, True, want), str(got))
+    pg.reload(); pg.wait_for_timeout(1500)
+    pg.evaluate("window.__assets = " + json.dumps([{"id": str(i)} for i in range(201, 210)]))
+    got = saved()
+    ok("จุดตรวจ3-4 หลัง reload ยังเก็บผ่าน กรอบครบ", got == ([], 16, True, want), str(got))
+    load("ของฉันเอง")
+    notice = pg.locator('[role="status"]').filter(has_text="ไม่ใช่ไฟล์ของบท")
+    ok("จุดตรวจ3-4 path อื่นคงไว้และแจ้งผู้สอน", notice.count() == 1 and "mine.png" in notice.inner_text() and on_canvas() == 1, f"notice={notice.count()}")
+    ok("จุดตรวจ3-4 no errors", not [e for e in errs if "Failed to load resource" not in e and "Image load failed" not in e], str(errs[:3]))
 
     b.close()
 print(f"{sum(res)}/{len(res)}")
