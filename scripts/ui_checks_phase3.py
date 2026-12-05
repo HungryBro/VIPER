@@ -65,7 +65,7 @@ const serverAnswer = (wf) => ({ ...wf, nodes: wf.nodes.map((n) => {
   if (payload.params || n.data.params) kept.params = payload.params || n.data.params;
   return { id: n.id, type: n.type, position: n.position, data: { label: n.data.label, payload: kept } };
 }) });
-export async function getAnswerTemplate() { const s = sessionStorage.getItem('answerWf'); return s ? { id: '1', name: 'เฉลย', workflow: JSON.parse(s), updatedAt: '2026-11-01T00:00:00Z', inUseVersion: null } : null; }
+export async function getAnswerTemplate() { const s = sessionStorage.getItem('answerWf'); const sorted = (_k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v; return s ? { id: '1', name: 'เฉลย', workflow: JSON.parse(s, sorted), updatedAt: '2026-11-01T00:00:00Z', inUseVersion: null } : null; }
 export async function saveAnswerTemplate(lessonId, body) { if (sessionStorage.getItem('answerWf')) sessionStorage.setItem('answerWf', JSON.stringify(serverAnswer(body.workflow))); return { template: { id: '1', name: 'เฉลย', workflow: { version: 1, nodes: [], edges: [] }, updatedAt: '2026-11-01T00:00:00Z', inUseVersion: null }, inUseVersion: null, submissionCount: 0 }; }
 
 // ---- หน้าออกแบบ Lab ของบท (T4) ----
@@ -1075,7 +1075,7 @@ with sync_playwright() as p:
     pg, errs = page_for(user("user", True))
     node = lambda i, t, x, payload: {"id": i, "type": t, "position": {"x": x, "y": 0}, "data": {"label": t, "payload": payload}}
     boxes = {"/api/lesson-assets/77/file": [{"class_id": 0, "x": 0.5, "y": 0.5, "width": 0.2, "height": 0.2}]}
-    seed = {"version": 1, "edges": [], "nodes": [
+    seed = {"version": 1, "edges": [{"id": "my", "source": "m", "sourceHandle": "images", "target": "y", "targetHandle": "images"}], "nodes": [
         node("f", "flannmatcher", 0, {}),
         node("s", "sift", 320, {"params": {"nfeatures": 123}}),
         node("m", "multi-image-input", 640, {}),
@@ -1137,6 +1137,36 @@ with sync_playwright() as p:
     got = save_answer()
     ok("จุดตรวจ3-1 เก็บแล้ว server ยังเป็นค่าของ server", kept(got, 0.55), str(got)[:400])
     ok("จุดตรวจ3-1 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
+    # ลบเส้นเข้า YOLO Dataset Builder: กรอบ/class ต้องอยู่
+    pg.locator('.react-flow__edge[data-testid="rf__edge-my"] .react-flow__edge-interaction').dispatch_event("click"); pg.wait_for_timeout(200)
+    pg.keyboard.press("Backspace"); pg.wait_for_timeout(500)
+    removed = pg.locator('.react-flow__edge').count() == 0
+    got = save_answer()
+    ok("จุดตรวจ3-1 ลบเส้นเข้า yolo-dataset แล้วกรอบ/class ยังอยู่", removed and got["y"].get("annotations_by_image") == boxes and got["y"].get("class_names") == ["circle"], f"removed={removed} {got['y']}")
+    # เปิดเฉลยซ้ำโดยไม่แก้: ผลรันยังอยู่ ; เฉลยบน server ต่าง: แทนที่พร้อมแจ้ง
+    pg, errs = page_for(user("user", True))
+    pg.route("**/api/feature/sift", lambda r, q: r.fulfill(json={"num_keypoints": 5, "vis_url": "/static/siftvis.png"}))
+    pg.route("**/static/**", lambda r, q: r.fulfill(status=404, body=""))
+    run_seed = {"version": 1, "edges": [{"id": "is", "source": "i", "sourceHandle": "img", "target": "s"}], "nodes": [
+        node("i", "image-input", 0, {"name": "shape.png", "url": "/api/lesson-assets/77/file", "path": "/api/lesson-assets/77/file", "width": 10, "height": 10}),
+        node("s", "sift", 400, {}),
+    ]}
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    pg.evaluate("(wf) => { sessionStorage.setItem('answerWf', JSON.stringify(wf)); }", run_seed)
+    button = pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first
+    button.click(); pg.wait_for_timeout(1200)
+    result_image = pg.locator('.react-flow__node[data-id="s"] img[src*="siftvis"]')
+    pg.locator('.react-flow__node[data-id="s"]').get_by_role("button", name="Run").click(); pg.wait_for_timeout(1500)
+    ran = result_image.count() == 1
+    notice = pg.get_by_text("แทนงานในแท็บที่ยังไม่ได้เก็บด้วยเฉลยล่าสุดจาก server แล้ว")
+    pg.go_back(); pg.wait_for_timeout(700)
+    button.click(); pg.wait_for_timeout(1200)
+    ok("จุดตรวจ3-1 เปิดเฉลยซ้ำโดยไม่แก้ ผลรันยังอยู่ ไม่มีแจ้งเตือน", ran and result_image.count() == 1 and notice.count() == 0, f"ran={ran} after={result_image.count()} notice={notice.count()}")
+    pg.evaluate("""() => { const wf = JSON.parse(sessionStorage.getItem('answerWf'));
+      wf.nodes.find((n) => n.id === 's').data.payload.params = { nfeatures: 50 }; sessionStorage.setItem('answerWf', JSON.stringify(wf)); }""")
+    pg.go_back(); pg.wait_for_timeout(700)
+    button.click(); pg.wait_for_timeout(1200)
+    ok("จุดตรวจ3-1 เฉลยบน server ต่าง แทนที่และแจ้ง", result_image.count() == 0 and notice.count() == 1, f"image={result_image.count()} notice={notice.count()}")
 
     b.close()
 print(f"{sum(res)}/{len(res)}")

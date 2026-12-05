@@ -15,6 +15,7 @@ import { sanitizeWorkflowDocument, type TemplateDetail } from '../lib/templateAp
 import { AnswerAccessError, DraftRejectedError, InvalidAnswerRefsError, getLessonDraft, getLessonLearnerActivity, saveAnswerTemplate, saveLessonDraft } from '../lib/learningApi';
 import { KEEPALIVE_LIMIT_BYTES, draftBody, sendDraftKeepalive } from '../lib/draftKeepalive';
 import { nodeSpec } from '../lib/nodeCatalog';
+import { defaultParams } from '../lib/nodeDefaults';
 import { labBridge, type AnswerBridgePayload } from '../platform/labBridge';
 import { STORAGE_KEY_APP_TABS, STORAGE_KEY_ACTIVE_TAB } from '../lib/labStorage';
 import { usePlatformTheme } from '../platform/theme';
@@ -39,6 +40,23 @@ const LAB_DARK_CANVAS: boolean = false;
 
 // true = โหนดสว่างตามธีม (แบบ A), false = โหนดสีมืดเสมอ (แบบ B) มีผลเมื่อธีมสว่างและ canvas ตามธีม
 const LAB_LIGHT_NODES: boolean = false;
+
+// เทียบแท็บเฉลยกับของ server: ไม่นับลำดับ key (JSONB เรียงใหม่), ค่าเริ่มต้นที่การรันเติมให้ใน params
+// และ job_id ของการเทรน (server ไม่เก็บในเฉลย)
+function answerSignature(nodes: WorkflowTab['nodes'], edges: WorkflowTab['edges']): string {
+  const comparable = nodes.map((n) => ({
+    ...n,
+    data: {
+      ...n.data,
+      payload: { ...n.data.payload, training_progress: undefined, params: { ...defaultParams(n.type), ...(n.data.payload?.params ?? n.data.params) } },
+    },
+  }));
+  return JSON.stringify(draftWorkflowOf(comparable, edges), (_key, value) => (
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : value
+  ));
+}
 
 // `active` เป็น false เมื่อ editor ถูกเก็บ mount ไว้แต่ซ่อนอยู่หลัง route อื่น (ดู LabHost ใน src/App.tsx)
 // งานที่รัน การแก้ undo/redo, Log panel และ clipboard จึงอยู่ครบเมื่อกลับมา
@@ -272,7 +290,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
   // เปิดแท็บ Lab ของบท (T3b-2 โหมดเฉลย, T6 โหมด lesson และ preview) ผ่านทาง labBridge เดียวกัน:
   // มีแท็บของบทนี้ในโหมดเดียวกันเปิดอยู่แล้วให้สลับไปแทน ไม่เปิดซ้ำ ไม่มี Template (answer ที่บทยังไม่มีเฉลย) ให้เปิดแท็บเปล่า
   // โหมด lesson: workflow จาก server (draft) ชนะแท็บเก่าใน localStorage ถ้าต่างกัน ถ้าเหมือนกันคงแท็บเดิมไว้ (ผลรันไม่หาย)
-  // โหมด answer: เฉลยบน server ชนะแท็บเก่าเสมอ ยกเว้นบทที่ยังไม่มีเฉลย (คงงานที่ยังไม่ได้เก็บไว้)
+  // โหมด answer: เหมือนกันกับเฉลยบน server คงแท็บเดิม ต่างกันใช้ของ server พร้อมแจ้ง บทที่ยังไม่มีเฉลยคงแท็บเดิม
   const openAnswerTab = useCallback((payload: AnswerBridgePayload) => {
     flushDraftRef.current();
     syncCanvasToCurrentTab();
@@ -291,9 +309,10 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
     if (existing) {
       const serverSig = draftSignature(cleanNodes, edges);
       const keepExisting = mode === 'answer'
-        ? !payload.template
+        ? !payload.template || answerSignature(existing.nodes, existing.edges) === answerSignature(cleanNodes, edges)
         : mode !== 'lesson' || draftSignature(existing.nodes, existing.edges) === serverSig;
       const refreshed = keepExisting ? existing : { ...existing, nodes: cleanNodes, edges };
+      if (mode === 'answer' && !keepExisting) setLabNotice('แทนงานในแท็บที่ยังไม่ได้เก็บด้วยเฉลยล่าสุดจาก server แล้ว');
       setTabs((prev) => prev.map((tab) => (tab.id === existing.id
         ? { ...refreshed, lessonContext: mode === 'answer' ? tab.lessonContext : payload.lessonContext }
         : tab)));

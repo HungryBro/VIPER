@@ -17,6 +17,7 @@ import { useLessonLabContext } from './platform/lessonLabContext';
 import { withLessonLock } from './platform/lessonLockedNode';
 import { nodeSpec } from './lib/nodeCatalog';
 import { defaultParams } from './lib/nodeDefaults';
+import { draftNode } from './platform/draftSync';
 import { markStartThenRunning } from './lib/runners/utils';
 import { cancelYOLOTrainJob } from './lib/api';
 
@@ -168,14 +169,16 @@ const FlowCanvas = forwardRef<FlowCanvasHandle, FlowCanvasProps>(
 
       setNodes((nds) => nds.map((node) => {
         if (targetNodeIds.has(node.id)) {
-          const params = node.data.payload?.params;
+          // ค่าที่ผู้ใช้ตั้ง (params, กรอบ/class, ไฟล์ประเมิน) ไม่หายไปกับเส้น ส่วน job_id ของการเทรนเดิมไม่คง
+          const settings = { ...draftNode(node).data.payload };
+          delete settings.training_progress;
           return {
             ...node,
             data: {
               ...node.data,
               status: 'idle',
               description: 'Connection removed',
-              payload: { params }
+              payload: settings
             }
           };
         }
