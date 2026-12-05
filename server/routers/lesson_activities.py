@@ -270,7 +270,8 @@ def _has_answer(activity: LessonActivity) -> bool:
 
 
 def _final_results(answer: dict) -> list[dict]:
-    """The scored nodes of an answer with no other scored node downstream: its final results."""
+    """The scored nodes of an answer with no other scored node downstream: its final results.
+    yolo-train is always one: what it passes on is the model, never its mAP."""
     scored = {
         node["id"] for node in answer["nodes"]
         if NODE_RESULT_KIND.get(node["type"]) not in (None, *SECOND_ROUND_KINDS)
@@ -291,7 +292,10 @@ def _final_results(answer: dict) -> list[dict]:
                 todo.append(target)
         return False
 
-    return [node for node in answer["nodes"] if node["id"] in scored and not leads_to_scored(node["id"])]
+    return [
+        node for node in answer["nodes"]
+        if node["id"] in scored and (node["type"] == "yolo-train" or not leads_to_scored(node["id"]))
+    ]
 
 
 def _share(total: int, count: int) -> list[int]:
@@ -299,19 +303,25 @@ def _share(total: int, count: int) -> list[int]:
 
 
 def _criteria_from_answer(answer: dict, existing: list[dict], structure_weight: int = 0) -> list[dict]:
-    """existing plus one criterion for each result kind it lacks; existing ones are untouched.
+    """existing plus one criterion for each result it lacks; existing ones are untouched.
 
     Starting from nothing, the new result criteria share what structure_weight leaves of 100.
     Added to existing ones they weigh 0, so the total stays 100 and no set weight moves.
-    One criterion per kind: the first final node of that kind names node_type.
+    One criterion per kind: the first final node of that kind names node_type. "higher" is one
+    per node type instead, as mAP, accuracy, F1, PSNR and SSIM are different quantities.
     """
+    def slot(kind: str, node_type: str | None) -> tuple:
+        return kind, node_type if kind == "higher" else None
+
     kinds = {item["kind"] for item in existing}
-    new: dict[str, dict] = {}
+    taken = {slot(item["kind"], item["node_type"]) for item in existing}
+    new: dict[tuple, dict] = {}
     for node in _final_results(answer):
         kind = NODE_RESULT_KIND[node["type"]]
-        if kind not in kinds and kind not in new:
+        key = slot(kind, node["type"])
+        if key not in taken and key not in new:
             metric = "corner_px" if kind == "align" else next(iter(KIND_METRICS[kind]))
-            new[kind] = {"kind": kind, "metric": metric, "node_type": node["type"], "weight": 0}
+            new[key] = {"kind": kind, "metric": metric, "node_type": node["type"], "weight": 0}
     added = list(new.values())
     if not existing:
         if not added:
@@ -405,7 +415,8 @@ def _reference_outputs(activity: LessonActivity) -> list[ReferenceOutput]:
 
 def _warnings(activity: LessonActivity) -> list[str]:
     """Types of hidden answer nodes that learners cannot add, so cannot rebuild the answer,
-    then one message for each criterion whose node is gone from the answer."""
+    then one message for each criterion whose node is gone from the answer, or whose reference
+    value from the answer run is 0 or missing."""
     allowed = set(_allowed_types(activity))
     hidden = sorted(
         {
@@ -416,12 +427,20 @@ def _warnings(activity: LessonActivity) -> list[str]:
     )
     if not _has_answer(activity):
         return hidden
+    from .. import grading  # late: it imports this router
+
     types = {node["type"] for node in activity.answer_workflow["nodes"]}
-    return hidden + [
-        f"เกณฑ์ {item['id']}: เฉลยไม่มีโหนด {item['node_type']} แล้ว"
-        for item in _criteria(activity)
-        if item["source"] == "answer" and item["node_type"] is not None and item["node_type"] not in types
-    ]
+    messages = []
+    for item in _criteria(activity):
+        if item["source"] != "answer" or item["node_type"] is None:
+            continue
+        if item["node_type"] not in types:
+            messages.append(f"เกณฑ์ {item['id']}: เฉลยไม่มีโหนด {item['node_type']} แล้ว")
+        elif activity.reference_status == "done":
+            problem = grading.reference_problem(item, activity.answer_workflow, activity.reference_results)
+            if problem:
+                messages.append(f"เกณฑ์ {item['id']}: {problem}")
+    return hidden + messages
 
 
 def _effective_bands(score_bands: list | None, max_score: int | None) -> tuple[list, int]:

@@ -415,8 +415,9 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
   // T8: ถามผลรันเฉลยทุก 3 วินาทีเฉพาะตอนที่ยังไม่จบ อัปเดตเฉพาะช่องผล ฟอร์มที่กำลังแก้ไม่ถูกแตะ
   const answerRunning = Boolean(activity?.referenceNeeded && !activity.referenceIdle && (activity.referenceStatus === 'pending' || activity.referenceStatus === 'running'));
   const applyReference = useCallback((latest: LessonActivityDetail) => {
-    const { referenceNeeded, referenceIdle, referenceStatus, referenceError, referenceOutputs } = latest;
-    setActivity((previous) => previous && { ...previous, referenceNeeded, referenceIdle, referenceStatus, referenceError, referenceOutputs });
+    // warnings มาด้วย: คำเตือนค่าอ้างอิงเป็น 0 รู้ได้หลังรันเฉลยเสร็จ
+    const { referenceNeeded, referenceIdle, referenceStatus, referenceError, referenceOutputs, warnings } = latest;
+    setActivity((previous) => previous && { ...previous, referenceNeeded, referenceIdle, referenceStatus, referenceError, referenceOutputs, warnings });
   }, []);
   useEffect(() => {
     if (!answerRunning) return;

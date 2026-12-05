@@ -164,6 +164,58 @@ def test_a_new_answer_never_overwrites_criteria_and_warns_about_missing_nodes(en
     assert replaced["warnings"] == ["เกณฑ์ mine: เฉลยไม่มีโหนด homography-align แล้ว"]
 
 
+def yolo_pipeline() -> dict:
+    return {"version": 1,
+            "nodes": [node("data", "yolo-dataset"), node("train", "yolo-train"),
+                      node("eval", "detection-evaluation")],
+            "edges": [edge("data", "train"), edge("train", "eval")]}
+
+
+def test_training_map_is_a_criterion_of_its_own_beside_the_evaluation(env):
+    criteria = with_answer(env, yolo_pipeline())["criteria"]
+
+    assert brief(criteria) == [("higher", "ratio", "yolo-train", 50), ("higher", "ratio", "detection-evaluation", 50),
+                               ("structure", "structure", None, 0)]
+    assert [item["id"] for item in criteria] == ["c-higher", "c-higher-2", "c-structure"]
+    again = with_answer(env, yolo_pipeline())["criteria"]
+    assert again == criteria  # saving the same answer adds nothing
+
+
+def test_other_kinds_stay_one_criterion_each(env):
+    workflow = pipeline(node("ots", "otsu"), node("snake", "snake"),
+                        extra_edges=[edge("img", "ots"), edge("img", "snake")])
+
+    assert brief(with_answer(env, workflow)["criteria"]) == [
+        ("align", "corner_px", "homography-align", 50), ("mask", "iou", "otsu", 50),
+        ("structure", "structure", None, 0)]
+
+
+@pytest.mark.parametrize("results, expected", [
+    ({"train": {"map": 0.5}, "eval": {"tp": 3, "fp": 1, "fn": 0}}, []),
+    ({"train": {"map": 0.0}, "eval": {"tp": 0, "fp": 0, "fn": 4}},
+     [("c-higher", "เป็น 0"), ("c-higher-2", "เป็น 0")]),
+    ({"train": {}, "eval": {"tp": 3, "fp": 1, "fn": 0}}, [("c-higher", "ไม่มีค่าอ้างอิง")]),
+])
+def test_a_zero_or_missing_reference_value_warns_the_manager_only(env, results, expected):
+    with_answer(env, yolo_pipeline())
+    assert not any(text.startswith("เกณฑ์") for text in view(env).json()["warnings"])  # not run yet
+    with Session(env["engine"]) as db:
+        activity = db.scalar(select(LessonActivity))
+        activity.reference_status = "done"
+        activity.reference_results = {"nodes": {
+            node_id: {"type": kind, "metrics": results[node_id], "files": {}}
+            for node_id, kind in (("train", "yolo-train"), ("eval", "detection-evaluation"))}}
+        db.commit()
+
+    warned = [text for text in view(env).json()["warnings"] if text.startswith("เกณฑ์")]
+
+    assert len(warned) == len(expected)
+    for text, (item_id, words) in zip(warned, expected):
+        assert text.startswith(f"เกณฑ์ {item_id}:") and words in text
+    learner = view(env, "learner")
+    assert "warnings" not in learner.json() and "ค่าอ้างอิง" not in learner.text
+
+
 def make_legacy(env, **fields) -> None:
     with Session(env["engine"]) as db:
         activity = db.scalar(select(LessonActivity))

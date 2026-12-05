@@ -478,6 +478,14 @@ with sync_playwright() as p:
     ok("T8 running no errors", not errs, str(errs[:2]))
 
     pg, errs = page_for(user("user", True))
+    pg.add_init_script("window.__activityPatch = {referenceNeeded: true, referenceStatus: 'running', referenceError: null, referenceOutputs: []};")
+    pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
+    pg.evaluate("Object.assign(window.__activityStore.l1, {referenceStatus: 'done', warnings: ['เกณฑ์ c-align: ค่าอ้างอิงของเกณฑ์นี้เป็น 0']})")
+    pg.wait_for_timeout(3600)
+    ok("รันเฉลยจบแล้วคำเตือนค่าอ้างอิงขึ้นที่เกณฑ์", "ค่าอ้างอิงของเกณฑ์นี้เป็น 0" in pg.get_by_role("listitem", name="เกณฑ์ข้อที่ 1").inner_text())
+    ok("คำเตือนค่าอ้างอิง no errors", not errs, str(errs[:2]))
+
+    pg, errs = page_for(user("user", True))
     pg.add_init_script("window.__activityPatch = {referenceNeeded: true, referenceStatus: 'done', referenceError: null, referenceOutputs: [{nodeId: 'n7', nodeType: 'yolo-train', label: 'YOLO Train', outputs: ['model']}, {nodeId: 'n8', nodeType: 'snake', label: 'Snake', outputs: ['image', 'mask']}]};")
     pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
     ok("T8 ปุ่มเก็บตามชนิดผล", pg.get_by_role("button", name="เก็บ model", exact=False).count() == 1 and pg.get_by_role("button", name="เก็บภาพของ Snake เป็นไฟล์ของบท").count() == 1 and pg.get_by_role("button", name="เก็บ mask", exact=False).count() == 1)

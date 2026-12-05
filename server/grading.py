@@ -53,6 +53,7 @@ ZERO_REFERENCE = "ค่าอ้างอิงไม่เกิน 0 จึ�
 ZERO_COUNT = "จำนวนของเฉลยเป็น 0 จึงต้องได้ 0 เท่านั้น"
 NO_REFERENCE = "ไม่มีผลของเฉลยสำหรับเกณฑ์นี้"
 BAD_TARGET = "เปิดไฟล์เป้าหมายไม่ได้"
+_CANNOT_SEPARATE = "เกณฑ์นี้จะแยกงานดีกับไม่ดีไม่ได้ ลองเพิ่ม epoch หรือข้อมูลของเฉลย"
 
 
 class GradingError(ValueError):
@@ -259,6 +260,20 @@ def _reference_file(node: dict, *names: str) -> str:
             except ValueError:
                 break
     raise GradingError(NO_REFERENCE)
+
+
+def reference_problem(criterion: dict, answer_workflow, reference) -> Optional[str]:
+    """Why the answer's number cannot tell good work from bad, for the instructor only; None
+    when it can, or when the criterion compares pictures, masks or matrices."""
+    if criterion["metric"] not in ("count_pct", "ratio"):
+        return None
+    read = _count if criterion["metric"] == "count_pct" else _value
+    try:
+        node = _reference_node(criterion, answer_workflow, reference)
+        value = read(node.get("metrics") or {}, criterion["node_type"])
+    except (GradingError, _Unscored):
+        return f"เฉลยไม่มีค่าอ้างอิงของเกณฑ์นี้ {_CANNOT_SEPARATE}"
+    return f"ค่าอ้างอิงของเกณฑ์นี้เป็น 0 (เฉลยยังทำผลนี้ไม่ได้) {_CANNOT_SEPARATE}" if value == 0 else None
 
 
 def _scorer(criterion: dict, answer_workflow, reference, open_target) -> Callable[[NodeOutput], tuple]:
