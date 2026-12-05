@@ -42,7 +42,8 @@ const asset = (id, name, hidden = false) => ({ id, kind: 'image', name, size: 10
 export async function listLessonAssets() { return JSON.parse(JSON.stringify(window.__assets || [])); }
 export async function uploadLessonAsset(lessonId, file, options) {
   if (!window.__assets) return null;
-  const made = asset('77', file.name, !!(options && options.hidden));
+  const made = asset(window.__nextAssetId ? String(window.__nextAssetId++) : '77', file.name, !!(options && options.hidden));
+  made.size = file.size;
   window.__lastUpload = { name: file.name, options };
   window.__assets.push(made);
   return made;
@@ -1175,6 +1176,41 @@ with sync_playwright() as p:
     pg.go_back(); pg.wait_for_timeout(700)
     button.click(); pg.wait_for_timeout(1200)
     ok("จุดตรวจ3-1 เฉลยบน server ต่าง แทนที่และแจ้ง", result_image.count() == 0 and notice.count() == 1, f"image={result_image.count()} notice={notice.count()}")
+
+    # จุดตรวจ 3 ข้อ 5: โหมดเฉลยอัปโหลดแทนที่ เอารูปออกได้ และไฟล์เดิมไม่สร้างไฟล์ของบทซ้ำ
+    pg, errs = page_for(user("user", True))
+    pg.add_init_script("window.__assets = []; window.__nextAssetId = 101;")
+    old = {"name": "old.png", "path": "/api/lesson-assets/5/file", "url": "/api/lesson-assets/5/file", "width": 1, "height": 1}
+    seed5 = {"version": 1, "edges": [], "nodes": [node("m", "multi-image-input", 0, {"dataset_images": [old]}), node("i", "image-input", 400, {})]}
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    pg.evaluate("(wf) => { sessionStorage.setItem('answerWf', JSON.stringify(wf)); }", seed5)
+    pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first.click(); pg.wait_for_timeout(1200)
+    multi = pg.locator('.react-flow__node[data-id="m"]'); single = pg.locator('.react-flow__node[data-id="i"]')
+    png = lambda name, body=b"x": {"name": name, "mimeType": "image/png", "buffer": body}
+    def upload(where, *files):
+        where.locator('input[type="file"]').set_input_files(files=list(files)); pg.wait_for_timeout(600)
+    listed = lambda: [t.split(". ", 1)[1] for t in multi.locator('span.truncate').all_inner_texts()]
+    assets = lambda: pg.evaluate("window.__assets.length")
+    upload(multi, png("a.png"), png("b.png", b"xx"))
+    ok("จุดตรวจ3-5 อัปโหลดในโหมดเฉลยแทนที่รูปเดิม", listed() == ["a.png", "b.png"], str(listed()))
+    upload(multi, png("a.png"))
+    ok("จุดตรวจ3-5 อัปโหลดไฟล์เดิมใช้ไฟล์ของบทเดิม", listed() == ["a.png"] and assets() == 2, f"{listed()} assets={assets()}")
+    upload(single, png("a.png"))
+    ok("จุดตรวจ3-5 Image Input ใช้กติกาเดียวกัน", assets() == 2, f"assets={assets()}")
+    pg.evaluate("window.__assets.forEach((a) => { a.hiddenFromLearners = true; })")
+    upload(multi, png("a.png"))
+    ok("จุดตรวจ3-5 ไม่ใช้ไฟล์ที่ซ่อนจากผู้เรียนซ้ำ", assets() == 3, f"assets={assets()}")
+    upload(multi, png("a.png", b"xyz"))
+    ok("จุดตรวจ3-5 ชื่อเดิมแต่ขนาดต่าง สร้างไฟล์ใหม่", assets() == 4, f"assets={assets()}")
+    multi.get_by_role("button", name="เลือกไฟล์ของบท").click(); pg.wait_for_timeout(300)
+    multi.get_by_role("button", name="b.png", exact=True).click(); pg.wait_for_timeout(500)
+    multi.get_by_role("button", name="เลือกไฟล์ของบท").click(); pg.wait_for_timeout(300)
+    ok("จุดตรวจ3-5 เลือกไฟล์ของบทยังต่อท้าย", listed() == ["a.png", "b.png"], str(listed()))
+    multi.get_by_role("button", name="เอารูป a.png ออก").click(); pg.wait_for_timeout(300)
+    ok("จุดตรวจ3-5 เอารูปออกทีละรูป ไฟล์ของบทยังอยู่", listed() == ["b.png"] and assets() == 4, f"{listed()} assets={assets()}")
+    got = save_answer()
+    ok("จุดตรวจ3-5 เฉลยที่เก็บตรงกับรายการบนโหนด", [i["name"] for i in got["m"].get("dataset_images", [])] == ["b.png"], str(got["m"]))
+    ok("จุดตรวจ3-5 no errors", not [e for e in errs if "Failed to load resource" not in e and "Image load failed" not in e], str(errs[:3]))  # ไฟล์ของบท mock ไม่มีภาพจริง
 
     b.close()
 print(f"{sum(res)}/{len(res)}")

@@ -54,7 +54,8 @@ const YoloDatasetNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>)
     () => String(payload.class_names || '').split(',').map((name) => name.trim()).filter(Boolean),
     [payload.class_names],
   );
-  const current = images[selectedIndex];
+  const activeIndex = Math.min(selectedIndex, Math.max(0, images.length - 1)); // รูปอาจถูกเอาออกที่ Multi Image Input
+  const current = images[activeIndex];
 
   const updatePayload = (changes: Record<string, unknown>) => {
     setNodes((nodes) => nodes.map((node) => node.id === id ? {
@@ -139,7 +140,7 @@ const YoloDatasetNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>)
 
         {!!images.length && <>
           <div className="flex max-h-20 flex-wrap gap-1 overflow-y-auto rounded bg-gray-900 p-1">
-            {images.map((image, index) => <button key={`${image.path}-${index}`} onClick={() => setSelectedIndex(index)} className={`nodrag rounded px-2 py-1 text-[10px] ${index === selectedIndex ? 'bg-cyan-600 text-white' : 'bg-gray-700 text-gray-300'}`}>
+            {images.map((image, index) => <button key={`${image.path}-${index}`} onClick={() => setSelectedIndex(index)} className={`nodrag rounded px-2 py-1 text-[10px] ${index === activeIndex ? 'bg-cyan-600 text-white' : 'bg-gray-700 text-gray-300'}`}>
               {index + 1}. {image.name}
             </button>)}
           </div>

@@ -4,7 +4,8 @@ import { Handle, Position, useReactFlow, type NodeProps } from 'reactflow';
 import type { CustomNodeData } from '../../types';
 import { useNodeStatus } from '../../hooks/useNodeStatus';
 import { uploadImages, abs } from '../../lib/api';
-import { listLessonAssets, uploadLessonAsset } from '../../lib/learningApi';
+import { listLessonAssets } from '../../lib/learningApi';
+import { findOrUploadLessonAsset } from '../../lib/lessonAssetFiles';
 import type { LessonAsset } from '../../platform/types';
 import { useLessonLabContext } from '../../platform/lessonLabContext';
 
@@ -91,7 +92,7 @@ const ImageInputNode = memo(({ id, data, selected }: Props) => {
     try {
       // โหมดเฉลยของบท: อัปโหลดเป็นไฟล์ของบททันที (storage ของบท) ไม่ผ่าน /api/upload (plan ข้อ 34)
       if (lessonCtx) {
-        const asset = await uploadLessonAsset(lessonCtx.lessonId, files[0]);
+        const asset = await findOrUploadLessonAsset(lessonCtx.lessonId, files[0]);
         await applyLessonAsset(asset);
         return;
       }

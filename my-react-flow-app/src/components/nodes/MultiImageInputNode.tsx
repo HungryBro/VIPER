@@ -2,7 +2,8 @@ import { memo, useRef, useState, type ChangeEvent } from 'react';
 import { Handle, Position, type NodeProps, useReactFlow } from 'reactflow';
 import type { CustomNodeData } from '../../types';
 import { abs, uploadImages } from '../../lib/api';
-import { listLessonAssets, uploadLessonAsset } from '../../lib/learningApi';
+import { listLessonAssets } from '../../lib/learningApi';
+import { findOrUploadLessonAsset } from '../../lib/lessonAssetFiles';
 import type { LessonAsset } from '../../platform/types';
 import { useLessonLabContext } from '../../platform/lessonLabContext';
 import { useNodeStatus } from '../../hooks/useNodeStatus';
@@ -28,6 +29,8 @@ const MultiImageInputNode = memo(({ id, data, selected }: NodeProps<CustomNodeDa
   const [pickerLoading, setPickerLoading] = useState(false);
   const [lessonAssets, setLessonAssets] = useState<LessonAsset[]>([]);
   const images = (Array.isArray(data?.payload?.dataset_images) ? data.payload.dataset_images : []) as DatasetImage[];
+  // แก้รายการภาพได้: Lab ปกติและโหมดเฉลย ; ผู้เรียน (แท็บ lesson/preview) แก้ไม่ได้
+  const canEdit = !(lessonCtx && lessonCtx.mode !== 'answer');
   const { statusDot } = useNodeStatus(data);
   const isRunning = uploading || data?.status === 'running';
   const isFault = !uploading && data?.status === 'fault';
@@ -52,6 +55,25 @@ const MultiImageInputNode = memo(({ id, data, selected }: NodeProps<CustomNodeDa
         payload: { ...(node.data.payload || {}), dataset_images: [...images, ...added] },
       },
     } : node));
+  };
+
+  const setImages = (next: DatasetImage[], description: string) => {
+    setNodes((nodes) => nodes.map((node) => node.id === id ? {
+      ...node,
+      data: {
+        ...node.data,
+        status: next.length ? 'success' : 'idle',
+        description,
+        payload: { ...(node.data.payload || {}), dataset_images: next },
+      },
+    } : node));
+  };
+
+  // เอาออกจากโหนดอย่างเดียว ไฟล์ของบทยังอยู่ (ถังขยะเป็นงาน T12)
+  const removeImage = (index: number) => {
+    const next = images.filter((_, i) => i !== index);
+    setError('');
+    setImages(next, next.length ? `${next.length} image(s) ready` : '');
   };
 
   // ไฟล์ของบท (โหมดเฉลยเท่านั้น): url/path เป็น fileUrl ตรงๆ ไม่มี host เหมือน ImageInputNode
@@ -83,14 +105,15 @@ const MultiImageInputNode = memo(({ id, data, selected }: NodeProps<CustomNodeDa
     try {
       if (lessonCtx) {
         // โหมดเฉลยของบท: อัปโหลดเป็นไฟล์ของบททีละไฟล์ (storage ของบท) ไม่ผ่าน /api/upload (plan ข้อ 34)
+        // แทนที่ภาพเดิมเหมือน Lab ปกติ ; ต่อท้ายใช้ "เลือกไฟล์ของบท"
         const added: DatasetImage[] = [];
         for (const file of files) {
-          const asset = await uploadLessonAsset(lessonCtx.lessonId, file);
+          const asset = await findOrUploadLessonAsset(lessonCtx.lessonId, file);
           const fileUrl = asset.fileUrl || '';
           const dimensions = await measure((abs(fileUrl) || fileUrl) as string);
           added.push({ name: asset.name, path: fileUrl, url: fileUrl, ...dimensions });
         }
-        appendImages(added);
+        setImages(added, `${added.length} image(s) ready`);
         return;
       }
 
@@ -118,15 +141,7 @@ const MultiImageInputNode = memo(({ id, data, selected }: NodeProps<CustomNodeDa
         const dimensions = await measure(url);
         return { name: file.name, path: file.path, url, ...dimensions };
       }));
-      setNodes((nodes) => nodes.map((node) => node.id === id ? {
-        ...node,
-        data: {
-          ...node.data,
-          status: 'success',
-          description: `${uploaded.length} image(s) uploaded`,
-          payload: { ...(node.data.payload || {}), dataset_images: uploaded },
-        },
-      } : node));
+      setImages(uploaded, `${uploaded.length} image(s) uploaded`);
     } catch (cause: any) {
       const message = cause?.message || 'Could not upload images.';
       setError(message);
@@ -144,7 +159,7 @@ const MultiImageInputNode = memo(({ id, data, selected }: NodeProps<CustomNodeDa
       <div className="space-y-3 p-4">
         <p className="text-xs text-gray-300">Upload images for a YOLO training dataset.</p>
         <div className="flex gap-2">
-          {!(lessonCtx && lessonCtx.mode !== 'answer') && <button disabled={uploading} onClick={() => fileRef.current?.click()} className="nodrag flex-1 rounded bg-teal-600 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-500 disabled:cursor-wait disabled:bg-yellow-700">
+          {canEdit && <button disabled={uploading} onClick={() => fileRef.current?.click()} className="nodrag flex-1 rounded bg-teal-600 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-500 disabled:cursor-wait disabled:bg-yellow-700">
             {uploading ? 'Uploading…' : 'Choose multiple images'}
           </button>}
           {lessonCtx && (
@@ -181,7 +196,16 @@ const MultiImageInputNode = memo(({ id, data, selected }: NodeProps<CustomNodeDa
         <input ref={fileRef} type="file" multiple accept=".jpg,.jpeg,.png,.bmp,.webp,.tif,.tiff" onChange={onUpload} className="hidden" />
         <p className="text-xs text-gray-400">{images.length ? `${images.length} image(s) ready for annotation` : 'No images uploaded yet'}</p>
         {!!images.length && <div className="max-h-24 overflow-y-auto rounded bg-gray-900 p-2 text-[10px] text-gray-300">
-          {images.map((image, index) => <div key={`${image.path}-${index}`} className="truncate">{index + 1}. {image.name}</div>)}
+          {images.map((image, index) => (
+            <div key={`${image.path}-${index}`} className="flex items-center gap-1">
+              <span className="min-w-0 flex-1 truncate">{index + 1}. {image.name}</span>
+              {canEdit && (
+                <button type="button" disabled={uploading} onClick={() => removeImage(index)} aria-label={`เอารูป ${image.name} ออก`} title="เอารูปออก" className="nodrag shrink-0 rounded px-1.5 text-gray-400 hover:bg-gray-700 hover:text-red-400 disabled:opacity-40">
+                  ✕
+                </button>
+              )}
+            </div>
+          ))}
         </div>}
         {error && <p className="text-xs text-red-400">{error}</p>}
       </div>
