@@ -119,6 +119,7 @@ const SwinIRNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
           
           <span className="relative inline-flex items-center group">
             <button
+              aria-label="Open SwinIR settings"
               onClick={handleOpen}
               className="h-5 w-5 rounded-full bg-white flex items-center justify-center shadow ring-2 ring-gray-500/60 transition focus-visible:outline-none cursor-pointer hover:bg-gray-100 active:scale-95"
             >

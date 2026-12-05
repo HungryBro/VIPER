@@ -231,7 +231,9 @@ const managed = (id, score) => ({
 window.__managed = { 1: managed('1', 5), 2: managed('2', 8) };
 window.__overrides = [];
 window.__regrades = 0;
+window.__listCalls = 0;
 export async function listLessonSubmissions() {
+  window.__listCalls += 1;
   const all = Object.values(window.__managed);
   return { maxScore: 10, learners: [{ userId: '9', userName: 'ผู้เรียน ก', bestScore: Math.max(...all.map((s) => s.score)), attempts: all.length, lastSubmittedAt: all[1].createdAt,
     submissions: all.map((s) => ({ id: s.id, status: s.status, score: s.score, activityVersion: 1, createdAt: s.createdAt })) }] };
@@ -588,6 +590,26 @@ with sync_playwright() as p:
     m = pg.evaluate("() => ({ scroll: document.querySelector('.modal').scrollWidth, width: document.querySelector('.modal').clientWidth, min: Math.min(...[...document.querySelectorAll('.modal .btn, .modal summary')].map((e) => e.getBoundingClientRect().height)) })")
     ok("T10b จอแคบไม่ล้นแนวนอนและปุ่มสูง >= 32px", m["scroll"] <= m["width"] and m["min"] >= 32, json.dumps(m))
     pg.set_viewport_size({"width": 1280, "height": 720})
+    # จุดตรวจ 3 ข้อ 6-7: ป้ายค่าดิบของเกณฑ์จำนวน และหน้างานถามซ้ำเองระหว่างมีงานรอคิว
+    SET_STATUS = "(status) => Object.values(window.__managed).forEach((s) => { s.status = status; })"
+    pg.evaluate(SET_STATUS, "queued")
+    modal.get_by_role("button", name="ตรวจใหม่ทั้งหมด").click(); pg.wait_for_timeout(700)
+    ok("จุดตรวจ3-7 หลังสั่งตรวจใหม่แสดงรอคิว", "รอคิว" in work.inner_text(), work.inner_text())
+    pg.evaluate(SET_STATUS, "done")
+    pg.evaluate("Object.values(window.__managed).forEach((s) => { s.criteria = [{ id: 'n', kind: 'count', metric: 'count_pct', weight: 100, pct: 80, raw: 39, reason: null, warning: null }]; })")
+    pg.wait_for_timeout(3500)
+    ok("จุดตรวจ3-7 เปลี่ยนเป็นตรวจแล้วเองโดยไม่กดโหลดใหม่", "ตรวจแล้ว" in work.inner_text() and "รอคิว" not in work.inner_text(), work.inner_text())
+    work.locator('summary').click(); pg.wait_for_timeout(200)
+    raw = work.locator('details').inner_text()
+    ok("จุดตรวจ3-6 ผู้สอน: ค่าดิบของเกณฑ์จำนวนติดป้าย จำนวนที่ได้", "จำนวนที่ได้" in raw and "39" in raw and "ช่วงต่าง" not in raw, raw)
+    calls = pg.evaluate("window.__listCalls"); pg.wait_for_timeout(3500)
+    ok("จุดตรวจ3-7 ไม่มีงานค้างแล้วหยุดถาม", pg.evaluate("window.__listCalls") == calls)
+    pg.evaluate(SET_STATUS, "running")
+    modal.get_by_role("button", name="โหลดใหม่").click(); pg.wait_for_timeout(500)
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    calls = pg.evaluate("window.__listCalls"); pg.wait_for_timeout(3500)
+    ok("จุดตรวจ3-7 ปิดหน้าต่างแล้วหยุดถาม", modal.count() == 0 and pg.evaluate("window.__listCalls") == calls)
+    pg.evaluate(SET_STATUS, "done")
     pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(900)
     pg.get_by_role("button", name="เอา Lab ออกจากบท").click(); pg.wait_for_timeout(500)
     ok("T10b กล่องเอา Lab ออกบอกจำนวนงานที่ส่งจริง", "มีงานที่ส่งแล้ว 2 งาน" in pg.locator('.modal').inner_text(), pg.locator('.modal').inner_text())
@@ -808,7 +830,11 @@ with sync_playwright() as p:
     history = panel.locator('.lesson-submit-history li')
     ok("T10a ประวัติครั้งที่ 1 มีป้ายคะแนนดีที่สุด", history.count() == 1 and "คะแนนดีที่สุด" in history.nth(0).inner_text())
     send.click(); pg.wait_for_timeout(700)
-    pg.evaluate(DONE.replace("totalPct: 79, score: 8", "totalPct: 90, score: 10")); pg.wait_for_timeout(3500)
+    pg.evaluate(DONE.replace("totalPct: 79, score: 8", "totalPct: 90, score: 10").replace("pct: 0, raw: null", "pct: 80, raw: 39")); pg.wait_for_timeout(3500)
+    if result.locator('details').get_attribute("open") is None:
+        result.locator('summary').click(); pg.wait_for_timeout(200)
+    raw = result.locator('details').inner_text()
+    ok("จุดตรวจ3-6 ผู้เรียน: ค่าดิบของเกณฑ์จำนวนติดป้าย จำนวนที่ได้", "จำนวนที่ได้" in raw and "39" in raw and "ช่วงต่าง" not in raw, raw)
     ok("T10a ส่งใหม่ดีขึ้น ป้ายคะแนนดีที่สุดย้าย", history.count() == 2 and "คะแนนดีที่สุด" in history.nth(0).inner_text() and "คะแนนดีที่สุด" not in history.nth(1).inner_text(), str(history.all_inner_texts()))
     history.nth(1).get_by_role("button").click(); pg.wait_for_timeout(300)
     ok("T10a เลือกดูครั้งก่อนจากประวัติได้", "คะแนน 8/10" in result.inner_text())
@@ -1113,6 +1139,7 @@ with sync_playwright() as p:
         value = open_flann().input_value(); pg.get_by_role("button", name="Cancel", exact=True).click(); pg.wait_for_timeout(200)
         return value
     pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first.click(); pg.wait_for_timeout(1200)
+    ok("จุดตรวจ3-8 ปุ่ม Settings ของ FLANN หาได้ด้วย role+name", pg.locator('.react-flow__node[data-id="f"]').get_by_role("button", name="Open FLANN settings").count() == 1)
     field = open_flann(); field.fill("0.4"); field.blur()
     pg.get_by_role("button", name="Save", exact=True).click(); pg.wait_for_timeout(300)
     multi = pg.locator('.react-flow__node[data-id="m"]')
@@ -1276,6 +1303,12 @@ with sync_playwright() as p:
     notice = pg.locator('[role="status"]').filter(has_text="ไม่ใช่ไฟล์ของบท")
     ok("จุดตรวจ3-4 path อื่นคงไว้และแจ้งผู้สอน", notice.count() == 1 and "mine.png" in notice.inner_text() and on_canvas() == 1, f"notice={notice.count()}")
     ok("จุดตรวจ3-4 no errors", not [e for e in errs if "Failed to load resource" not in e and "Image load failed" not in e], str(errs[:3]))
+
+    # จุดตรวจ 3 ข้อ 8: ปุ่มไอคอน Settings ของทุกโหนดมีชื่อ
+    nodes_dir = __import__("pathlib").Path(_os_root, "my-react-flow-app/src/components/nodes")
+    unnamed = [f.name for f in nodes_dir.glob("*.tsx") for head in f.read_text().split("<SettingsSlidersIcon")[:-1]
+               if "aria-label" not in head[head.rindex("<button"):]]
+    ok("จุดตรวจ3-8 ปุ่ม Settings ทุกโหนดมี aria-label", not unnamed, str(unnamed))
 
     b.close()
 print(f"{sum(res)}/{len(res)}")

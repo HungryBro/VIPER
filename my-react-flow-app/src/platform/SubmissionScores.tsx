@@ -1,6 +1,6 @@
 // ผลตรวจรายเกณฑ์ คะแนนรวม และค่าดิบ (T10) ใช้ทั้งแผงของผู้เรียนและหน้างานของผู้สอน
 // ประโยคของแต่ละเกณฑ์มาจากผู้เรียก: ผู้เรียนกับผู้สอนเห็นข้อความต่างกัน
-import { METRIC_LABELS } from './criteria';
+import { RAW_LABELS } from './criteria';
 import { percentText, rawText } from './submissionText';
 import type { CriterionMetric } from './types';
 import './styles/SubmissionScores.css';
@@ -67,7 +67,7 @@ export default function SubmissionScores({
           <dl>
             {measured.map((row) => (
               <div key={row.id}>
-                <dt>{row.label}{row.metric && ` (${METRIC_LABELS[row.metric]})`}</dt>
+                <dt>{row.label}{row.metric && ` (${RAW_LABELS[row.metric]})`}</dt>
                 <dd>{rawText(row.raw)}</dd>
               </div>
             ))}

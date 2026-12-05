@@ -60,6 +60,17 @@ export const METRIC_LABELS: Record<CriterionMetric, string> = {
   structure: 'โหนดและเส้นเชื่อม',
 };
 
+// ป้ายของค่า raw ที่ server/grading.py ส่งมา (ค่าของงานผู้เรียน) ; METRIC_LABELS คือชื่อตัววัดในหน้าตั้งเกณฑ์
+export const RAW_LABELS: Record<CriterionMetric, string> = {
+  psnr: 'PSNR (dB)',
+  iou: 'IoU ของ mask',
+  count_pct: 'จำนวนที่ได้',
+  ratio: 'ค่าที่ได้',
+  f1: 'F1 ของกรอบ',
+  corner_px: 'ระยะคลาดมุมภาพ (px)',
+  structure: 'โครงสร้างที่ตรง (%)',
+};
+
 export const SOURCE_LABELS: Record<CriterionSource, string> = {
   answer: 'เฉลย',
   target_file: 'ไฟล์เป้าหมาย',

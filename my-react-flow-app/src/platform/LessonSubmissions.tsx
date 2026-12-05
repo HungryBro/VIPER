@@ -11,6 +11,7 @@ import {
 } from '../lib/learningApi';
 import AnswerPreview, { type PreviewWorkflowEdge, type PreviewWorkflowNode } from './AnswerPreview';
 import { criterionSentence, learnerSentence } from './criteria';
+import { POLL_MS } from './LessonSubmit';
 import SubmissionScores from './SubmissionScores';
 import type { Criterion, LessonSubmissionList, ManagedSubmission, SubmissionBrief } from './types';
 import { errorText, useLoaded } from './useLoaded';
@@ -142,6 +143,14 @@ export default function LessonSubmissions({ lessonId, lessonTitle, onClose }: { 
       .catch((failure) => { if (!cancelled) setError(errorText(failure, 'โหลดงานไม่สำเร็จ')); });
     return () => { cancelled = true; };
   }, [openId, round]);
+
+  // ถามซ้ำเฉพาะตอนมีแถวรอคิวหรือกำลังตรวจ ; ปิดหน้าต่างแล้ว timer ถูกยกเลิก
+  const waiting = list?.learners.some((item) => item.submissions.some((s) => s.status === 'queued' || s.status === 'running')) ?? false;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(reload, POLL_MS);
+    return () => clearInterval(timer);
+  }, [waiting, reload]);
 
   const regrade = async () => {
     if (!window.confirm('ตรวจใหม่ทั้งหมด? งานทุกชิ้นของบทนี้จะเข้าคิวตรวจกับเฉลยและเกณฑ์ปัจจุบัน คะแนนที่ผู้สอนแก้ไว้ยังคงเดิม')) return;

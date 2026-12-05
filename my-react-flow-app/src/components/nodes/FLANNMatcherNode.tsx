@@ -184,6 +184,7 @@ const FLANNMatcherNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>
           
           <span className="relative inline-flex items-center group">
             <button 
+              aria-label="Open FLANN settings" 
               onClick={() => setOpen(true)} 
               className="h-5 w-5 rounded-full bg-white flex items-center justify-center shadow ring-2 ring-gray-500/60 hover:ring-gray-500/80 transition focus:outline-none cursor-pointer"
             >
