@@ -57,8 +57,16 @@ export async function addLessonLink() { return null; }
 export async function deleteLessonAsset() {}
 export class InvalidAnswerRefsError extends Error { constructor(m, refs) { super(m); this.invalidRefs = refs; } }
 export class AnswerAccessError extends Error {}
-export async function getAnswerTemplate() { return null; }
-export async function saveAnswerTemplate() { return { template: { id: '1', name: 'เฉลย', workflow: { version: 1, nodes: [], edges: [] }, updatedAt: '2026-11-01T00:00:00Z', inUseVersion: null }, inUseVersion: null, submissionCount: 0 }; }
+// ตัดเหมือน _answer_node ฝั่ง server: เหลือ label, params ใน payload และไฟล์ input (data.params ไม่ถูกเก็บ)
+const ANSWER_KEYS = { 'multi-image-input': ['dataset_images'], 'yolo-dataset': ['annotations_by_image', 'class_names'] };
+const serverAnswer = (wf) => ({ ...wf, nodes: wf.nodes.map((n) => {
+  const payload = n.data.payload || {};
+  const kept = Object.fromEntries((ANSWER_KEYS[n.type] || []).filter((k) => k in payload).map((k) => [k, payload[k]]));
+  if (payload.params || n.data.params) kept.params = payload.params || n.data.params;
+  return { id: n.id, type: n.type, position: n.position, data: { label: n.data.label, payload: kept } };
+}) });
+export async function getAnswerTemplate() { const s = sessionStorage.getItem('answerWf'); return s ? { id: '1', name: 'เฉลย', workflow: JSON.parse(s), updatedAt: '2026-11-01T00:00:00Z', inUseVersion: null } : null; }
+export async function saveAnswerTemplate(lessonId, body) { if (sessionStorage.getItem('answerWf')) sessionStorage.setItem('answerWf', JSON.stringify(serverAnswer(body.workflow))); return { template: { id: '1', name: 'เฉลย', workflow: { version: 1, nodes: [], edges: [] }, updatedAt: '2026-11-01T00:00:00Z', inUseVersion: null }, inUseVersion: null, submissionCount: 0 }; }
 
 // ---- หน้าออกแบบ Lab ของบท (T4) ----
 const answerNodes = [
@@ -1062,6 +1070,73 @@ with sync_playwright() as p:
                     pg.screenshot(path=f"{shots_dir}/lesson-locked-library-{tag}.png")
             ok(f"T6 {tag} no errors", not errs, str(errs[:2]))
             ctx.close()
+
+    # จุดตรวจ 3 ข้อ 1: ค่าในเฉลยต้องรอด reload และเฉลยบน server ชนะแท็บเก่าใน localStorage
+    pg, errs = page_for(user("user", True))
+    node = lambda i, t, x, payload: {"id": i, "type": t, "position": {"x": x, "y": 0}, "data": {"label": t, "payload": payload}}
+    boxes = {"/api/lesson-assets/77/file": [{"class_id": 0, "x": 0.5, "y": 0.5, "width": 0.2, "height": 0.2}]}
+    seed = {"version": 1, "edges": [], "nodes": [
+        node("f", "flannmatcher", 0, {}),
+        node("s", "sift", 320, {"params": {"nfeatures": 123}}),
+        node("m", "multi-image-input", 640, {}),
+        node("y", "yolo-dataset", 960, {"annotations_by_image": boxes, "class_names": ["circle"]}),
+    ]}
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    pg.evaluate("(wf) => { sessionStorage.setItem('answerWf', JSON.stringify(wf)); }", seed)
+    pg.add_init_script("window.__assets = [{ id: '77', kind: 'image', name: 'shape.png', size: 1, contentType: 'image/png', url: null, fileUrl: '/api/lesson-assets/77/file', source: 'upload', hiddenFromLearners: false, createdAt: '2026-11-01T00:00:00Z' }];")
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    def edit_answer():
+        pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+        pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first.click(); pg.wait_for_timeout(1200)
+    def save_answer():
+        pg.get_by_role("button", name="เก็บเฉลย").click(); pg.wait_for_timeout(500)
+        pg.get_by_role("button", name="ยังไม่ใช้").click(); pg.wait_for_timeout(200)
+        wf = json.loads(pg.evaluate("sessionStorage.getItem('answerWf')"))
+        return {n["id"]: n["data"].get("payload") or {} for n in wf["nodes"]}
+    def kept(got, lowe):
+        return (got["f"].get("params", {}).get("lowe_ratio") == lowe and got["s"].get("params", {}).get("nfeatures") == 123
+                and [i["name"] for i in got["m"].get("dataset_images", [])] == ["shape.png"]
+                and got["y"].get("annotations_by_image") == boxes and got["y"].get("class_names") == ["circle"])
+    def open_flann():
+        pg.locator('.react-flow__node[data-id="f"] svg[data-settings-icon]').locator('xpath=ancestor::button').click(); pg.wait_for_timeout(300)
+        return pg.locator('input[step="0.01"]').first
+    def lowe_on_canvas():
+        value = open_flann().input_value(); pg.get_by_role("button", name="Cancel", exact=True).click(); pg.wait_for_timeout(200)
+        return value
+    pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first.click(); pg.wait_for_timeout(1200)
+    field = open_flann(); field.fill("0.4"); field.blur()
+    pg.get_by_role("button", name="Save", exact=True).click(); pg.wait_for_timeout(300)
+    multi = pg.locator('.react-flow__node[data-id="m"]')
+    multi.get_by_role("button", name="เลือกไฟล์ของบท").click(); pg.wait_for_timeout(300)
+    multi.get_by_role("button", name="shape.png").click(); pg.wait_for_timeout(500)
+    got = save_answer()
+    ok("จุดตรวจ3-1 เก็บเฉลยครั้งแรกมี params/รูป/กรอบ", kept(got, 0.4), str(got)[:400])
+    pg.reload(); pg.wait_for_timeout(1500)
+    ok("จุดตรวจ3-1 หลัง reload canvas ยังมี lowe 0.4 และรูป", lowe_on_canvas() == "0.4" and "1 image(s) ready" in multi.inner_text(), multi.inner_text())
+    got = save_answer()
+    ok("จุดตรวจ3-1 หลัง reload เก็บทันที params/รูป/กรอบไม่หาย", kept(got, 0.4), str(got)[:400])
+    pg.reload(); pg.wait_for_timeout(1500)
+    edit_answer()
+    ok("จุดตรวจ3-1 แก้เฉลยใน Lab หลัง reload canvas ยังมี lowe 0.4 และรูป", lowe_on_canvas() == "0.4" and "1 image(s) ready" in multi.inner_text(), multi.inner_text())
+    got = save_answer()
+    ok("จุดตรวจ3-1 แก้เฉลยใน Lab แล้วเก็บ params/รูป/กรอบไม่หาย", kept(got, 0.4), str(got)[:400])
+    # แท็บที่โหลดจาก server มีแค่ payload (ไม่มี data.params) reload อีกรอบต้องยังอยู่
+    pg.reload(); pg.wait_for_timeout(1500)
+    ok("จุดตรวจ3-1 โหลดจาก server แล้ว reload ยังมี lowe 0.4", lowe_on_canvas() == "0.4")
+    got = save_answer()
+    ok("จุดตรวจ3-1 โหลดจาก server แล้ว reload เก็บ params/รูป/กรอบไม่หาย", kept(got, 0.4), str(got)[:400])
+    # แท็บเฉลยในเครื่องเก่ากว่า server: ต้องถูกแทนด้วยของ server
+    pg.evaluate("""() => { const wf = JSON.parse(sessionStorage.getItem('answerWf'));
+      wf.nodes.find((n) => n.id === 'f').data.payload.params.lowe_ratio = 0.55; sessionStorage.setItem('answerWf', JSON.stringify(wf)); }""")
+    pg.reload(); pg.wait_for_timeout(1500)
+    ok("จุดตรวจ3-1 ก่อนกดแก้เฉลย แท็บในเครื่องยังเป็นค่าเก่า", lowe_on_canvas() == "0.4")
+    edit_answer()
+    shown = lowe_on_canvas()
+    answer_tabs = pg.evaluate("JSON.parse(localStorage.getItem('n2n_app_tabs')).filter((t) => t.lessonContext && t.lessonContext.mode === 'answer').length")
+    ok("จุดตรวจ3-1 แท็บเฉลยเก่าถูกแทนด้วยของ server ไม่เปิดแท็บซ้ำ", shown == "0.55" and answer_tabs == 1, f"lowe={shown} tabs={answer_tabs}")
+    got = save_answer()
+    ok("จุดตรวจ3-1 เก็บแล้ว server ยังเป็นค่าของ server", kept(got, 0.55), str(got)[:400])
+    ok("จุดตรวจ3-1 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
 
     b.close()
 print(f"{sum(res)}/{len(res)}")

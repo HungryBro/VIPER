@@ -16,7 +16,7 @@ const INPUT_KEYS: Record<string, string[]> = {
   'classification-evaluation': ['evaluation_input_mode', 'evaluation_input', 'evaluation_input_name'],
 };
 
-function draftNode(node: RFNode) {
+export function draftNode(node: RFNode) {
   const payload = (node.data?.payload ?? {}) as Record<string, unknown>;
   const kept: Record<string, unknown> = {};
   for (const key of INPUT_KEYS[node.type ?? ''] ?? []) if (key in payload) kept[key] = payload[key];

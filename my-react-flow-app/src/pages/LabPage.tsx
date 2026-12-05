@@ -23,7 +23,7 @@ import SaveTemplateDialog from '../platform/SaveTemplateDialog';
 import AnswerConfirmDialog from '../platform/AnswerConfirmDialog';
 import LessonLabPanel from '../platform/LessonLabPanel';
 import type { DraftStatus } from '../platform/draftStatus';
-import { draftSignature, draftWorkflowOf, mergeServerLocked, nodeSignature } from '../platform/draftSync';
+import { draftNode, draftSignature, draftWorkflowOf, mergeServerLocked, nodeSignature } from '../platform/draftSync';
 import { LessonLabReactContext } from '../platform/lessonLabContext';
 import type { ImportTarget, ImportedWorkflow } from '../platform/ImportWorkflowPanel';
 import type { WorkflowTab, NodeStatus } from '../types';
@@ -139,7 +139,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
           const oldPayload = node.data.payload || {};
           let newPayload = undefined;
 
-          if (node.type === 'image-input') {
+          if (node.type === 'image-input' || node.type === 'multi-image-input') {
              newPayload = oldPayload; 
           }
           else if (node.data.status === 'success') {
@@ -176,6 +176,10 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
                 newPayload = oldPayload;
              }
           }
+
+          // ค่าที่ผู้ใช้ตั้งเอง (params, กรอบ/class, ไฟล์ input) ต้องรอด reload ทุกโหนด ไม่ว่าสถานะรันเป็นอะไร
+          const settings = draftNode(node).data.payload;
+          if (Object.keys(settings).length) newPayload = { ...newPayload, ...settings };
 
           return {
             ...node,
@@ -268,6 +272,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
   // เปิดแท็บ Lab ของบท (T3b-2 โหมดเฉลย, T6 โหมด lesson และ preview) ผ่านทาง labBridge เดียวกัน:
   // มีแท็บของบทนี้ในโหมดเดียวกันเปิดอยู่แล้วให้สลับไปแทน ไม่เปิดซ้ำ ไม่มี Template (answer ที่บทยังไม่มีเฉลย) ให้เปิดแท็บเปล่า
   // โหมด lesson: workflow จาก server (draft) ชนะแท็บเก่าใน localStorage ถ้าต่างกัน ถ้าเหมือนกันคงแท็บเดิมไว้ (ผลรันไม่หาย)
+  // โหมด answer: เฉลยบน server ชนะแท็บเก่าเสมอ ยกเว้นบทที่ยังไม่มีเฉลย (คงงานที่ยังไม่ได้เก็บไว้)
   const openAnswerTab = useCallback((payload: AnswerBridgePayload) => {
     flushDraftRef.current();
     syncCanvasToCurrentTab();
@@ -285,8 +290,10 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
     }));
     if (existing) {
       const serverSig = draftSignature(cleanNodes, edges);
-      const sameAsServer = mode !== 'lesson' || draftSignature(existing.nodes, existing.edges) === serverSig;
-      const refreshed = mode === 'answer' || sameAsServer ? existing : { ...existing, nodes: cleanNodes, edges };
+      const keepExisting = mode === 'answer'
+        ? !payload.template
+        : mode !== 'lesson' || draftSignature(existing.nodes, existing.edges) === serverSig;
+      const refreshed = keepExisting ? existing : { ...existing, nodes: cleanNodes, edges };
       setTabs((prev) => prev.map((tab) => (tab.id === existing.id
         ? { ...refreshed, lessonContext: mode === 'answer' ? tab.lessonContext : payload.lessonContext }
         : tab)));
