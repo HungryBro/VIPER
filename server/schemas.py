@@ -570,12 +570,17 @@ class Criterion(BaseModel):
 
 
 class LearnerCriterion(BaseModel):
-    """What a learner may know of a criterion. Never add a target, a threshold or a value."""
+    """What a learner may know of a criterion. Never add a target, a threshold or a value.
+
+    node_type is sent only when the learner already knows that kind of node (one they can add,
+    or one shown in the starter workflow); otherwise it is None.
+    """
 
     id: str
     kind: str
     metric: str
     weight: int
+    node_type: str | None = None
 
 
 class ActivityUpdate(BaseModel):

@@ -623,6 +623,9 @@ with sync_playwright() as p:
     lines = box.locator('li').all_inner_texts()
     ok("T6c ผู้เรียนเห็นเกณฑ์และน้ำหนัก (น้ำหนัก 0 ไม่แสดง)", [l.split() for l in lines] == [["ภาพจัดตำแหน่งได้ตรงกับที่กำหนด", "70%"], ["จำนวนที่ได้ตามที่กำหนด", "30%"]], str(lines))
     ok("T6c ผู้เรียนไม่เห็นตัวเลขหรือไฟล์เป้าหมาย", not any(w in box.inner_text() for w in ("เป้าหมาย", "อย่างน้อย", ".png", "PSNR")))
+    said = pg.evaluate("""async () => { const { learnerSentence: say } = await import('/src/platform/criteria.ts');
+      return [say({ kind: 'higher', nodeType: 'yolo-train' }, 0), say({ kind: 'higher', nodeType: null }, 1), say({ kind: 'count', nodeType: 'sift' }, 2)]; }""")
+    ok("จุดตรวจ3 เกณฑ์ higher บอกชื่อโหนดหรือเลขข้อ", said == ["mAP ของโมเดลไม่ต่ำกว่าที่กำหนด", "ค่าที่วัดได้ไม่ต่ำกว่าที่กำหนด (ข้อ 2)", "จำนวนที่ได้ตามที่กำหนด"], str(said))
     ok("T6c learner no errors", not errs, str(errs[:3]))
 
     # T6c: learningApi ตัวจริง (ไม่ใช้ FAKE) แปลง criteria เป็น snake_case และตารางของเว็บตรงกับ server

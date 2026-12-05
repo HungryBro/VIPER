@@ -114,9 +114,9 @@ export default function LessonLabPanel({
             <div className="lesson-lab-panel-criteria">
               <strong>เกณฑ์การตรวจ</strong>
               <ul>
-                {criteria.map((item) => (
+                {criteria.map((item, index) => (
                   <li key={item.id}>
-                    <span>{learnerSentence(item)}</span>
+                    <span>{learnerSentence(item, index)}</span>
                     <span>{item.weight}%</span>
                   </li>
                 ))}

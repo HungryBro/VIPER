@@ -68,12 +68,33 @@ def test_a_learner_sees_only_id_kind_metric_and_weight_of_a_criterion(env):
 
     assert response.status_code == 200
     assert response.json()["criteria"] == [
-        {"id": "t", "kind": "align", "metric": "psnr", "weight": 60},
-        {"id": "n", "kind": "count", "metric": "count_pct", "weight": 40},
+        {"id": "t", "kind": "align", "metric": "psnr", "weight": 60, "node_type": "homography-align"},
+        {"id": "n", "kind": "count", "metric": "count_pct", "weight": 40, "node_type": "sift"},
     ]
     for secret in ("target_asset_id", "target_value", "zero_at", "full_at", "strictness", "SECRET",
                    "12.125", "41.375", "987654.5", "33.333", f"lesson-assets/{target['id']}"):
         assert secret not in response.text, secret
+
+
+def test_a_criterion_names_a_node_type_only_when_the_learner_already_knows_it(env, monkeypatch):
+    monkeypatch.setattr(activities, "LESSON_LIBRARY_RESTRICTED", True)
+    with_answer(env, pipeline())
+    sent = [
+        criterion(id="added", source="number", target_value=1, weight=40),  # hidden node, learner may add it
+        criterion(id="shown", node_type="flannmatcher", source="number", target_value=1, weight=30),  # locked
+        criterion(id="secret", kind="align", metric="corner_px", node_type="homography-align", weight=30),
+    ]
+    assert update(env, criteria=sent, node_states={"match": "locked"}, allowed_node_types=["sift"]).status_code == 200
+    before = view(env).json()["criteria"]
+
+    response = view(env, "learner")
+
+    assert response.status_code == 200
+    assert {item["id"]: item["node_type"] for item in response.json()["criteria"]} == {
+        "added": "sift", "shown": "flannmatcher", "secret": None}
+    assert "homography-align" not in response.text
+    assert view(env).json()["criteria"] == before  # the manager still sees every node type
+    assert [item["node_type"] for item in before] == ["sift", "flannmatcher", "homography-align"]
 
 
 def test_a_target_file_is_hidden_from_learners_everywhere(env):

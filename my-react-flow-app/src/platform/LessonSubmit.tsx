@@ -127,11 +127,10 @@ export default function LessonSubmit({
             maxScore={shown.maxScore}
             overridden={shown.overridden}
             // ระหว่างรอตรวจใหม่ ผลเดิมยังอยู่ในแถว จึงไม่แสดงให้สับสนกับผลใหม่
-            rows={pending(shown) ? [] : shown.criteria.filter((item) => item.weight > 0).map((item) => ({
-              ...item,
-              label: learnerSentence(item),
-              metric: criteria.find((known) => known.id === item.id)?.metric,
-            }))}
+            rows={pending(shown) ? [] : shown.criteria.filter((item) => item.weight > 0).map((item, index) => {
+              const found = criteria.find((known) => known.id === item.id);
+              return { ...item, label: learnerSentence({ kind: item.kind, nodeType: found?.nodeType }, index), metric: found?.metric };
+            })}
           />
         </section>
       )}

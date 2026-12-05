@@ -6,7 +6,6 @@ import type {
   CriterionMetric,
   CriterionSource,
   CriterionStrictness,
-  LearnerCriterion,
 } from './types';
 
 // ต้องตรงกับ NODE_RESULT_KIND ใน server/schemas.py (ui_checks_phase3.py เทียบให้)
@@ -126,8 +125,9 @@ export function criterionSentence(item: { kind: CriterionKind; nodeType: string 
   return `${name}${kind === 'higher' ? 'ไม่ต่ำกว่า' : 'ไม่สูงกว่า'}${number === null ? reference : ` ${number}`}`;
 }
 
-// ประโยคของผู้เรียน: server ส่งมาแค่ kind กับ metric จึงไม่มีทางแสดงค่าหรือไฟล์เป้าหมาย
-export function learnerSentence(item: Pick<LearnerCriterion, 'kind'>): string {
+// ประโยคของผู้เรียน: server ส่งมาแค่ kind, metric และชนิดโหนดที่ผู้เรียนรู้อยู่แล้ว จึงไม่มีทางแสดงค่าหรือไฟล์เป้าหมาย
+// index คือลำดับในรายการที่แสดง ใช้แยกเกณฑ์ higher/lower ที่ไม่มีชื่อโหนด
+export function learnerSentence(item: { kind: CriterionKind; nodeType?: string | null }, index?: number): string {
   const sentences: Record<CriterionKind, string> = {
     image: 'ภาพผลลัพธ์ใกล้เคียงที่กำหนด',
     mask: 'พื้นที่ที่แบ่งได้ตรงกับที่กำหนด',
@@ -138,7 +138,10 @@ export function learnerSentence(item: Pick<LearnerCriterion, 'kind'>): string {
     align: 'ภาพจัดตำแหน่งได้ตรงกับที่กำหนด',
     structure: 'โครงสร้างของ workflow',
   };
-  return sentences[item.kind];
+  const { kind, nodeType } = item;
+  if (kind !== 'higher' && kind !== 'lower') return sentences[kind];
+  if (nodeType) return `${VALUE_NAMES[nodeType] ?? nodeLabel(nodeType)}${kind === 'higher' ? 'ไม่ต่ำกว่า' : 'ไม่สูงกว่า'}ที่กำหนด`;
+  return index === undefined ? sentences[kind] : `${sentences[kind]} (ข้อ ${index + 1})`;
 }
 
 // ---- ค่าฟอร์ม: ตัวเลขเป็น string ให้ลบจนว่างได้ ----

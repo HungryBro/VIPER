@@ -134,7 +134,8 @@ export type Criterion = {
   weight: number;
 };
 // ที่ผู้เรียนได้รับ (LearnerCriterion): ห้ามเพิ่มค่าเป้าหมายหรือตัวเลขเกณฑ์
-export type LearnerCriterion = Pick<Criterion, 'id' | 'kind' | 'metric' | 'weight'>;
+// nodeType มีเฉพาะชนิดโหนดที่ผู้เรียนเห็นหรือเพิ่มเองได้ ไม่งั้นเป็น null
+export type LearnerCriterion = Pick<Criterion, 'id' | 'kind' | 'metric' | 'weight' | 'nodeType'>;
 
 // ส่งเฉพาะ field ที่เปลี่ยนไป PUT /api/lessons/{id}/activity (null ได้เฉพาะ scoreBands/maxScore/timeoutMinutes)
 export type LessonActivityChanges = Partial<{

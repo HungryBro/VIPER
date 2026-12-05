@@ -471,20 +471,26 @@ def _starter_workflow(activity: LessonActivity) -> dict:
 
 def _learner_view(activity: LessonActivity) -> ActivityLearnerView:
     bands, max_score = _effective_bands(activity.score_bands, activity.max_score)
+    allowed, starter = _allowed_types(activity), _starter_workflow(activity)
+    # A criterion names its node only when the learner already knows that kind of node.
+    known_types = set(allowed) | {node["type"] for node in starter["nodes"]}
     return ActivityLearnerView(
         lesson_id=activity.lesson_id,
         version=activity.version,
         instructions_md=activity.instructions_md,
         instructions_html=activity.instructions_html,
         hint_count=len(activity.hints),
-        allowed_node_types=_allowed_types(activity),
-        starter_workflow=_starter_workflow(activity),
+        allowed_node_types=allowed,
+        starter_workflow=starter,
         epoch_limit=_epoch_limit(activity.answer_workflow),
         max_score=max_score,
         score_bands=bands,
         # Built field by field, like the rest of this view.
         criteria=[
-            LearnerCriterion(id=item["id"], kind=item["kind"], metric=item["metric"], weight=item["weight"])
+            LearnerCriterion(
+                id=item["id"], kind=item["kind"], metric=item["metric"], weight=item["weight"],
+                node_type=item.get("node_type") if item.get("node_type") in known_types else None,
+            )
             for item in _criteria(activity)
         ],
     )

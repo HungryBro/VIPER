@@ -16,8 +16,11 @@ type Params = { lessonId: string; lessonTitle: string; courseId: string };
 
 // "พรีวิวแบบผู้เรียน": starter สร้างฝั่ง client จาก manager view แสดงคำใบ้ทั้งหมด ไม่เรียก draft หรือ hints/next เลย
 export function openPreviewInLab(navigate: NavigateFunction, params: Params, activity: LessonActivityDetail): void {
+  const starter = starterWorkflowOf(activity.answerWorkflow, activity.nodeStates);
+  // กติกาเดียวกับ learner view ของ server: บอกชนิดโหนดเฉพาะที่ผู้เรียนเห็นหรือเพิ่มเองได้
+  const knownTypes = new Set<string>([...activity.allowedNodeTypes, ...starter.nodes.map((node) => String(node.type))]);
   labBridge.pushAnswer({
-    template: { name: params.lessonTitle, workflow: starterWorkflowOf(activity.answerWorkflow, activity.nodeStates) },
+    template: { name: params.lessonTitle, workflow: starter },
     lessonContext: {
       mode: 'preview',
       ...params,
@@ -29,7 +32,9 @@ export function openPreviewInLab(navigate: NavigateFunction, params: Params, act
         openedHints: [],
         allHints: activity.hints,
         // พรีวิวแบบผู้เรียน: ตัดให้เหลือเท่าที่ผู้เรียนได้รับ
-        criteria: activity.criteria.map(({ id, kind, metric, weight }) => ({ id, kind, metric, weight })),
+        criteria: activity.criteria.map(({ id, kind, metric, weight, nodeType }) => ({
+          id, kind, metric, weight, nodeType: nodeType && knownTypes.has(nodeType) ? nodeType : null,
+        })),
         allowedNodeTypes: activity.allowedNodeTypes,
         epochLimit: activity.epochLimit,
       },

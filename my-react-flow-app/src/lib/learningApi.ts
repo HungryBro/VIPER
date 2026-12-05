@@ -738,7 +738,8 @@ export async function getLessonLearnerActivity(lessonId: string): Promise<Lesson
     maxScore: raw.max_score,
     scoreBands: raw.score_bands,
     // เลือกทีละช่อง: ต่อให้ server ส่งเกินมา หน้าของผู้เรียนก็ไม่เก็บ
-    criteria: ((raw.criteria ?? []) as LearnerCriterion[]).map(({ id, kind, metric, weight }) => ({ id, kind, metric, weight })),
+    criteria: ((raw.criteria ?? []) as Array<LearnerCriterion & { node_type: string | null }>)
+      .map(({ id, kind, metric, weight, node_type }) => ({ id, kind, metric, weight, nodeType: node_type })),
   };
 }
 
