@@ -32,7 +32,7 @@ export function openPreviewInLab(navigate: NavigateFunction, params: Params, act
         openedHints: [],
         allHints: activity.hints,
         // พรีวิวแบบผู้เรียน: ตัดให้เหลือเท่าที่ผู้เรียนได้รับ
-        criteria: activity.criteria.map(({ id, kind, metric, weight, nodeType }) => ({
+        criteria: activity.criteria.filter((item) => item.weight > 0).map(({ id, kind, metric, weight, nodeType }) => ({
           id, kind, metric, weight, nodeType: nodeType && knownTypes.has(nodeType) ? nodeType : null,
         })),
         allowedNodeTypes: activity.allowedNodeTypes,

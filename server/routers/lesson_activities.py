@@ -508,6 +508,7 @@ def _learner_view(activity: LessonActivity) -> ActivityLearnerView:
                 node_type=item.get("node_type") if item.get("node_type") in known_types else None,
             )
             for item in _criteria(activity)
+            if item["weight"] > 0  # one that marks nothing is none of the learner's business
         ],
     )
 

@@ -98,6 +98,23 @@ def test_a_criterion_names_a_node_type_only_when_the_learner_already_knows_it(en
     assert [item["node_type"] for item in before] == ["sift", "flannmatcher", "homography-align"]
 
 
+def test_a_learner_gets_no_criterion_of_weight_0(env):
+    with_answer(env, pipeline())
+    sent = [
+        criterion(id="weighed", weight=100),
+        criterion(id="zz-unweighted-count", node_type="flannmatcher", weight=0),
+        criterion(id="zz-unweighted-shape", kind="structure", metric="structure", node_type=None, weight=0),
+    ]
+    assert update(env, criteria=sent).status_code == 200
+
+    response = view(env, "learner")
+
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()["criteria"]] == ["weighed"]
+    assert "zz-unweighted" not in response.text
+    assert [item["id"] for item in view(env).json()["criteria"]] == [item["id"] for item in sent]
+
+
 def test_a_target_file_is_hidden_from_learners_everywhere(env):
     other = upload_asset(env, png_bytes(), "open.png")
     target = upload_asset(env, png_bytes(), "target.png")
