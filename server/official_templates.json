@@ -699,7 +699,7 @@
           "data": {
             "label": "Shapes Dataset Images",
             "status": "idle",
-            "description": "9 preloaded annotated images: circle, triangle, square.",
+            "description": "30 preloaded annotated images: circle, triangle, square.",
             "payload": {
               "dataset_images": [
                 {
@@ -762,6 +762,153 @@
                   "name": "square_000.jpg",
                   "path": "/static/samples/shapes-yolo/square_000.jpg",
                   "url": "/static/samples/shapes-yolo/square_000.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "multi_006.jpg",
+                  "path": "/static/samples/shapes-yolo/multi_006.jpg",
+                  "url": "/static/samples/shapes-yolo/multi_006.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "multi_007.jpg",
+                  "path": "/static/samples/shapes-yolo/multi_007.jpg",
+                  "url": "/static/samples/shapes-yolo/multi_007.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "multi_008.jpg",
+                  "path": "/static/samples/shapes-yolo/multi_008.jpg",
+                  "url": "/static/samples/shapes-yolo/multi_008.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "multi_009.jpg",
+                  "path": "/static/samples/shapes-yolo/multi_009.jpg",
+                  "url": "/static/samples/shapes-yolo/multi_009.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "multi_010.jpg",
+                  "path": "/static/samples/shapes-yolo/multi_010.jpg",
+                  "url": "/static/samples/shapes-yolo/multi_010.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "multi_011.jpg",
+                  "path": "/static/samples/shapes-yolo/multi_011.jpg",
+                  "url": "/static/samples/shapes-yolo/multi_011.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "multi_012.jpg",
+                  "path": "/static/samples/shapes-yolo/multi_012.jpg",
+                  "url": "/static/samples/shapes-yolo/multi_012.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "multi_013.jpg",
+                  "path": "/static/samples/shapes-yolo/multi_013.jpg",
+                  "url": "/static/samples/shapes-yolo/multi_013.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "multi_014.jpg",
+                  "path": "/static/samples/shapes-yolo/multi_014.jpg",
+                  "url": "/static/samples/shapes-yolo/multi_014.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "multi_015.jpg",
+                  "path": "/static/samples/shapes-yolo/multi_015.jpg",
+                  "url": "/static/samples/shapes-yolo/multi_015.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "multi_016.jpg",
+                  "path": "/static/samples/shapes-yolo/multi_016.jpg",
+                  "url": "/static/samples/shapes-yolo/multi_016.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "multi_017.jpg",
+                  "path": "/static/samples/shapes-yolo/multi_017.jpg",
+                  "url": "/static/samples/shapes-yolo/multi_017.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "multi_018.jpg",
+                  "path": "/static/samples/shapes-yolo/multi_018.jpg",
+                  "url": "/static/samples/shapes-yolo/multi_018.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "multi_019.jpg",
+                  "path": "/static/samples/shapes-yolo/multi_019.jpg",
+                  "url": "/static/samples/shapes-yolo/multi_019.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "multi_020.jpg",
+                  "path": "/static/samples/shapes-yolo/multi_020.jpg",
+                  "url": "/static/samples/shapes-yolo/multi_020.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "circle_001.jpg",
+                  "path": "/static/samples/shapes-yolo/circle_001.jpg",
+                  "url": "/static/samples/shapes-yolo/circle_001.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "circle_002.jpg",
+                  "path": "/static/samples/shapes-yolo/circle_002.jpg",
+                  "url": "/static/samples/shapes-yolo/circle_002.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "triangle_001.jpg",
+                  "path": "/static/samples/shapes-yolo/triangle_001.jpg",
+                  "url": "/static/samples/shapes-yolo/triangle_001.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "triangle_002.jpg",
+                  "path": "/static/samples/shapes-yolo/triangle_002.jpg",
+                  "url": "/static/samples/shapes-yolo/triangle_002.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "square_001.jpg",
+                  "path": "/static/samples/shapes-yolo/square_001.jpg",
+                  "url": "/static/samples/shapes-yolo/square_001.jpg",
+                  "width": 640,
+                  "height": 640
+                },
+                {
+                  "name": "square_002.jpg",
+                  "path": "/static/samples/shapes-yolo/square_002.jpg",
+                  "url": "/static/samples/shapes-yolo/square_002.jpg",
                   "width": 640,
                   "height": 640
                 }
@@ -912,6 +1059,349 @@
                     "width": 0.345313,
                     "height": 0.345313
                   }
+                ],
+                "/static/samples/shapes-yolo/multi_006.jpg": [
+                  {
+                    "class_id": 2,
+                    "x": 0.279687,
+                    "y": 0.728125,
+                    "width": 0.234375,
+                    "height": 0.234375
+                  },
+                  {
+                    "class_id": 1,
+                    "x": 0.148438,
+                    "y": 0.385938,
+                    "width": 0.292187,
+                    "height": 0.307812
+                  }
+                ],
+                "/static/samples/shapes-yolo/multi_007.jpg": [
+                  {
+                    "class_id": 0,
+                    "x": 0.335938,
+                    "y": 0.681249,
+                    "width": 0.207813,
+                    "height": 0.207813
+                  },
+                  {
+                    "class_id": 1,
+                    "x": 0.017187,
+                    "y": 0.028125,
+                    "width": 0.26875,
+                    "height": 0.307812
+                  },
+                  {
+                    "class_id": 2,
+                    "x": 0.017187,
+                    "y": 0.642187,
+                    "width": 0.210938,
+                    "height": 0.210938
+                  }
+                ],
+                "/static/samples/shapes-yolo/multi_008.jpg": [
+                  {
+                    "class_id": 2,
+                    "x": 0.176563,
+                    "y": 0.695313,
+                    "width": 0.289062,
+                    "height": 0.289062
+                  },
+                  {
+                    "class_id": 0,
+                    "x": 0.517188,
+                    "y": 0.654687,
+                    "width": 0.270313,
+                    "height": 0.270313
+                  },
+                  {
+                    "class_id": 1,
+                    "x": 0.415625,
+                    "y": 0.254687,
+                    "width": 0.279687,
+                    "height": 0.267188
+                  }
+                ],
+                "/static/samples/shapes-yolo/multi_009.jpg": [
+                  {
+                    "class_id": 1,
+                    "x": 0.567187,
+                    "y": 0.354688,
+                    "width": 0.185938,
+                    "height": 0.201563
+                  },
+                  {
+                    "class_id": 0,
+                    "x": 0.521875,
+                    "y": 0.698437,
+                    "width": 0.19375,
+                    "height": 0.19375
+                  }
+                ],
+                "/static/samples/shapes-yolo/multi_010.jpg": [
+                  {
+                    "class_id": 2,
+                    "x": 0.276563,
+                    "y": 0.060938,
+                    "width": 0.326562,
+                    "height": 0.326562
+                  },
+                  {
+                    "class_id": 0,
+                    "x": 0.017187,
+                    "y": 0.4625,
+                    "width": 0.340625,
+                    "height": 0.340625
+                  }
+                ],
+                "/static/samples/shapes-yolo/multi_011.jpg": [
+                  {
+                    "class_id": 0,
+                    "x": 0.215625,
+                    "y": 0.207812,
+                    "width": 0.348438,
+                    "height": 0.348438
+                  },
+                  {
+                    "class_id": 2,
+                    "x": 0.354687,
+                    "y": 0.770313,
+                    "width": 0.19375,
+                    "height": 0.19375
+                  }
+                ],
+                "/static/samples/shapes-yolo/multi_012.jpg": [
+                  {
+                    "class_id": 2,
+                    "x": 0.185938,
+                    "y": 0.446875,
+                    "width": 0.35625,
+                    "height": 0.35625
+                  },
+                  {
+                    "class_id": 1,
+                    "x": 0.6625,
+                    "y": 0.15,
+                    "width": 0.226562,
+                    "height": 0.225
+                  }
+                ],
+                "/static/samples/shapes-yolo/multi_013.jpg": [
+                  {
+                    "class_id": 2,
+                    "x": 0.229687,
+                    "y": 0.176563,
+                    "width": 0.332813,
+                    "height": 0.332813
+                  },
+                  {
+                    "class_id": 1,
+                    "x": 0.448438,
+                    "y": 0.576563,
+                    "width": 0.29375,
+                    "height": 0.303125
+                  },
+                  {
+                    "class_id": 0,
+                    "x": 0.668751,
+                    "y": 0.178126,
+                    "width": 0.246875,
+                    "height": 0.246875
+                  }
+                ],
+                "/static/samples/shapes-yolo/multi_014.jpg": [
+                  {
+                    "class_id": 2,
+                    "x": 0.601563,
+                    "y": 0.159375,
+                    "width": 0.370312,
+                    "height": 0.370312
+                  },
+                  {
+                    "class_id": 0,
+                    "x": 0.301563,
+                    "y": 0.632812,
+                    "width": 0.279687,
+                    "height": 0.279687
+                  }
+                ],
+                "/static/samples/shapes-yolo/multi_015.jpg": [
+                  {
+                    "class_id": 2,
+                    "x": 0.539062,
+                    "y": 0.179687,
+                    "width": 0.273438,
+                    "height": 0.273438
+                  },
+                  {
+                    "class_id": 1,
+                    "x": 0.40625,
+                    "y": 0.489062,
+                    "width": 0.359375,
+                    "height": 0.367188
+                  },
+                  {
+                    "class_id": 0,
+                    "x": 0.035937,
+                    "y": 0.042188,
+                    "width": 0.3375,
+                    "height": 0.3375
+                  }
+                ],
+                "/static/samples/shapes-yolo/multi_016.jpg": [
+                  {
+                    "class_id": 0,
+                    "x": 0.321874,
+                    "y": 0.640625,
+                    "width": 0.309375,
+                    "height": 0.309375
+                  },
+                  {
+                    "class_id": 2,
+                    "x": 0.189062,
+                    "y": 0.267187,
+                    "width": 0.24375,
+                    "height": 0.24375
+                  },
+                  {
+                    "class_id": 1,
+                    "x": 0.621875,
+                    "y": 0.064062,
+                    "width": 0.3,
+                    "height": 0.278125
+                  }
+                ],
+                "/static/samples/shapes-yolo/multi_017.jpg": [
+                  {
+                    "class_id": 1,
+                    "x": 0.365625,
+                    "y": 0.08125,
+                    "width": 0.214062,
+                    "height": 0.242188
+                  },
+                  {
+                    "class_id": 2,
+                    "x": 0.10625,
+                    "y": 0.489063,
+                    "width": 0.357812,
+                    "height": 0.357812
+                  }
+                ],
+                "/static/samples/shapes-yolo/multi_018.jpg": [
+                  {
+                    "class_id": 0,
+                    "x": 0.375,
+                    "y": 0.246875,
+                    "width": 0.235937,
+                    "height": 0.235937
+                  },
+                  {
+                    "class_id": 2,
+                    "x": 0.029688,
+                    "y": 0.598438,
+                    "width": 0.260937,
+                    "height": 0.260937
+                  }
+                ],
+                "/static/samples/shapes-yolo/multi_019.jpg": [
+                  {
+                    "class_id": 2,
+                    "x": 0.595313,
+                    "y": 0.273438,
+                    "width": 0.226562,
+                    "height": 0.226562
+                  },
+                  {
+                    "class_id": 0,
+                    "x": 0.107813,
+                    "y": 0.545313,
+                    "width": 0.370312,
+                    "height": 0.370312
+                  },
+                  {
+                    "class_id": 1,
+                    "x": 0.523438,
+                    "y": 0.63125,
+                    "width": 0.278125,
+                    "height": 0.254688
+                  }
+                ],
+                "/static/samples/shapes-yolo/multi_020.jpg": [
+                  {
+                    "class_id": 1,
+                    "x": 0.535938,
+                    "y": 0.481251,
+                    "width": 0.289062,
+                    "height": 0.310937
+                  },
+                  {
+                    "class_id": 0,
+                    "x": 0.15,
+                    "y": 0.58125,
+                    "width": 0.29375,
+                    "height": 0.29375
+                  },
+                  {
+                    "class_id": 2,
+                    "x": 0.112501,
+                    "y": 0.178125,
+                    "width": 0.373437,
+                    "height": 0.373437
+                  }
+                ],
+                "/static/samples/shapes-yolo/circle_001.jpg": [
+                  {
+                    "class_id": 0,
+                    "x": 0.234375,
+                    "y": 0.257813,
+                    "width": 0.320312,
+                    "height": 0.320312
+                  }
+                ],
+                "/static/samples/shapes-yolo/circle_002.jpg": [
+                  {
+                    "class_id": 0,
+                    "x": 0.657813,
+                    "y": 0.110937,
+                    "width": 0.246875,
+                    "height": 0.246875
+                  }
+                ],
+                "/static/samples/shapes-yolo/triangle_001.jpg": [
+                  {
+                    "class_id": 1,
+                    "x": 0.803125,
+                    "y": 0.523438,
+                    "width": 0.176563,
+                    "height": 0.1625
+                  }
+                ],
+                "/static/samples/shapes-yolo/triangle_002.jpg": [
+                  {
+                    "class_id": 1,
+                    "x": 0.63125,
+                    "y": 0.303125,
+                    "width": 0.184375,
+                    "height": 0.2
+                  }
+                ],
+                "/static/samples/shapes-yolo/square_001.jpg": [
+                  {
+                    "class_id": 2,
+                    "x": 0.567187,
+                    "y": 0.104688,
+                    "width": 0.315625,
+                    "height": 0.315625
+                  }
+                ],
+                "/static/samples/shapes-yolo/square_002.jpg": [
+                  {
+                    "class_id": 2,
+                    "x": 0.731249,
+                    "y": 0.517188,
+                    "width": 0.221875,
+                    "height": 0.221875
+                  }
                 ]
               }
             }
@@ -927,11 +1417,11 @@
           "data": {
             "label": "Train Shapes YOLO",
             "status": "idle",
-            "description": "Fine-tunes the selected base model for 10 epochs on the annotated sample images.",
+            "description": "Fine-tunes the selected base model for 30 epochs on the annotated sample images.",
             "payload": {
               "params": {
                 "model_path": "models/yolo11n.pt",
-                "epochs": 10,
+                "epochs": 30,
                 "image_size": 640,
                 "batch": 4
               }

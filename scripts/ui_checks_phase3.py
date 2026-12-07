@@ -1284,7 +1284,7 @@ with sync_playwright() as p:
     count = len(official["workflow"]["nodes"])
     made = pg.evaluate("window.__assets.map((a) => [a.name, a.hiddenFromLearners])")
     ok("จุดตรวจ3-4 โหลดลงแท็บเฉลยเดิม ไม่เปิดแท็บใหม่", on_canvas() == count and tab_count() == tabs_before and not pg.get_by_role("dialog").count(), f"nodes={on_canvas()} tabs={tab_count()}")
-    ok("จุดตรวจ3-4 ภาพตัวอย่างเป็นไฟล์ของบท 9 ไฟล์ ไม่ซ้ำ ผู้เรียนเห็น", len(made) == 9 and len({n for n, _ in made}) == 9 and not any(h for _, h in made), str(made))
+    ok("จุดตรวจ3-4 ภาพตัวอย่างเป็นไฟล์ของบท 30 ไฟล์ ไม่ซ้ำ ผู้เรียนเห็น", len(made) == 30 and len({n for n, _ in made}) == 30 and not any(h for _, h in made), str(made))
     class Db:
         def scalars(self, _query): return pg.evaluate("window.__assets.map((a) => Number(a.id))")
     def saved():
@@ -1297,11 +1297,11 @@ with sync_playwright() as p:
         return _check_asset_refs(Db(), 1, wf), sum(len(v) for v in boxes.values()), set(boxes) == set(paths), payload["yolo-dataset"].get("class_names")
     want = next(n for n in official["workflow"]["nodes"] if n["type"] == "yolo-dataset")["data"]["payload"].get("class_names")
     got = saved()
-    ok("จุดตรวจ3-4 เก็บเฉลยผ่านตัวตรวจ กรอบครบ 16 ตรง path ใหม่ class ครบ", got == ([], 16, True, want), str(got))
+    ok("จุดตรวจ3-4 เก็บเฉลยผ่านตัวตรวจ กรอบครบ 59 ตรง path ใหม่ class ครบ", got == ([], 59, True, want), str(got))
     pg.reload(); pg.wait_for_timeout(1500)
-    pg.evaluate("window.__assets = " + json.dumps([{"id": str(i)} for i in range(201, 210)]))
+    pg.evaluate("window.__assets = " + json.dumps([{"id": str(i)} for i in range(201, 231)]))
     got = saved()
-    ok("จุดตรวจ3-4 หลัง reload ยังเก็บผ่าน กรอบครบ", got == ([], 16, True, want), str(got))
+    ok("จุดตรวจ3-4 หลัง reload ยังเก็บผ่าน กรอบครบ", got == ([], 59, True, want), str(got))
     load("ของฉันเอง")
     notice = pg.locator('[role="status"]').filter(has_text="ไม่ใช่ไฟล์ของบท")
     ok("จุดตรวจ3-4 path อื่นคงไว้และแจ้งผู้สอน", notice.count() == 1 and "mine.png" in notice.inner_text() and on_canvas() == 1, f"notice={notice.count()}")
