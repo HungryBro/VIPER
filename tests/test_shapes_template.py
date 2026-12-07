@@ -21,7 +21,8 @@ from migrate_shapes_template import KEY, OLD_FILE, migrate  # noqa: E402
 
 SHAPES = ROOT / "outputs" / "samples" / "shapes-yolo"
 NEW = next(e["workflow"] for e in json.loads(SEED_FILE.read_text(encoding="utf-8")) if e["official_key"] == KEY)
-OLD = json.loads(OLD_FILE.read_text(encoding="utf-8"))
+OLD_SEEDS = json.loads(OLD_FILE.read_text(encoding="utf-8"))
+OLD = OLD_SEEDS[-1]  # the one just before Q89
 
 
 def payloads(workflow):
@@ -78,8 +79,13 @@ def test_a_new_database_gets_the_new_workflow_and_needs_no_migration(engine):
     assert migrate(engine, dry_run=False) == "current"
 
 
-def test_the_untouched_old_workflow_is_replaced_only_without_dry_run(engine):
-    before = stored(engine, change=OLD)
+def test_the_old_seeds_are_the_100_and_10_epoch_ones():
+    assert [payloads(seed)["yolo-train"]["params"]["epochs"] for seed in OLD_SEEDS] == [100, 10]
+
+
+@pytest.mark.parametrize("old", OLD_SEEDS, ids=["100-epochs", "10-epochs"])
+def test_the_untouched_old_workflow_is_replaced_only_without_dry_run(engine, old):
+    before = stored(engine, change=old)
 
     assert migrate(engine, dry_run=True) == "replaced"
     assert stored(engine) == before
@@ -88,13 +94,15 @@ def test_the_untouched_old_workflow_is_replaced_only_without_dry_run(engine):
     assert migrate(engine, dry_run=False) == "current"
 
 
+@pytest.mark.parametrize("old", OLD_SEEDS, ids=["100-epochs", "10-epochs"])
 @pytest.mark.parametrize("edit", ["epochs", "float", "position"])
-def test_a_workflow_an_admin_changed_is_left_alone(engine, edit):
-    changed = copy.deepcopy(OLD)
+def test_a_workflow_an_admin_changed_is_left_alone(engine, edit, old):
+    changed = copy.deepcopy(old)
     if edit == "position":
         changed["nodes"][0]["position"]["x"] += 1
     else:
-        payloads(changed)["yolo-train"]["params"]["epochs"] = 100 if edit == "epochs" else 10.0
+        params = payloads(changed)["yolo-train"]["params"]
+        params["epochs"] = 50 if edit == "epochs" else float(params["epochs"])
     before = stored(engine, change=changed)
 
     assert migrate(engine, dry_run=False) == "edited"

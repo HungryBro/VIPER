@@ -1,0 +1,976 @@
+[
+  {
+    "version": 1,
+    "nodes": [
+      {
+        "id": "shapes-e2e-images",
+        "type": "multi-image-input",
+        "position": {
+          "x": 9.76844823711042,
+          "y": 628.8330730278129
+        },
+        "data": {
+          "label": "Shapes Dataset Images",
+          "status": "idle",
+          "description": "9 preloaded annotated images: circle, triangle, square.",
+          "payload": {
+            "dataset_images": [
+              {
+                "name": "multi_000.jpg",
+                "path": "/static/samples/shapes-yolo/multi_000.jpg",
+                "url": "/static/samples/shapes-yolo/multi_000.jpg",
+                "width": 640,
+                "height": 640
+              },
+              {
+                "name": "multi_001.jpg",
+                "path": "/static/samples/shapes-yolo/multi_001.jpg",
+                "url": "/static/samples/shapes-yolo/multi_001.jpg",
+                "width": 640,
+                "height": 640
+              },
+              {
+                "name": "multi_002.jpg",
+                "path": "/static/samples/shapes-yolo/multi_002.jpg",
+                "url": "/static/samples/shapes-yolo/multi_002.jpg",
+                "width": 640,
+                "height": 640
+              },
+              {
+                "name": "multi_003.jpg",
+                "path": "/static/samples/shapes-yolo/multi_003.jpg",
+                "url": "/static/samples/shapes-yolo/multi_003.jpg",
+                "width": 640,
+                "height": 640
+              },
+              {
+                "name": "multi_004.jpg",
+                "path": "/static/samples/shapes-yolo/multi_004.jpg",
+                "url": "/static/samples/shapes-yolo/multi_004.jpg",
+                "width": 640,
+                "height": 640
+              },
+              {
+                "name": "multi_005.jpg",
+                "path": "/static/samples/shapes-yolo/multi_005.jpg",
+                "url": "/static/samples/shapes-yolo/multi_005.jpg",
+                "width": 640,
+                "height": 640
+              },
+              {
+                "name": "circle_000.jpg",
+                "path": "/static/samples/shapes-yolo/circle_000.jpg",
+                "url": "/static/samples/shapes-yolo/circle_000.jpg",
+                "width": 640,
+                "height": 640
+              },
+              {
+                "name": "triangle_000.jpg",
+                "path": "/static/samples/shapes-yolo/triangle_000.jpg",
+                "url": "/static/samples/shapes-yolo/triangle_000.jpg",
+                "width": 640,
+                "height": 640
+              },
+              {
+                "name": "square_000.jpg",
+                "path": "/static/samples/shapes-yolo/square_000.jpg",
+                "url": "/static/samples/shapes-yolo/square_000.jpg",
+                "width": 640,
+                "height": 640
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "shapes-e2e-dataset",
+        "type": "yolo-dataset",
+        "position": {
+          "x": 372.4718939131526,
+          "y": 177.86517316767072
+        },
+        "data": {
+          "label": "Build Shapes Dataset",
+          "status": "idle",
+          "description": "Bounding boxes are preloaded from the bundled sample labels.",
+          "payload": {
+            "class_names": "circle, triangle, square",
+            "annotations_by_image": {
+              "/static/samples/shapes-yolo/multi_000.jpg": [
+                {
+                  "class_id": 1,
+                  "x": 0.125781,
+                  "y": 0.652344,
+                  "width": 0.25,
+                  "height": 0.25
+                },
+                {
+                  "class_id": 0,
+                  "x": 0.182032,
+                  "y": 0.017969,
+                  "width": 0.229687,
+                  "height": 0.229687
+                }
+              ],
+              "/static/samples/shapes-yolo/multi_001.jpg": [
+                {
+                  "class_id": 2,
+                  "x": 0.139844,
+                  "y": 0.132031,
+                  "width": 0.317188,
+                  "height": 0.317188
+                },
+                {
+                  "class_id": 0,
+                  "x": 0.663282,
+                  "y": 0.074219,
+                  "width": 0.195312,
+                  "height": 0.195312
+                }
+              ],
+              "/static/samples/shapes-yolo/multi_002.jpg": [
+                {
+                  "class_id": 2,
+                  "x": 0.580469,
+                  "y": 0.507031,
+                  "width": 0.298438,
+                  "height": 0.298438
+                },
+                {
+                  "class_id": 1,
+                  "x": 0.197657,
+                  "y": 0.678906,
+                  "width": 0.198437,
+                  "height": 0.173437
+                }
+              ],
+              "/static/samples/shapes-yolo/multi_003.jpg": [
+                {
+                  "class_id": 2,
+                  "x": 0.303906,
+                  "y": 0.385157,
+                  "width": 0.235937,
+                  "height": 0.235937
+                },
+                {
+                  "class_id": 0,
+                  "x": 0.567968,
+                  "y": 0.480468,
+                  "width": 0.176563,
+                  "height": 0.176563
+                },
+                {
+                  "class_id": 1,
+                  "x": 0.594531,
+                  "y": 0.214844,
+                  "width": 0.195312,
+                  "height": 0.226562
+                }
+              ],
+              "/static/samples/shapes-yolo/multi_004.jpg": [
+                {
+                  "class_id": 1,
+                  "x": 0.446094,
+                  "y": 0.152343,
+                  "width": 0.276562,
+                  "height": 0.317188
+                },
+                {
+                  "class_id": 0,
+                  "x": 0.561719,
+                  "y": 0.486718,
+                  "width": 0.273438,
+                  "height": 0.273438
+                }
+              ],
+              "/static/samples/shapes-yolo/multi_005.jpg": [
+                {
+                  "class_id": 2,
+                  "x": 0.699219,
+                  "y": 0.142969,
+                  "width": 0.189062,
+                  "height": 0.189062
+                },
+                {
+                  "class_id": 0,
+                  "x": 0.603907,
+                  "y": 0.439844,
+                  "width": 0.232813,
+                  "height": 0.232813
+                }
+              ],
+              "/static/samples/shapes-yolo/circle_000.jpg": [
+                {
+                  "class_id": 0,
+                  "x": 0.316406,
+                  "y": 0.547656,
+                  "width": 0.317188,
+                  "height": 0.317188
+                }
+              ],
+              "/static/samples/shapes-yolo/triangle_000.jpg": [
+                {
+                  "class_id": 1,
+                  "x": 0.391406,
+                  "y": 0.444531,
+                  "width": 0.376563,
+                  "height": 0.340625
+                }
+              ],
+              "/static/samples/shapes-yolo/square_000.jpg": [
+                {
+                  "class_id": 2,
+                  "x": 0.269532,
+                  "y": 0.100782,
+                  "width": 0.345313,
+                  "height": 0.345313
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": "shapes-e2e-train",
+        "type": "yolo-train",
+        "position": {
+          "x": 860,
+          "y": 70
+        },
+        "data": {
+          "label": "Train Shapes YOLO",
+          "status": "idle",
+          "description": "Fine-tunes the selected base model for 100 epochs on the annotated sample images.",
+          "payload": {
+            "params": {
+              "model_path": "models/yolo11n.pt",
+              "epochs": 100,
+              "image_size": 640,
+              "batch": 4
+            }
+          }
+        }
+      },
+      {
+        "id": "shapes-e2e-test-image",
+        "type": "image-input",
+        "position": {
+          "x": 862.4149873961676,
+          "y": 446.7992177263343
+        },
+        "data": {
+          "label": "Image Input",
+          "status": "idle",
+          "description": "Preloaded shapes image for inference and XAI.",
+          "payload": {
+            "name": "multi_003.jpg",
+            "path": "/static/samples/shapes-yolo/multi_003.jpg",
+            "url": "/static/samples/shapes-yolo/multi_003.jpg",
+            "result_image_url": "/static/samples/shapes-yolo/multi_003.jpg",
+            "width": 640,
+            "height": 640
+          }
+        }
+      },
+      {
+        "id": "shapes-e2e-detect",
+        "type": "yolo-detect",
+        "position": {
+          "x": 1294.0626130478465,
+          "y": 216.50732747724965
+        },
+        "data": {
+          "label": "Detect Shapes",
+          "status": "idle",
+          "description": "Runs the freshly trained model on the test image.",
+          "payload": {
+            "params": {
+              "model_path": "models/yolo11n.pt",
+              "confidence": 0.25,
+              "iou": 0.7,
+              "image_size": 640,
+              "class_ids": "2"
+            }
+          }
+        }
+      },
+      {
+        "id": "shapes-e2e-gradcam",
+        "type": "yolo-gradcam",
+        "position": {
+          "x": 1296.2251406420569,
+          "y": 742.5740162061687
+        },
+        "data": {
+          "label": "Explain Shapes Detection",
+          "status": "idle",
+          "description": "Visualises the detector focus with Grad-CAM.",
+          "payload": {
+            "params": {
+              "model_path": "models/yolo11n.pt",
+              "method": "GradCAM",
+              "confidence": 0.2,
+              "target_layers": "",
+              "target_class_ids": ""
+            }
+          }
+        }
+      },
+      {
+        "id": "shapes-e2e-evaluation",
+        "type": "detection-evaluation",
+        "position": {
+          "x": 861.7526256716376,
+          "y": 1020.6335205272867
+        },
+        "data": {
+          "label": "Evaluate Shapes Model",
+          "status": "idle",
+          "description": "Runs the trained model against the dataset validation split.",
+          "payload": {
+            "params": {
+              "confidence_threshold": 0.25,
+              "iou_threshold": 0.5,
+              "nms_iou_threshold": 0.7,
+              "image_size": 640
+            }
+          }
+        }
+      },
+      {
+        "id": "shapes-e2e-classification-evaluation",
+        "type": "classification-evaluation",
+        "position": {
+          "x": 370.502364843746,
+          "y": 911.083564450621
+        },
+        "data": {
+          "label": "Classify Shapes Test Result",
+          "status": "idle",
+          "description": "Compares the trained YOLO prediction with the Test Image labels.",
+          "payload": {
+            "evaluation_input_mode": "yolo",
+            "params": {
+              "confidence_threshold": 0.25,
+              "iou_threshold": 0.5,
+              "nms_iou_threshold": 0.7,
+              "image_size": 640
+            }
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "shapes-e2e-images-dataset",
+        "source": "shapes-e2e-images",
+        "sourceHandle": "images",
+        "target": "shapes-e2e-dataset",
+        "targetHandle": "images",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-dataset-train",
+        "source": "shapes-e2e-dataset",
+        "sourceHandle": "dataset",
+        "target": "shapes-e2e-train",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-train-detect",
+        "source": "shapes-e2e-train",
+        "target": "shapes-e2e-detect",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-image-detect",
+        "source": "shapes-e2e-test-image",
+        "sourceHandle": "img",
+        "target": "shapes-e2e-detect",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-train-gradcam",
+        "source": "shapes-e2e-train",
+        "target": "shapes-e2e-gradcam",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-image-gradcam",
+        "source": "shapes-e2e-test-image",
+        "sourceHandle": "img",
+        "target": "shapes-e2e-gradcam",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-dataset-evaluation",
+        "source": "shapes-e2e-dataset",
+        "sourceHandle": "dataset",
+        "target": "shapes-e2e-evaluation",
+        "targetHandle": "dataset",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-train-evaluation",
+        "source": "shapes-e2e-train",
+        "target": "shapes-e2e-evaluation",
+        "targetHandle": "model",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-dataset-classification-evaluation",
+        "source": "shapes-e2e-dataset",
+        "sourceHandle": "dataset",
+        "target": "shapes-e2e-classification-evaluation",
+        "targetHandle": "dataset",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-train-classification-evaluation",
+        "source": "shapes-e2e-train",
+        "target": "shapes-e2e-classification-evaluation",
+        "targetHandle": "model",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-image-classification-evaluation",
+        "source": "shapes-e2e-test-image",
+        "sourceHandle": "img",
+        "target": "shapes-e2e-classification-evaluation",
+        "targetHandle": "image",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      }
+    ]
+  },
+  {
+    "version": 1,
+    "nodes": [
+      {
+        "id": "shapes-e2e-images",
+        "type": "multi-image-input",
+        "position": {
+          "x": 9.76844823711042,
+          "y": 628.8330730278129
+        },
+        "data": {
+          "label": "Shapes Dataset Images",
+          "status": "idle",
+          "description": "9 preloaded annotated images: circle, triangle, square.",
+          "payload": {
+            "dataset_images": [
+              {
+                "name": "multi_000.jpg",
+                "path": "/static/samples/shapes-yolo/multi_000.jpg",
+                "url": "/static/samples/shapes-yolo/multi_000.jpg",
+                "width": 640,
+                "height": 640
+              },
+              {
+                "name": "multi_001.jpg",
+                "path": "/static/samples/shapes-yolo/multi_001.jpg",
+                "url": "/static/samples/shapes-yolo/multi_001.jpg",
+                "width": 640,
+                "height": 640
+              },
+              {
+                "name": "multi_002.jpg",
+                "path": "/static/samples/shapes-yolo/multi_002.jpg",
+                "url": "/static/samples/shapes-yolo/multi_002.jpg",
+                "width": 640,
+                "height": 640
+              },
+              {
+                "name": "multi_003.jpg",
+                "path": "/static/samples/shapes-yolo/multi_003.jpg",
+                "url": "/static/samples/shapes-yolo/multi_003.jpg",
+                "width": 640,
+                "height": 640
+              },
+              {
+                "name": "multi_004.jpg",
+                "path": "/static/samples/shapes-yolo/multi_004.jpg",
+                "url": "/static/samples/shapes-yolo/multi_004.jpg",
+                "width": 640,
+                "height": 640
+              },
+              {
+                "name": "multi_005.jpg",
+                "path": "/static/samples/shapes-yolo/multi_005.jpg",
+                "url": "/static/samples/shapes-yolo/multi_005.jpg",
+                "width": 640,
+                "height": 640
+              },
+              {
+                "name": "circle_000.jpg",
+                "path": "/static/samples/shapes-yolo/circle_000.jpg",
+                "url": "/static/samples/shapes-yolo/circle_000.jpg",
+                "width": 640,
+                "height": 640
+              },
+              {
+                "name": "triangle_000.jpg",
+                "path": "/static/samples/shapes-yolo/triangle_000.jpg",
+                "url": "/static/samples/shapes-yolo/triangle_000.jpg",
+                "width": 640,
+                "height": 640
+              },
+              {
+                "name": "square_000.jpg",
+                "path": "/static/samples/shapes-yolo/square_000.jpg",
+                "url": "/static/samples/shapes-yolo/square_000.jpg",
+                "width": 640,
+                "height": 640
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "shapes-e2e-dataset",
+        "type": "yolo-dataset",
+        "position": {
+          "x": 372.4718939131526,
+          "y": 177.86517316767072
+        },
+        "data": {
+          "label": "Build Shapes Dataset",
+          "status": "idle",
+          "description": "Bounding boxes are preloaded from the bundled sample labels.",
+          "payload": {
+            "class_names": "circle, triangle, square",
+            "annotations_by_image": {
+              "/static/samples/shapes-yolo/multi_000.jpg": [
+                {
+                  "class_id": 1,
+                  "x": 0.125781,
+                  "y": 0.652344,
+                  "width": 0.25,
+                  "height": 0.25
+                },
+                {
+                  "class_id": 0,
+                  "x": 0.182032,
+                  "y": 0.017969,
+                  "width": 0.229687,
+                  "height": 0.229687
+                }
+              ],
+              "/static/samples/shapes-yolo/multi_001.jpg": [
+                {
+                  "class_id": 2,
+                  "x": 0.139844,
+                  "y": 0.132031,
+                  "width": 0.317188,
+                  "height": 0.317188
+                },
+                {
+                  "class_id": 0,
+                  "x": 0.663282,
+                  "y": 0.074219,
+                  "width": 0.195312,
+                  "height": 0.195312
+                }
+              ],
+              "/static/samples/shapes-yolo/multi_002.jpg": [
+                {
+                  "class_id": 2,
+                  "x": 0.580469,
+                  "y": 0.507031,
+                  "width": 0.298438,
+                  "height": 0.298438
+                },
+                {
+                  "class_id": 1,
+                  "x": 0.197657,
+                  "y": 0.678906,
+                  "width": 0.198437,
+                  "height": 0.173437
+                }
+              ],
+              "/static/samples/shapes-yolo/multi_003.jpg": [
+                {
+                  "class_id": 2,
+                  "x": 0.303906,
+                  "y": 0.385157,
+                  "width": 0.235937,
+                  "height": 0.235937
+                },
+                {
+                  "class_id": 0,
+                  "x": 0.567968,
+                  "y": 0.480468,
+                  "width": 0.176563,
+                  "height": 0.176563
+                },
+                {
+                  "class_id": 1,
+                  "x": 0.594531,
+                  "y": 0.214844,
+                  "width": 0.195312,
+                  "height": 0.226562
+                }
+              ],
+              "/static/samples/shapes-yolo/multi_004.jpg": [
+                {
+                  "class_id": 1,
+                  "x": 0.446094,
+                  "y": 0.152343,
+                  "width": 0.276562,
+                  "height": 0.317188
+                },
+                {
+                  "class_id": 0,
+                  "x": 0.561719,
+                  "y": 0.486718,
+                  "width": 0.273438,
+                  "height": 0.273438
+                }
+              ],
+              "/static/samples/shapes-yolo/multi_005.jpg": [
+                {
+                  "class_id": 2,
+                  "x": 0.699219,
+                  "y": 0.142969,
+                  "width": 0.189062,
+                  "height": 0.189062
+                },
+                {
+                  "class_id": 0,
+                  "x": 0.603907,
+                  "y": 0.439844,
+                  "width": 0.232813,
+                  "height": 0.232813
+                }
+              ],
+              "/static/samples/shapes-yolo/circle_000.jpg": [
+                {
+                  "class_id": 0,
+                  "x": 0.316406,
+                  "y": 0.547656,
+                  "width": 0.317188,
+                  "height": 0.317188
+                }
+              ],
+              "/static/samples/shapes-yolo/triangle_000.jpg": [
+                {
+                  "class_id": 1,
+                  "x": 0.391406,
+                  "y": 0.444531,
+                  "width": 0.376563,
+                  "height": 0.340625
+                }
+              ],
+              "/static/samples/shapes-yolo/square_000.jpg": [
+                {
+                  "class_id": 2,
+                  "x": 0.269532,
+                  "y": 0.100782,
+                  "width": 0.345313,
+                  "height": 0.345313
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": "shapes-e2e-train",
+        "type": "yolo-train",
+        "position": {
+          "x": 860,
+          "y": 70
+        },
+        "data": {
+          "label": "Train Shapes YOLO",
+          "status": "idle",
+          "description": "Fine-tunes the selected base model for 10 epochs on the annotated sample images.",
+          "payload": {
+            "params": {
+              "model_path": "models/yolo11n.pt",
+              "epochs": 10,
+              "image_size": 640,
+              "batch": 4
+            }
+          }
+        }
+      },
+      {
+        "id": "shapes-e2e-test-image",
+        "type": "image-input",
+        "position": {
+          "x": 862.4149873961676,
+          "y": 446.7992177263343
+        },
+        "data": {
+          "label": "Image Input",
+          "status": "idle",
+          "description": "Preloaded shapes image for inference and XAI.",
+          "payload": {
+            "name": "multi_003.jpg",
+            "path": "/static/samples/shapes-yolo/multi_003.jpg",
+            "url": "/static/samples/shapes-yolo/multi_003.jpg",
+            "result_image_url": "/static/samples/shapes-yolo/multi_003.jpg",
+            "width": 640,
+            "height": 640
+          }
+        }
+      },
+      {
+        "id": "shapes-e2e-detect",
+        "type": "yolo-detect",
+        "position": {
+          "x": 1294.0626130478465,
+          "y": 216.50732747724965
+        },
+        "data": {
+          "label": "Detect Shapes",
+          "status": "idle",
+          "description": "Runs the freshly trained model on the test image.",
+          "payload": {
+            "params": {
+              "model_path": "models/yolo11n.pt",
+              "confidence": 0.25,
+              "iou": 0.7,
+              "image_size": 640,
+              "class_ids": "2"
+            }
+          }
+        }
+      },
+      {
+        "id": "shapes-e2e-gradcam",
+        "type": "yolo-gradcam",
+        "position": {
+          "x": 1296.2251406420569,
+          "y": 742.5740162061687
+        },
+        "data": {
+          "label": "Explain Shapes Detection",
+          "status": "idle",
+          "description": "Visualises the detector focus with Grad-CAM.",
+          "payload": {
+            "params": {
+              "model_path": "models/yolo11n.pt",
+              "method": "GradCAM",
+              "confidence": 0.2,
+              "target_layers": "",
+              "target_class_ids": ""
+            }
+          }
+        }
+      },
+      {
+        "id": "shapes-e2e-evaluation",
+        "type": "detection-evaluation",
+        "position": {
+          "x": 861.7526256716376,
+          "y": 1020.6335205272867
+        },
+        "data": {
+          "label": "Evaluate Shapes Model",
+          "status": "idle",
+          "description": "Runs the trained model against the dataset validation split.",
+          "payload": {
+            "params": {
+              "confidence_threshold": 0.25,
+              "iou_threshold": 0.5,
+              "nms_iou_threshold": 0.7,
+              "image_size": 640
+            }
+          }
+        }
+      },
+      {
+        "id": "shapes-e2e-classification-evaluation",
+        "type": "classification-evaluation",
+        "position": {
+          "x": 370.502364843746,
+          "y": 911.083564450621
+        },
+        "data": {
+          "label": "Classify Shapes Test Result",
+          "status": "idle",
+          "description": "Compares the trained YOLO prediction with the Test Image labels.",
+          "payload": {
+            "evaluation_input_mode": "yolo",
+            "params": {
+              "confidence_threshold": 0.25,
+              "iou_threshold": 0.5,
+              "nms_iou_threshold": 0.7,
+              "image_size": 640
+            }
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "shapes-e2e-images-dataset",
+        "source": "shapes-e2e-images",
+        "sourceHandle": "images",
+        "target": "shapes-e2e-dataset",
+        "targetHandle": "images",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-dataset-train",
+        "source": "shapes-e2e-dataset",
+        "sourceHandle": "dataset",
+        "target": "shapes-e2e-train",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-train-detect",
+        "source": "shapes-e2e-train",
+        "target": "shapes-e2e-detect",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-image-detect",
+        "source": "shapes-e2e-test-image",
+        "sourceHandle": "img",
+        "target": "shapes-e2e-detect",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-train-gradcam",
+        "source": "shapes-e2e-train",
+        "target": "shapes-e2e-gradcam",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-image-gradcam",
+        "source": "shapes-e2e-test-image",
+        "sourceHandle": "img",
+        "target": "shapes-e2e-gradcam",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-dataset-evaluation",
+        "source": "shapes-e2e-dataset",
+        "sourceHandle": "dataset",
+        "target": "shapes-e2e-evaluation",
+        "targetHandle": "dataset",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-train-evaluation",
+        "source": "shapes-e2e-train",
+        "target": "shapes-e2e-evaluation",
+        "targetHandle": "model",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-dataset-classification-evaluation",
+        "source": "shapes-e2e-dataset",
+        "sourceHandle": "dataset",
+        "target": "shapes-e2e-classification-evaluation",
+        "targetHandle": "dataset",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-train-classification-evaluation",
+        "source": "shapes-e2e-train",
+        "target": "shapes-e2e-classification-evaluation",
+        "targetHandle": "model",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      },
+      {
+        "id": "shapes-e2e-image-classification-evaluation",
+        "source": "shapes-e2e-test-image",
+        "sourceHandle": "img",
+        "target": "shapes-e2e-classification-evaluation",
+        "targetHandle": "image",
+        "type": "smoothstep",
+        "style": {
+          "strokeWidth": 2,
+          "stroke": "#22d3ee"
+        }
+      }
+    ]
+  }
+]
