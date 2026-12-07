@@ -183,7 +183,8 @@ def test_a_new_answer_never_overwrites_criteria_and_warns_about_missing_nodes(en
     assert replaced["criteria"][0] == kept
     assert brief(replaced["criteria"][1:]) == [("mask", "iou", "otsu", 0), ("structure", "structure", None, 0)]
     assert sum(item["weight"] for item in replaced["criteria"]) == 100
-    assert replaced["warnings"] == ["เกณฑ์ mine: เฉลยไม่มีโหนด homography-align แล้ว"]
+    assert replaced["warnings"] == [
+        "เกณฑ์ mine: เฉลยไม่มีโหนด homography-align แล้ว งานที่มีโหนดชนิดนี้จะตรวจไม่สำเร็จ"]
 
 
 def yolo_pipeline() -> dict:
@@ -473,6 +474,31 @@ def test_publishing_is_blocked_by_a_zero_or_missing_reference_that_weighs(env, t
     finish_reference(env, {"map": 0.4}, GOOD_EVAL)  # the answer now reaches a value
     assert blockers(env) == [[], []]
     assert env["login"]("a").post(status_url, json={"status": "published"}).status_code == 200
+
+
+@pytest.mark.parametrize("kind, metric, node_type", [
+    ("mask", "iou", "otsu"), ("align", "corner_px", "affine-align"),  # image nodes cannot be in a Lab answer
+    ("count", "count_pct", "orb"), ("higher", "ratio", "ssim"),
+])
+def test_a_weighted_criterion_whose_node_left_the_answer_blocks_publishing(env, kind, metric, node_type):
+    status_url = f"/api/courses/{env['course']}/status"
+    assert env["login"]("a").post(status_url, json={"status": "draft"}).status_code == 200
+    with_answer(env, pipeline(node("gone", node_type), extra_edges=[edge("img", "gone")]))
+    lost = criterion(id="lost", kind=kind, metric=metric, node_type=node_type, weight=70)
+    kept = criterion(id="shape", kind="structure", metric="structure", node_type=None, weight=30)
+    assert update(env, criteria=[lost, kept]).status_code == 200
+    assert blockers(env) == [[], []]
+
+    with_answer(env, pipeline())  # the answer has not been run
+
+    assert row(env).reference_status != "done"
+    assert blockers(env) == [[courses.ZERO_REFERENCE_BLOCKER]] * 2
+    assert env["login"]("a").post(status_url, json={"status": "published"}).status_code == 409
+    assert any(text.startswith("เกณฑ์ lost:") for text in view(env).json()["warnings"])
+
+    assert update(env, criteria=[{**lost, "weight": 0}, {**kept, "weight": 100}]).status_code == 200
+    assert blockers(env) == [[], []]
+    assert not any(text.startswith("เกณฑ์") for text in view(env).json()["warnings"])
 
 
 def test_a_learner_never_sees_the_zero_reference_blocker_or_warning(env):

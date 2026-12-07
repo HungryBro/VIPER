@@ -413,10 +413,23 @@ def _reference_outputs(activity: LessonActivity) -> list[ReferenceOutput]:
     return outputs
 
 
+def _lost_node_criteria(activity: LessonActivity) -> list[dict]:
+    """Weighted answer criteria whose node type the answer no longer has. Known from the answer
+    itself, run or not. The warnings and the publish blocker both read this."""
+    if not _has_answer(activity):
+        return []  # courses.ANSWER_MISSING_BLOCKER speaks for these
+    types = {node["type"] for node in activity.answer_workflow["nodes"]}
+    return [
+        item for item in _criteria(activity)
+        if item["weight"] > 0 and item["source"] == "answer" and item["kind"] != "structure"
+        and item["node_type"] not in types
+    ]
+
+
 def _warnings(activity: LessonActivity) -> list[str]:
     """Types of hidden answer nodes that learners cannot add, so cannot rebuild the answer,
-    then one message for each criterion whose node is gone from the answer, or whose reference
-    value from the answer run is 0 or missing."""
+    then one message for each weighted criterion whose node is gone from the answer, or whose
+    reference value from the answer run is 0 or missing."""
     allowed = set(_allowed_types(activity))
     hidden = sorted(
         {
@@ -430,13 +443,16 @@ def _warnings(activity: LessonActivity) -> list[str]:
     from .. import grading  # late: it imports this router
 
     types = {node["type"] for node in activity.answer_workflow["nodes"]}
+    lost = {item["id"] for item in _lost_node_criteria(activity)}
     messages = []
     for item in _criteria(activity):
         if item["source"] != "answer" or item["node_type"] is None:
             continue
-        if item["node_type"] not in types:
-            messages.append(f"เกณฑ์ {item['id']}: เฉลยไม่มีโหนด {item['node_type']} แล้ว")
-        elif activity.reference_status == "done":
+        if item["id"] in lost:
+            # bbox is not graded yet (it scores 0), so it makes no run fail.
+            effect = "" if item["kind"] in SECOND_ROUND_KINDS else " งานที่มีโหนดชนิดนี้จะตรวจไม่สำเร็จ"
+            messages.append(f"เกณฑ์ {item['id']}: เฉลยไม่มีโหนด {item['node_type']} แล้ว{effect}")
+        elif item["node_type"] in types and activity.reference_status == "done":
             problem = grading.reference_problem(item, activity.answer_workflow, activity.reference_results)
             if problem:
                 messages.append(f"เกณฑ์ {item['id']}: {problem}")

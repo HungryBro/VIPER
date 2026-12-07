@@ -189,26 +189,25 @@ def _courses_missing_answers(db: Session, course_ids: list[int]) -> set[int]:
     }
 
 
-ZERO_REFERENCE_BLOCKER = "มี Lab ที่เกณฑ์ใช้ค่าอ้างอิงเป็น 0 หรือไม่มีค่าอ้างอิง คะแนนข้อนั้นเชื่อถือไม่ได้หรือตรวจงานไม่สำเร็จ"
+ZERO_REFERENCE_BLOCKER = "มี Lab ที่เกณฑ์ใช้ค่าอ้างอิงเป็น 0 หรือเฉลยไม่มีค่าหรือโหนดของเกณฑ์ คะแนนข้อนั้นเชื่อถือไม่ได้หรือตรวจงานไม่สำเร็จ"
 
 
 def _courses_zero_references(db: Session, course_ids: list[int]) -> set[int]:
-    """Courses with a Lab whose weighted criterion has a 0 or missing value from the answer run."""
+    """Courses with a Lab whose weighted criterion has lost its node from the answer, or has a 0 or
+    missing value from the answer run."""
     from .. import grading  # late: both import this router
-    from .lesson_activities import _criteria
+    from .lesson_activities import _criteria, _lost_node_criteria
 
     rows = db.execute(
         select(Lesson.course_id, LessonActivity)
         .join(LessonActivity, LessonActivity.lesson_id == Lesson.id)
-        .where(
-            Lesson.course_id.in_(course_ids), Lesson.deleted_at.is_(None), LessonActivity.deleted_at.is_(None),
-            LessonActivity.reference_status == "done",
-        )
+        .where(Lesson.course_id.in_(course_ids), Lesson.deleted_at.is_(None), LessonActivity.deleted_at.is_(None))
     )
     return {
         course_id
         for course_id, activity in rows
-        if any(
+        if _lost_node_criteria(activity)
+        or activity.reference_status == "done" and any(
             item["weight"] > 0 and item["source"] == "answer"
             and grading.reference_problem(item, activity.answer_workflow, activity.reference_results)
             for item in _criteria(activity)
