@@ -422,9 +422,12 @@ def test_the_zero_reference_warning_gives_the_real_mark_of_a_custom_strictness()
 def test_the_missing_reference_warning_matches_what_grading_does():
     warning, mark = zero_case("higher", "ratio", "yolo-train", {})
 
-    assert "ตรวจไม่สำเร็จ" in warning
+    assert "ตรวจไม่สำเร็จ" in warning and "น้ำหนัก" not in warning
     with pytest.raises(grading.GradingError):
         mark({"map": 0.5})
+    warning, mark = zero_case("higher", "ratio", "yolo-train", {}, weight=0)
+    assert "ถ้าตั้งน้ำหนักมากกว่า 0 งานที่มีโหนดชนิดนี้จะตรวจไม่สำเร็จ" in warning
+    assert mark({"map": 0.5}) == 0
 
 
 def finish_reference(env, train: dict, evaluation: dict) -> None:

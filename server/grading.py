@@ -2,7 +2,8 @@
 
 Pure: no endpoint, no database, nothing written. A learner whose work cannot be scored gets 0
 with a reason; a reference or target that cannot be used raises GradingError, because that is
-not the learner's fault and must not turn into a mark. No message carries a server path.
+not the learner's fault and must not turn into a mark (a criterion of weight 0 marks nothing, so
+it only gets the reason). No message carries a server path.
 """
 import math
 from collections import Counter
@@ -272,8 +273,9 @@ def reference_problem(criterion: dict, answer_workflow, reference) -> Optional[s
         node = _reference_node(criterion, answer_workflow, reference)
         value = read(node.get("metrics") or {}, criterion["node_type"])
     except (GradingError, _Unscored):
-        # grade() raises GradingError for any learner who has this node type.
-        return f"เฉลยไม่มีค่าอ้างอิงของเกณฑ์นี้ งานที่มีโหนดชนิดนี้จะตรวจไม่สำเร็จ {_FIX_REFERENCE}"
+        # grade() raises GradingError for a learner who has this node type, if the criterion weighs.
+        when = "" if criterion["weight"] else "ถ้าตั้งน้ำหนักมากกว่า 0 "
+        return f"เฉลยไม่มีค่าอ้างอิงของเกณฑ์นี้ {when}งานที่มีโหนดชนิดนี้จะตรวจไม่สำเร็จ {_FIX_REFERENCE}"
     if value != 0:
         return None
     if criterion["metric"] == "count_pct":
@@ -370,16 +372,22 @@ def _grade_one(criterion: dict, structure, answer_workflow, outputs, reference, 
     if not found:
         result["reason"] = f"ไม่พบโหนด {criterion['node_type']} ในงาน"
         return result
-    score = _scorer(criterion, answer_workflow, reference, open_target)
     best, reason = None, None
-    for output in found:
-        try:
-            scored = score(output)
-        except _Unscored as exc:
-            reason = str(exc)
-            continue
-        if best is None or scored[0] > best[0]:
-            best = scored
+    try:
+        score = _scorer(criterion, answer_workflow, reference, open_target)
+        for output in found:
+            try:
+                scored = score(output)
+            except _Unscored as exc:
+                reason = str(exc)
+                continue
+            if best is None or scored[0] > best[0]:
+                best = scored
+    except GradingError as exc:
+        if criterion["weight"]:
+            raise
+        result["reason"] = str(exc)
+        return result
     if best is None:
         result["reason"] = reason
     else:

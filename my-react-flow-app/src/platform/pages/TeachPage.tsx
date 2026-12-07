@@ -634,7 +634,7 @@ function CourseStatusPanel({ course, onChange }: { course: Course; onChange: (ne
       {published && unmet.length > 0 && (
         <div className="validation-message" role="status">
           <span>
-            คอร์สนี้เผยแพร่อยู่แต่ไม่ผ่านเงื่อนไขแล้ว: {unmet.join(' · ')} ผู้เรียนจะเห็นคอร์สที่ไม่มีเนื้อหา
+            คอร์สนี้เผยแพร่อยู่แต่ไม่ผ่านเงื่อนไขแล้ว: {unmet.join(' · ')} ผู้เรียนยังเข้าคอร์สนี้ได้ ควรแก้ให้ผ่าน
           </span>
         </div>
       )}

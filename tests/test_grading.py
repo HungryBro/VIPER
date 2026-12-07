@@ -10,6 +10,7 @@ import pytest
 
 from server import grading, utils_io
 from server.grading import GradingError, grade, structure_pct
+from server.routers.submissions import _learner_criterion
 from server.workflow_runner import NodeOutput
 
 H = [[1.0, 0.0, 5.0], [0.0, 1.0, -3.0], [0.0, 0.0, 1.0]]
@@ -217,6 +218,44 @@ def test_a_reference_or_target_that_cannot_be_used_is_an_error_without_a_path(st
     with pytest.raises(GradingError) as error:
         run([item], learner, target=str(storage / "gone.png"))
     assert str(storage) not in str(error.value)
+
+
+def broken_beside_a_good_one(weight):
+    """A mAP criterion the answer has no value for, beside a keypoint count that is right."""
+    return run(
+        [criterion("higher", "ratio", "yolo-train", weight=weight),
+         criterion("count", "count_pct", "sift", weight=100 - weight)],
+        [NodeOutput("yolo-train", metrics={"map": 0.5}), NodeOutput("sift", metrics={"num_keypoints": 40})],
+        answer=graph("yolo-train", "sift"),
+        reference={"nodes": {**kept("yolo-train")["nodes"],
+                             **kept("sift", {"num_keypoints": 40}, node_id="n1")["nodes"]}},
+    )
+
+
+def test_a_criterion_of_weight_0_without_a_reference_does_not_stop_the_grading():
+    result = broken_beside_a_good_one(0)
+
+    assert (result["total_pct"], result["result_pct"]) == (100, 100)
+    assert (only(result)["pct"], only(result)["reason"]) == (0, grading.NO_REFERENCE)
+    # all a learner is sent of it
+    assert _learner_criterion(only(result)).model_dump() == {
+        "id": "c-higher", "kind": "higher", "weight": 0, "pct": 0.0, "raw": None,
+        "reason": grading.NO_REFERENCE, "warning": None,
+    }
+
+
+def test_a_criterion_that_weighs_without_a_reference_is_still_an_error():
+    with pytest.raises(GradingError):
+        broken_beside_a_good_one(1)
+
+
+def test_a_target_of_weight_0_that_cannot_be_opened_gives_the_reason(storage):
+    image = picture(storage, "image.png", gray())
+    item = criterion("image", "psnr", "clahe", weight=0, source="target_file", target_asset_id=7)
+
+    result = only(run([item], [NodeOutput("clahe", image, image)], target=str(storage / "gone.png")))
+
+    assert (result["pct"], result["reason"]) == (0, grading.BAD_TARGET)
 
 
 def test_a_learner_file_that_cannot_be_read_gives_no_path(storage):
