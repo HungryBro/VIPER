@@ -384,8 +384,8 @@ def _grade_one(criterion: dict, structure, answer_workflow, outputs, reference, 
             if best is None or scored[0] > best[0]:
                 best = scored
     except GradingError as exc:
-        if criterion["weight"]:
-            raise
+        if criterion["weight"]:  # the manager has to know which one (grading_runner.CRITERIA_FAILURE)
+            raise GradingError(f"เกณฑ์ {criterion['id']}: {exc}") from exc
         result["reason"] = str(exc)
         return result
     if best is None:

@@ -502,7 +502,7 @@ def test_over_time_is_failed_and_says_the_minutes(lab, queued_reference_runs, mo
     assert row.structure_pct == 25
 
 
-def test_a_node_that_fails_is_named_and_a_broken_reference_is_the_systems_fault(lab, queued_reference_runs, inline):
+def test_a_node_that_fails_is_named_and_a_broken_reference_is_the_criterions_fault(lab, queued_reference_runs, inline):
     setup(lab, queued_reference_runs)
     save_draft(lab, [node("mine", "sift")])  # sift with no picture
     broken = submit(lab).json()["id"]
@@ -515,7 +515,57 @@ def test_a_node_that_fails_is_named_and_a_broken_reference_is_the_systems_fault(
         db.scalar(select(LessonActivity)).reference_results = None
         db.commit()
     grade_all()
-    assert view(lab, good).json()["failure_reason"] == grading_runner.SYSTEM_FAILURE
+    assert view(lab, good).json()["failure_reason"] == submission_routes.CRITERIA_FAILURE_FOR_LEARNER
+
+
+def forget_reference(lab, **changes) -> None:
+    with Session(lab["engine"]) as db:
+        activity = db.scalar(select(LessonActivity))
+        activity.reference_results = None
+        for key, value in changes.items():
+            setattr(activity, key, value)
+        db.commit()
+
+
+def test_only_the_manager_is_told_which_criterion_could_not_be_graded(lab, queued_reference_runs, inline):
+    setup(lab, queued_reference_runs)
+    submission_id = hand_in(lab)
+    [item_id] = [item["id"] for item in lab["login"]("a").get(base(lab)).json()["criteria"] if item["weight"]]
+    forget_reference(lab)
+    grade_all()
+
+    reason = view(lab, submission_id, "a").json()["failure_reason"]
+    assert reason == f"{grading_runner.CRITERIA_FAILURE} เกณฑ์ {item_id}: {grading.NO_REFERENCE}"
+
+    mine_url = f"/api/lessons/{lab['lesson']}/submissions/mine"
+    for stored_reason in (reason, f"{grading_runner.CRITERIA_FAILURE} เกณฑ์ {item_id}: {grading.BAD_TARGET}"):
+        set_row(lab, submission_id, failure_reason=stored_reason)
+        one = view(lab, submission_id)
+        mine = lab["login"]("learner").get(mine_url)
+        everyone = listing(lab, "learner")
+        assert (one.status_code, mine.status_code, everyone.status_code) == (200, 200, 403)
+        told = (one.json()["failure_reason"], mine.json()["submissions"][0]["failure_reason"])
+        assert told == (submission_routes.CRITERIA_FAILURE_FOR_LEARNER,) * 2
+        for response in (one, mine, everyone):
+            for secret in (item_id, grading.NO_REFERENCE, grading.BAD_TARGET, grading_runner.CRITERIA_FAILURE):
+                assert secret not in response.text, secret
+
+
+@pytest.mark.parametrize("cause", ["crash", "answer still running"])
+def test_any_other_failure_is_still_the_systems_fault(lab, queued_reference_runs, inline, monkeypatch, cause):
+    setup(lab, queued_reference_runs)
+    submission_id = hand_in(lab)
+    if cause == "crash":
+        def crash(**kwargs):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(grading, "grade", crash)
+    else:
+        forget_reference(lab, reference_status="pending")
+    grade_all()
+
+    assert view(lab, submission_id, "a").json()["failure_reason"] == grading_runner.SYSTEM_FAILURE
+    assert view(lab, submission_id).json()["failure_reason"] == "ระบบตรวจขัดข้อง กรุณาส่งใหม่อีกครั้ง"
 
 
 def test_a_restart_puts_running_work_back_in_the_queue(lab, queued_reference_runs, queued_gradings, inline):

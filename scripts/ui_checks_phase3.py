@@ -843,7 +843,7 @@ with sync_playwright() as p:
     ok("T10a เลือกดูครั้งก่อนจากประวัติได้", "คะแนน 8/10" in result.inner_text())
     send.click(); pg.wait_for_timeout(700)
     pg.evaluate("Object.assign(window.__subs[0], { status: 'failed', structurePct: null, failureReason: 'ใช้เวลาตรวจเกิน 5 นาที' })"); pg.wait_for_timeout(3500)
-    ok("T10a failed แสดงข้อความและเหตุผล", "ตรวจไม่สำเร็จ กรุณาส่งใหม่อีกครั้ง" in result.inner_text() and "ใช้เวลาตรวจเกิน 5 นาที" in result.inner_text(), result.inner_text())
+    ok("T10a failed แสดงข้อความและเหตุผล", "ตรวจไม่สำเร็จ" in result.inner_text() and "ใช้เวลาตรวจเกิน 5 นาที" in result.inner_text(), result.inner_text())
     pg.evaluate("Object.assign(window.__subs[1], { overridden: true, score: 6 })")
     send.click(); pg.wait_for_timeout(700)
     history.nth(2).get_by_role("button").click(); pg.wait_for_timeout(300)

@@ -51,6 +51,7 @@ _LEARNER_WARNINGS = (grading.RESIZED_PICTURE, grading.RESIZED_MASK)
 # grading.py names the node type it looked for, which may be a hidden node of the answer.
 MISSING_NODE = "ไม่พบโหนดผลลัพธ์ที่เกณฑ์นี้ตรวจ"
 REFERENCE_NOT_READY = "ระบบยังเตรียมผลของเฉลยไม่เสร็จ"
+CRITERIA_FAILURE_FOR_LEARNER = "ผู้สอนต้องแก้เกณฑ์ของบทนี้ก่อน ส่งใหม่ตอนนี้จะตรวจไม่สำเร็จเหมือนเดิม"
 
 
 def _not_found() -> HTTPException:
@@ -105,8 +106,17 @@ def _learner_criterion(item: dict) -> SubmissionCriterionResult:
     )
 
 
-def _learner_view(db: Session, row: Submission, *, all_criteria: bool = False) -> SubmissionView:
-    """all_criteria is for the manager's view only: a learner is told nothing of a criterion of weight 0."""
+def _learner_failure(reason: str | None) -> str | None:
+    if reason and reason.startswith(grading_runner.CRITERIA_FAILURE):
+        return CRITERIA_FAILURE_FOR_LEARNER
+    if reason == grading_runner.SYSTEM_FAILURE:
+        return f"{reason} กรุณาส่งใหม่อีกครั้ง"
+    return reason
+
+
+def _learner_view(db: Session, row: Submission, *, manager: bool = False) -> SubmissionView:
+    """manager is for _detail_view only: a learner is told nothing of a criterion of weight 0,
+    nor which criterion could not be graded."""
     activity = db.get(LessonActivity, row.activity_id)
     return SubmissionView(
         id=row.id, lesson_id=row.lesson_id, activity_version=row.activity_version, status=row.status,
@@ -116,14 +126,15 @@ def _learner_view(db: Session, row: Submission, *, all_criteria: bool = False) -
         best_score=_best_score(db, row.activity_id, row.user_id),
         criteria=[
             _learner_criterion(item) for item in (row.feedback or {}).get("criteria", [])
-            if all_criteria or item["weight"]
+            if manager or item["weight"]
         ],
-        failure_reason=row.failure_reason, created_at=row.created_at, graded_at=row.graded_at,
+        failure_reason=row.failure_reason if manager else _learner_failure(row.failure_reason),
+        created_at=row.created_at, graded_at=row.graded_at,
     )
 
 
 def _detail_view(db: Session, row: Submission) -> SubmissionDetail:
-    base = _learner_view(db, row, all_criteria=True).model_dump(exclude={"role"})
+    base = _learner_view(db, row, manager=True).model_dump(exclude={"role"})
     return SubmissionDetail(
         **base, user_id=row.user_id, user_name=db.get(User, row.user_id).display_name, workflow=row.workflow,
         feedback=row.feedback, auto_score=row.auto_score, override_score=row.override_score,

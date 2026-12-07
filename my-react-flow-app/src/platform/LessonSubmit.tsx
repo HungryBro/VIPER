@@ -116,7 +116,7 @@ export default function LessonSubmit({
           )}
           {shown.status === 'failed' && (
             <div className="lesson-lab-panel-error" role="alert">
-              <strong>ตรวจไม่สำเร็จ กรุณาส่งใหม่อีกครั้ง</strong>
+              <strong>ตรวจไม่สำเร็จ</strong>
               {shown.failureReason && <div>{shown.failureReason}</div>}
             </div>
           )}

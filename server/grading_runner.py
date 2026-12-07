@@ -21,13 +21,15 @@ from .auth import utc_now
 from .models import LessonActivity, LessonAsset, Submission, User
 from .reference_runner import DEFAULT_TIMEOUT_MINUTES, _json_safe, _one_line
 from .routers import detection
-from .routers.lesson_activities import LOCKED, _carry_job_id, _criteria, _has_answer, _starter_workflow
+from .routers.lesson_activities import LOCKED, _carry_job_id, _criteria, _has_answer, _starter_workflow, needs_reference
 
 logger = logging.getLogger(__name__)
 
 # shortcut: todo T11 moves this to the admin settings.
 GRADING_SLOTS = 4
 SYSTEM_FAILURE = "ระบบตรวจขัดข้อง"
+# A reason that starts with this names a criterion: it is the manager's (submissions.py hides it).
+CRITERIA_FAILURE = "ตรวจไม่ได้เพราะเกณฑ์ของบท"
 # How long a child that has answered, or was told to stop, gets before it is forced.
 _EXIT_GRACE_S = 5
 
@@ -184,7 +186,10 @@ def _child(connection, submission_id: int, out_root: str, timeout_s: float) -> N
         outcome = "timeout", None
     except runner.WorkflowError as exc:
         outcome = "failed", _failure_reason(exc)
-    except Exception:  # includes grading.GradingError: not the learner's fault
+    except grading.GradingError as exc:  # not the learner's fault, and handing in again will not help
+        logger.exception("grading submission %s", submission_id)
+        outcome = "failed", f"{CRITERIA_FAILURE} {exc}"
+    except Exception:
         logger.exception("grading submission %s", submission_id)
         outcome = "failed", SYSTEM_FAILURE
     connection.send(outcome)
@@ -211,6 +216,8 @@ def grade_submission(submission_id: int, out_root: str, timeout_s: float) -> dic
             "answer_workflow": activity.answer_workflow,
             "reference": activity.reference_results,
         }
+        # The answer was saved again while this waited: no result of it is not the criteria's fault.
+        rerunning = needs_reference(activity) and activity.reference_status != "done"
 
     # A session per lookup: a long run must not hold a transaction open.
     def resolve_input(reference: str) -> str:
@@ -232,9 +239,13 @@ def grade_submission(submission_id: int, out_root: str, timeout_s: float) -> dic
     outputs = runner.run_graph(
         workflow, out_root=out_root, resolve_input=resolve_input, resolve_model=resolve_model, timeout_s=timeout_s,
     )
-    return _json_safe(grading.grade(
-        **settings, learner_workflow=workflow, outputs=outputs, open_target=open_target
-    ))
+    try:
+        result = grading.grade(**settings, learner_workflow=workflow, outputs=outputs, open_target=open_target)
+    except grading.GradingError as exc:
+        if rerunning:
+            raise RuntimeError("the answer is still being run") from exc
+        raise
+    return _json_safe(result)
 
 
 def _finish(job: _Job, outcome: str, value) -> None:
