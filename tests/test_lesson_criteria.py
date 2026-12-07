@@ -9,10 +9,11 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from server import utils_io
+from server import grading, utils_io
 from server.models import LessonActivity, LessonAsset
 from server.routers import courses
 from server.routers import lesson_activities as activities
+from server.workflow_runner import NodeOutput
 from test_answer_templates import env, png_bytes, sift_with, upload_asset  # noqa: F401 (env is a fixture)
 from test_lesson_activities import base, edge, node, set_answer, make_template, update, view, with_answer
 
@@ -377,6 +378,110 @@ def test_publishing_is_blocked_while_a_criterion_needs_a_missing_answer(env):
     with_answer(env, pipeline())
     assert blockers(env) == [[], []]
     assert env["login"]("a").post(status_url, json={"status": "published"}).status_code == 200
+
+
+# ---- a reference value of 0, or none ----
+
+def zero_case(kind: str, metric: str, node_type: str, reference: dict, **fields):
+    """(criterion, its warning, mark(learner metrics) -> pct) against this answer result."""
+    item = {"id": "k1", "kind": kind, "metric": metric, "node_type": node_type, "source": "answer",
+            "weight": 100, "strictness": "normal", **fields}
+    answer = {"nodes": [node("n", node_type)], "edges": []}
+    kept = {"nodes": {"n": {"type": node_type, "metrics": reference, "files": {}}}}
+
+    def mark(metrics: dict) -> float:
+        return grading.grade(
+            criteria=[item], score_bands=None, max_score=10, answer_workflow=answer, learner_workflow=answer,
+            outputs={"n": NodeOutput(node_type, metrics=metrics)}, reference=kept, open_target=None,
+        )["criteria"][0]["pct"]
+
+    return grading.reference_problem(item, answer, kept), mark
+
+
+@pytest.mark.parametrize("strictness", ["lenient", "normal", "strict"])
+@pytest.mark.parametrize("kind, metric, node_type, key, words, pct_of_half", [
+    ("higher", "ratio", "yolo-train", "map", "งานที่ได้ 0 ก็ได้คะแนนเต็มข้อนี้", 100),
+    ("lower", "ratio", "brisque", "brisque", "งานที่ได้ 0 ก็ได้คะแนนเต็มข้อนี้", 0),
+    ("count", "count_pct", "sift", "num_keypoints", "เฉพาะงานที่ได้ 0 เท่านั้นที่ได้คะแนนเต็มข้อนี้", 0),
+])
+def test_the_zero_reference_warning_matches_the_marks(strictness, kind, metric, node_type, key, words, pct_of_half):
+    warning, mark = zero_case(kind, metric, node_type, {key: 0}, strictness=strictness)
+
+    assert words in warning
+    assert (mark({key: 0}), mark({key: 0.5})) == (100, pct_of_half)
+
+
+def test_the_zero_reference_warning_gives_the_real_mark_of_a_custom_strictness():
+    warning, mark = zero_case("higher", "ratio", "yolo-train", {"map": 0}, strictness="custom",
+                              zero_at=1.0, full_at=1.5)
+
+    assert mark({"map": 0}) == 0
+    assert "งานที่ได้ 0 ก็ได้ 0% ของข้อนี้" in warning
+
+
+def test_the_missing_reference_warning_matches_what_grading_does():
+    warning, mark = zero_case("higher", "ratio", "yolo-train", {})
+
+    assert "ตรวจไม่สำเร็จ" in warning
+    with pytest.raises(grading.GradingError):
+        mark({"map": 0.5})
+
+
+def finish_reference(env, train: dict, evaluation: dict) -> None:
+    with Session(env["engine"]) as db:
+        activity = db.scalar(select(LessonActivity).where(LessonActivity.deleted_at.is_(None)))
+        activity.reference_status = "done"
+        activity.reference_results = {"fingerprint": activities.answer_fingerprint(activity), "nodes": {
+            "train": {"type": "yolo-train", "metrics": train, "files": {}},
+            "eval": {"type": "detection-evaluation", "metrics": evaluation, "files": {}}}}
+        db.commit()
+
+
+def weighted(train: int) -> list[dict]:
+    return [criterion(id=item_id, kind="higher", metric="ratio", node_type=kind, weight=weight)
+            for item_id, kind, weight in (("c-higher", "yolo-train", train),
+                                          ("c-higher-2", "detection-evaluation", 100 - train))]
+
+
+GOOD_EVAL = {"tp": 3, "fp": 1, "fn": 0}
+
+
+@pytest.mark.parametrize("train", [{"map": 0.0}, {}])
+def test_publishing_is_blocked_by_a_zero_or_missing_reference_that_weighs(env, train):
+    status_url = f"/api/courses/{env['course']}/status"
+    assert env["login"]("a").post(status_url, json={"status": "draft"}).status_code == 200
+    with_answer(env, yolo_pipeline())
+    finish_reference(env, train, GOOD_EVAL)
+
+    assert blockers(env) == [[courses.ZERO_REFERENCE_BLOCKER]] * 2
+    refused = env["login"]("a").post(status_url, json={"status": "published"})
+    assert refused.status_code == 409
+    assert refused.json()["detail"]["blockers"] == [courses.ZERO_REFERENCE_BLOCKER]
+
+    assert update(env, criteria=weighted(0)).status_code == 200  # weight 0 does not count
+    assert blockers(env) == [[], []]
+    assert update(env, criteria=weighted(50)).status_code == 200
+    assert blockers(env) == [[courses.ZERO_REFERENCE_BLOCKER]] * 2
+
+    assert update(env, criteria=weighted(0)[1:]).status_code == 200  # criterion removed
+    assert blockers(env) == [[], []]
+    assert update(env, criteria=weighted(50)).status_code == 200
+    finish_reference(env, {"map": 0.4}, GOOD_EVAL)  # the answer now reaches a value
+    assert blockers(env) == [[], []]
+    assert env["login"]("a").post(status_url, json={"status": "published"}).status_code == 200
+
+
+def test_a_learner_never_sees_the_zero_reference_blocker_or_warning(env):
+    with_answer(env, yolo_pipeline())
+    finish_reference(env, {"map": 0.0}, GOOD_EVAL)  # published already: it stays published
+    assert blockers(env) == [[courses.ZERO_REFERENCE_BLOCKER]] * 2
+
+    course = f"/api/courses/{env['course']}"
+    for url in ("/api/courses", course, f"{course}/lessons", base(env)):
+        response = env["login"]("learner").get(url)
+        assert response.status_code == 200, url
+        assert "ค่าอ้างอิง" not in response.text, url
+    assert env["login"]("learner").get(course).json()["publish_blockers"] is None
 
 
 def test_strictness_presets_follow_the_spec_table():

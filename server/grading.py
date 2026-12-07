@@ -53,7 +53,7 @@ ZERO_REFERENCE = "ค่าอ้างอิงไม่เกิน 0 จึ�
 ZERO_COUNT = "จำนวนของเฉลยเป็น 0 จึงต้องได้ 0 เท่านั้น"
 NO_REFERENCE = "ไม่มีผลของเฉลยสำหรับเกณฑ์นี้"
 BAD_TARGET = "เปิดไฟล์เป้าหมายไม่ได้"
-_CANNOT_SEPARATE = "เกณฑ์นี้จะแยกงานดีกับไม่ดีไม่ได้ ลองเพิ่ม epoch หรือข้อมูลของเฉลย"
+_FIX_REFERENCE = "ลองเพิ่ม epoch หรือข้อมูลของเฉลย หรือลบเกณฑ์นี้"
 
 
 class GradingError(ValueError):
@@ -263,8 +263,8 @@ def _reference_file(node: dict, *names: str) -> str:
 
 
 def reference_problem(criterion: dict, answer_workflow, reference) -> Optional[str]:
-    """Why the answer's number cannot tell good work from bad, for the instructor only; None
-    when it can, or when the criterion compares pictures, masks or matrices."""
+    """What a 0 or missing answer number does to the marks, for the instructor only; None
+    when the number is usable, or when the criterion compares pictures, masks or matrices."""
     if criterion["metric"] not in ("count_pct", "ratio"):
         return None
     read = _count if criterion["metric"] == "count_pct" else _value
@@ -272,8 +272,16 @@ def reference_problem(criterion: dict, answer_workflow, reference) -> Optional[s
         node = _reference_node(criterion, answer_workflow, reference)
         value = read(node.get("metrics") or {}, criterion["node_type"])
     except (GradingError, _Unscored):
-        return f"เฉลยไม่มีค่าอ้างอิงของเกณฑ์นี้ {_CANNOT_SEPARATE}"
-    return f"ค่าอ้างอิงของเกณฑ์นี้เป็น 0 (เฉลยยังทำผลนี้ไม่ได้) {_CANNOT_SEPARATE}" if value == 0 else None
+        # grade() raises GradingError for any learner who has this node type.
+        return f"เฉลยไม่มีค่าอ้างอิงของเกณฑ์นี้ งานที่มีโหนดชนิดนี้จะตรวจไม่สำเร็จ {_FIX_REFERENCE}"
+    if value != 0:
+        return None
+    if criterion["metric"] == "count_pct":
+        effect = "เฉพาะงานที่ได้ 0 เท่านั้นที่ได้คะแนนเต็มข้อนี้"
+    else:  # asked of the scorer itself: a custom strictness need not give full marks
+        pct = _ratio_pct(criterion, 0.0, 0.0, False)[0]
+        effect = f"งานที่ได้ 0 ก็ได้{'คะแนนเต็ม' if pct == 100 else f' {pct:g}% ของ'}ข้อนี้"
+    return f"ค่าอ้างอิงของเกณฑ์นี้เป็น 0 {effect} {_FIX_REFERENCE}"
 
 
 def _scorer(criterion: dict, answer_workflow, reference, open_target) -> Callable[[NodeOutput], tuple]:

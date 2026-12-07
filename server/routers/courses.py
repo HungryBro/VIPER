@@ -189,6 +189,33 @@ def _courses_missing_answers(db: Session, course_ids: list[int]) -> set[int]:
     }
 
 
+ZERO_REFERENCE_BLOCKER = "มี Lab ที่เกณฑ์ใช้ค่าอ้างอิงเป็น 0 หรือไม่มีค่าอ้างอิง คะแนนข้อนั้นเชื่อถือไม่ได้หรือตรวจงานไม่สำเร็จ"
+
+
+def _courses_zero_references(db: Session, course_ids: list[int]) -> set[int]:
+    """Courses with a Lab whose weighted criterion has a 0 or missing value from the answer run."""
+    from .. import grading  # late: both import this router
+    from .lesson_activities import _criteria
+
+    rows = db.execute(
+        select(Lesson.course_id, LessonActivity)
+        .join(LessonActivity, LessonActivity.lesson_id == Lesson.id)
+        .where(
+            Lesson.course_id.in_(course_ids), Lesson.deleted_at.is_(None), LessonActivity.deleted_at.is_(None),
+            LessonActivity.reference_status == "done",
+        )
+    )
+    return {
+        course_id
+        for course_id, activity in rows
+        if any(
+            item["weight"] > 0 and item["source"] == "answer"
+            and grading.reference_problem(item, activity.answer_workflow, activity.reference_results)
+            for item in _criteria(activity)
+        )
+    }
+
+
 def _blockers_for(contents: list[tuple[str, str]]) -> list[str]:
     if PUBLISH_REQUIRES_LAB:
         raise NotImplementedError("PUBLISH_REQUIRES_LAB needs lab_activities")
@@ -203,6 +230,8 @@ def _publish_blockers(db: Session, course: Course) -> list[str]:
     blockers = _blockers_for([(lesson.content_md, lesson.content_html) for lesson in _course_lessons(db, course.id)])
     if _courses_missing_answers(db, [course.id]):
         blockers.append(ANSWER_MISSING_BLOCKER)
+    if _courses_zero_references(db, [course.id]):
+        blockers.append(ZERO_REFERENCE_BLOCKER)
     return blockers
 
 
@@ -271,6 +300,7 @@ def _page(db: Session, query, user: User | None) -> CoursePage:
     ):
         contents[course_id].append((content_md, content_html))
     unanswered = _courses_missing_answers(db, list(contents))
+    unreferenced = _courses_zero_references(db, list(contents))
     return CoursePage(
         items=[
             _public(
@@ -278,6 +308,7 @@ def _page(db: Session, query, user: User | None) -> CoursePage:
                 user,
                 counts.get(course.id, 0),
                 _blockers_for(contents[course.id]) + ([ANSWER_MISSING_BLOCKER] if course.id in unanswered else [])
+                + ([ZERO_REFERENCE_BLOCKER] if course.id in unreferenced else [])
                 if course.id in contents else None,
                 enrollments.get(course.id, (0, False)),
             )
