@@ -105,7 +105,8 @@ def _learner_criterion(item: dict) -> SubmissionCriterionResult:
     )
 
 
-def _learner_view(db: Session, row: Submission) -> SubmissionView:
+def _learner_view(db: Session, row: Submission, *, all_criteria: bool = False) -> SubmissionView:
+    """all_criteria is for the manager's view only: a learner is told nothing of a criterion of weight 0."""
     activity = db.get(LessonActivity, row.activity_id)
     return SubmissionView(
         id=row.id, lesson_id=row.lesson_id, activity_version=row.activity_version, status=row.status,
@@ -113,13 +114,16 @@ def _learner_view(db: Session, row: Submission) -> SubmissionView:
         result_pct=row.result_pct, total_pct=row.total_pct, score=row.score,
         max_score=_max_score(activity, row), overridden=row.override_score is not None,
         best_score=_best_score(db, row.activity_id, row.user_id),
-        criteria=[_learner_criterion(item) for item in (row.feedback or {}).get("criteria", [])],
+        criteria=[
+            _learner_criterion(item) for item in (row.feedback or {}).get("criteria", [])
+            if all_criteria or item["weight"]
+        ],
         failure_reason=row.failure_reason, created_at=row.created_at, graded_at=row.graded_at,
     )
 
 
 def _detail_view(db: Session, row: Submission) -> SubmissionDetail:
-    base = _learner_view(db, row).model_dump(exclude={"role"})
+    base = _learner_view(db, row, all_criteria=True).model_dump(exclude={"role"})
     return SubmissionDetail(
         **base, user_id=row.user_id, user_name=db.get(User, row.user_id).display_name, workflow=row.workflow,
         feedback=row.feedback, auto_score=row.auto_score, override_score=row.override_score,

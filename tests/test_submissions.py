@@ -308,6 +308,36 @@ def test_a_learner_is_told_no_reference_value_or_hidden_node(lab, queued_referen
     assert manager["feedback"]["criteria"][0]["reason"] == "ไม่พบโหนด otsu ในงาน"
 
 
+def test_a_learner_gets_nothing_of_a_criterion_of_weight_0(lab, queued_reference_runs, inline):
+    setup(lab, queued_reference_runs)
+    submission_id = hand_in(lab)
+    grade_all()
+    feedback = stored(lab, submission_id).feedback
+    unusable = [
+        {"id": item_id, "kind": "mask", "metric": "iou", "weight": 0, "pct": 0.0, "raw": None,
+         "reason": reason, "warning": None}
+        for item_id, reason in (("no-reference", grading.NO_REFERENCE), ("bad-target", grading.BAD_TARGET))
+    ]
+    set_row(lab, submission_id, feedback={**feedback, "criteria": feedback["criteria"] + unusable})
+    weighed = [item["id"] for item in feedback["criteria"] if item["weight"]]
+    assert weighed
+
+    mine_url = f"/api/lessons/{lab['lesson']}/submissions/mine"
+    one = view(lab, submission_id)
+    mine = lab["login"]("learner").get(mine_url)
+    everyone = listing(lab, "learner")
+    assert (one.status_code, mine.status_code, everyone.status_code) == (200, 200, 403)
+    assert [item["id"] for item in one.json()["criteria"]] == weighed
+    assert [item["id"] for item in mine.json()["submissions"][0]["criteria"]] == weighed
+    for response in (one, mine, everyone):
+        for secret in ("no-reference", "bad-target", grading.NO_REFERENCE, grading.BAD_TARGET):
+            assert secret not in response.text, secret
+
+    for response in (view(lab, submission_id, "a"), override(lab, submission_id, 5)):
+        shown = {item["id"]: item["reason"] for item in response.json()["criteria"]}
+        assert (shown["no-reference"], shown["bad-target"]) == (grading.NO_REFERENCE, grading.BAD_TARGET)
+
+
 def test_a_warning_about_the_reference_value_is_not_passed_on():
     item = {"id": "c", "kind": "count", "weight": 100, "pct": 0.0, "raw": 3.0, "reason": None,
             "metric": "count_pct", "warning": grading.ZERO_COUNT, "reference": 0}

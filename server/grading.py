@@ -265,17 +265,17 @@ def _reference_file(node: dict, *names: str) -> str:
 
 def reference_problem(criterion: dict, answer_workflow, reference) -> Optional[str]:
     """What a 0 or missing answer number does to the marks, for the instructor only; None
-    when the number is usable, or when the criterion compares pictures, masks or matrices."""
-    if criterion["metric"] not in ("count_pct", "ratio"):
+    when the number is usable, when the criterion compares pictures, masks or matrices, or
+    when it weighs 0 and so changes no mark."""
+    if criterion["metric"] not in ("count_pct", "ratio") or not criterion["weight"]:
         return None
     read = _count if criterion["metric"] == "count_pct" else _value
     try:
         node = _reference_node(criterion, answer_workflow, reference)
         value = read(node.get("metrics") or {}, criterion["node_type"])
     except (GradingError, _Unscored):
-        # grade() raises GradingError for a learner who has this node type, if the criterion weighs.
-        when = "" if criterion["weight"] else "ถ้าตั้งน้ำหนักมากกว่า 0 "
-        return f"เฉลยไม่มีค่าอ้างอิงของเกณฑ์นี้ {when}งานที่มีโหนดชนิดนี้จะตรวจไม่สำเร็จ {_FIX_REFERENCE}"
+        # grade() raises GradingError for any learner who has this node type.
+        return f"เฉลยไม่มีค่าอ้างอิงของเกณฑ์นี้ งานที่มีโหนดชนิดนี้จะตรวจไม่สำเร็จ {_FIX_REFERENCE}"
     if value != 0:
         return None
     if criterion["metric"] == "count_pct":

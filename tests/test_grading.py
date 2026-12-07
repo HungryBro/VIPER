@@ -237,7 +237,7 @@ def test_a_criterion_of_weight_0_without_a_reference_does_not_stop_the_grading()
 
     assert (result["total_pct"], result["result_pct"]) == (100, 100)
     assert (only(result)["pct"], only(result)["reason"]) == (0, grading.NO_REFERENCE)
-    # all a learner is sent of it
+    # the learner mapping adds nothing to it (_learner_view then drops a weight of 0 altogether)
     assert _learner_criterion(only(result)).model_dump() == {
         "id": "c-higher", "kind": "higher", "weight": 0, "pct": 0.0, "raw": None,
         "reason": grading.NO_REFERENCE, "warning": None,

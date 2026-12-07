@@ -426,8 +426,9 @@ def test_the_missing_reference_warning_matches_what_grading_does():
     with pytest.raises(grading.GradingError):
         mark({"map": 0.5})
     warning, mark = zero_case("higher", "ratio", "yolo-train", {}, weight=0)
-    assert "ถ้าตั้งน้ำหนักมากกว่า 0 งานที่มีโหนดชนิดนี้จะตรวจไม่สำเร็จ" in warning
+    assert warning is None  # weight 0 changes no mark
     assert mark({"map": 0.5}) == 0
+    assert zero_case("higher", "ratio", "yolo-train", {"map": 0}, weight=0)[0] is None
 
 
 def finish_reference(env, train: dict, evaluation: dict) -> None:
