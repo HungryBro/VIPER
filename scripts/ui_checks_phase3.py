@@ -376,6 +376,8 @@ with sync_playwright() as p:
     design_buttons.first.click(); pg.wait_for_timeout(500)
     ok("T4 ออกแบบ Lab navigates to lesson lab route", pg.url.rstrip('/').endswith('/teach/c3/lessons/l1/lab'), pg.url)
 
+    heads = pg.locator('.answer-preview-node-head').all_inner_texts()
+    ok("Q152 พรีวิวเฉลยใช้ชื่อโหนดเดียวกับเกณฑ์", sorted(heads) == ["FLANN Matcher", "Homography Align", "Image Input #1", "Image Input #2", "SIFT #1", "SIFT #2"], str(heads))
     node = pg.locator('.answer-preview-node').first
     ok("T4 โหนดเริ่มที่สถานะซ่อน", "ซ่อน" in node.inner_text())
     node.click(); pg.wait_for_timeout(150)

@@ -460,6 +460,10 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
     () => activity?.answerWorkflow.nodes.map((n) => ({ id: n.id, type: n.type ?? '' })) ?? [],
     [activity],
   );
+  const nodeNames = useMemo(
+    () => namedAnswerNodes(activity?.answerWorkflow.nodes ?? [], activity?.nodeOrder),
+    [activity],
+  );
   const liveWarnings = useMemo(
     () => (form ? computeWarnings(answerNodes, form.nodeStates, form.allowedNodeTypes) : []),
     [answerNodes, form],
@@ -656,6 +660,7 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
               nodes={activity.answerWorkflow.nodes}
               edges={activity.answerWorkflow.edges}
               nodeStates={form.nodeStates}
+              names={nodeNames}
               onCycle={(nodeId) =>
                 setForm({ ...form, nodeStates: { ...form.nodeStates, [nodeId]: nextNodeState(form.nodeStates[nodeId] ?? 'hidden') } })
               }
@@ -697,7 +702,7 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
             hasAnswer={!noAnswer}
             changed={criteriaChanged}
             warnings={activity.warnings}
-            nodes={namedAnswerNodes(activity.answerWorkflow.nodes, activity.nodeOrder)}
+            nodes={nodeNames}
             onChange={(next) => setForm((previous) => (previous ? { ...previous, criteria: typeof next === 'function' ? next(previous.criteria) : next } : previous))}
           />
 

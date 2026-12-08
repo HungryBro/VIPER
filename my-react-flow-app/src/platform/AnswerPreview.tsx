@@ -8,6 +8,7 @@ import 'reactflow/dist/style.css';
 
 import { defaultEdgeOptions } from '../lib/flowConfig';
 import { nodeSpec } from '../lib/nodeCatalog';
+import type { AnswerNode } from './criteria';
 import type { NodeState } from './types';
 import { Badge, type BadgeTone } from './ui';
 import './styles/AnswerPreview.css';
@@ -75,12 +76,15 @@ export default function AnswerPreview({
   edges: rawEdges,
   nodeStates,
   onCycle,
+  names,
 }: {
   nodes: PreviewWorkflowNode[];
   edges: PreviewWorkflowEdge[];
   /** ไม่ส่งทั้งสองตัว = อ่านอย่างเดียว */
   nodeStates?: Record<string, NodeState>;
   onCycle?: (id: string) => void;
+  /** ชื่อโหนดแบบเดียวกับเกณฑ์ (Q152) ; ไม่ส่ง = ใช้ label ของโหนด */
+  names?: AnswerNode[];
 }) {
   const nodes = useMemo<Node<PreviewNodeData>[]>(
     () =>
@@ -90,13 +94,13 @@ export default function AnswerPreview({
         // เฉลยเก่าบางชุดไม่มี position ต่อโหนด (ข้อมูลก่อนมี canvas จริง) จัดเรียงเป็นตารางกันพรีวิวล่ม
         position: node.position ?? { x: (index % 3) * 220, y: Math.floor(index / 3) * 140 },
         data: {
-          label: node.data?.label || nodeSpec(node.type)?.label || node.type || node.id,
+          label: names?.find((item) => item.id === node.id)?.name || node.data?.label || nodeSpec(node.type)?.label || node.type || node.id,
           group: nodeSpec(node.type)?.group ?? '',
           state: nodeStates ? (nodeStates[node.id] ?? 'hidden') : 'editable',
           onCycle,
         },
       })),
-    [rawNodes, nodeStates, onCycle],
+    [rawNodes, nodeStates, onCycle, names],
   );
 
   // ทิ้ง sourceHandle/targetHandle ของเฉลย (โหนดพรีวิวมี handle เดียวต่อด้าน) ใช้ลักษณะเส้นเดียวกับ Lab ;
