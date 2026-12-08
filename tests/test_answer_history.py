@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from server.models import AuditLog, LessonAnswerVersion
+from server.routers.lesson_activities import answer_fingerprint
 from test_courses_api import set_course  # noqa: F401
 from test_lesson_assets import env  # noqa: F401  (a fixture)
 from test_reference_runner import base, keep, row, run_queued, set_answer
@@ -62,7 +63,7 @@ def test_only_a_changed_answer_adds_a_row(lab, two_answers):
     assert lab["login"]("a").put(base(lab), json={"criteria": criteria}).json()["version"] == 3
     moved = answer_of(two_answers["b_url"])
     moved["nodes"][0]["position"] = {"x": 99, "y": 99}
-    assert set_answer(lab, moved)["version"] == 4
+    assert set_answer(lab, moved)["version"] == 3  # only the layout moved (Q137)
 
     assert [r.version for r in history_rows(lab)] == [1, 2]
 
@@ -179,6 +180,39 @@ def test_going_back_hides_the_target_again_and_keeps_current_criteria_if_it_is_g
     assert response.status_code == 200, response.text
     assert [(c["kind"], c["target_asset_id"]) for c in response.json()["criteria"]] == [
         ("structure", None), ("mask", None)]
+
+
+def test_saving_the_same_answer_again_changes_nothing(lab, queued_reference_runs, two_answers):
+    before = row(lab)
+    queued_reference_runs.clear()
+
+    again = set_answer(lab, answer_of(two_answers["b_url"]))
+
+    after = row(lab)
+    assert (again["version"], after.reference_status, after.reference_results) == (2, "done", before.reference_results)
+    assert queued_reference_runs == [] and after.updated_at == before.updated_at
+
+    # Moved nodes only: the layout is kept, and the run results still count for the answer.
+    moved = answer_of(two_answers["b_url"])
+    moved["nodes"][0]["position"] = {"x": 99, "y": 99}
+    assert set_answer(lab, moved)["version"] == 2
+    after = row(lab)
+    assert after.answer_workflow["nodes"][0]["position"] == {"x": 99, "y": 99}
+    assert after.reference_status == "done" and queued_reference_runs == []
+    assert after.reference_results["fingerprint"] == answer_fingerprint(after)
+    assert after.reference_results["nodes"] == before.reference_results["nodes"]
+
+
+def test_saving_the_same_answer_clears_a_leftover_criterion(lab, two_answers):
+    criteria = lab["login"]("a").get(base(lab)).json()["criteria"]
+    leftover = {"id": "old", "kind": "count", "metric": "count_pct", "node_type": "sift", "weight": 100}
+    mine = [{**item, "weight": 0} for item in criteria] + [leftover]
+    assert lab["login"]("a").put(base(lab), json={"criteria": mine}).json()["version"] == 3
+
+    again = set_answer(lab, answer_of(two_answers["b_url"]))
+
+    assert again["version"] == 4
+    assert [(c["kind"], c["weight"]) for c in again["criteria"]] == [("mask", 100), ("structure", 0)]
 
 
 @pytest.mark.parametrize("who,expected", [("learner", 403), ("outsider", 403), ("b", 403), (None, 401)])

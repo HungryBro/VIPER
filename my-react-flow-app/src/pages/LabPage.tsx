@@ -12,7 +12,7 @@ import WorkflowTabs from '../components/WorkflowTabs';
 import LabHelpDialog from '../platform/LabHelpDialog';
 
 import { sanitizeWorkflowDocument, type TemplateDetail } from '../lib/templateApi';
-import { AnswerAccessError, DraftRejectedError, InvalidAnswerRefsError, getLessonDraft, getLessonLearnerActivity, saveAnswerTemplate, saveLessonDraft } from '../lib/learningApi';
+import { AnswerAccessError, DraftRejectedError, InvalidAnswerRefsError, getLessonActivity, getLessonDraft, getLessonLearnerActivity, saveAnswerTemplate, saveLessonDraft } from '../lib/learningApi';
 import { KEEPALIVE_LIMIT_BYTES, draftBody, sendDraftKeepalive } from '../lib/draftKeepalive';
 import { nodeSpec } from '../lib/nodeCatalog';
 import { defaultParams } from '../lib/nodeDefaults';
@@ -71,9 +71,11 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
   const [isRunning, setIsRunning] = useState(false);
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  // เก็บเฉลยสำเร็จ: รอถามว่าจะตั้งเป็นเฉลยที่ใช้งานอยู่เลยไหม (plan ข้อ 33)
+  // เก็บเฉลย: บทที่มี Lab ถามก่อนแล้วเก็บและใช้เป็นเฉลยในครั้งเดียว (Q137, currentVersion มีค่า)
+  // บทที่ยังไม่มี Lab เก็บก่อน แล้วถามว่าจะใช้เลยไหม (plan ข้อ 33)
   const [answerConfirm, setAnswerConfirm] = useState<{
-    lessonId: string; templateId: string; inUseVersion: number | null; submissionCount: number;
+    lessonId: string; save: () => Promise<string | null>; currentVersion: number | null;
+    inUseVersion: number | null; submissionCount: number;
   } | null>(null);
   const [savingAnswer, setSavingAnswer] = useState(false);
   // บันทึก draft อัตโนมัติของแท็บ lesson (T6a): sig ล่าสุดที่ตรงกับ server ของแต่ละแท็บ และสถานะที่แสดงในแผงโจทย์
@@ -403,6 +405,19 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
   const answerContext = activeLessonContext?.mode === 'answer' ? activeLessonContext : null;
   const hasLessonPanel = activeLessonContext?.mode === 'lesson' || activeLessonContext?.mode === 'preview';
 
+  const showSaveAnswerError = useCallback((err: unknown) => {
+    if (err instanceof InvalidAnswerRefsError) {
+      canvasRef.current?.setNodeFaults(
+        err.invalidRefs.map((ref) => ({ nodeId: ref.node_id, description: 'ใช้ได้เฉพาะไฟล์ของบทนี้' })),
+      );
+      setLabNotice(err.message);
+    } else if (err instanceof AnswerAccessError) {
+      setLabNotice(err.message);
+    } else {
+      setLabNotice(err instanceof Error ? err.message : 'เก็บเฉลยไม่สำเร็จ');
+    }
+  }, []);
+
   const handleSaveAnswer = useCallback(async () => {
     if (!answerContext || savingAnswer) return;
     const snapshot = canvasRef.current?.getSnapshot();
@@ -411,32 +426,43 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
       return;
     }
     setSavingAnswer(true);
+    const { lessonId } = answerContext;
+    // ส่ง snapshot เต็ม ไม่ผ่าน sanitizeWorkflowDocument: server ตัดผลรันเองแล้ว (T3b-2 ข้อ 6)
+    const put = () => saveAnswerTemplate(lessonId, { workflow: { version: 1, nodes: snapshot.nodes, edges: snapshot.edges } });
     try {
-      // ส่ง snapshot เต็ม ไม่ผ่าน sanitizeWorkflowDocument: server ตัดผลรันเองแล้ว (T3b-2 ข้อ 6)
-      const result = await saveAnswerTemplate(answerContext.lessonId, {
-        workflow: { version: 1, nodes: snapshot.nodes, edges: snapshot.edges },
-      });
+      const activity = await getLessonActivity(lessonId);
+      if (activity) {
+        setAnswerConfirm({
+          lessonId,
+          currentVersion: activity.version,
+          inUseVersion: null,
+          submissionCount: 0,
+          save: async () => {
+            try {
+              return (await put()).template.id;
+            } catch (err) {
+              setAnswerConfirm(null);
+              showSaveAnswerError(err);
+              return null;
+            }
+          },
+        });
+        return;
+      }
+      const result = await put();
       setAnswerConfirm({
-        lessonId: answerContext.lessonId,
-        templateId: result.template.id,
+        lessonId,
+        currentVersion: null,
         inUseVersion: result.inUseVersion,
         submissionCount: result.submissionCount,
+        save: async () => result.template.id,
       });
     } catch (err) {
-      if (err instanceof InvalidAnswerRefsError) {
-        canvasRef.current?.setNodeFaults(
-          err.invalidRefs.map((ref) => ({ nodeId: ref.node_id, description: 'ใช้ได้เฉพาะไฟล์ของบทนี้' })),
-        );
-        setLabNotice(err.message);
-      } else if (err instanceof AnswerAccessError) {
-        setLabNotice(err.message);
-      } else {
-        setLabNotice(err instanceof Error ? err.message : 'เก็บเฉลยไม่สำเร็จ');
-      }
+      showSaveAnswerError(err);
     } finally {
       setSavingAnswer(false);
     }
-  }, [answerContext, savingAnswer]);
+  }, [answerContext, savingAnswer, showSaveAnswerError]);
 
   // โหลด Template ลงแท็บเฉลยปัจจุบัน (แท็บใหม่ไม่ใช่แท็บเฉลย) ; ภาพตัวอย่างอัปโหลดครบก่อนจึงแทน canvas
   const [answerTemplateOpen, setAnswerTemplateOpen] = useState(false);
@@ -951,13 +977,18 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
       {answerConfirm && (
         <AnswerConfirmDialog
           lessonId={answerConfirm.lessonId}
-          templateId={answerConfirm.templateId}
+          save={answerConfirm.save}
+          currentVersion={answerConfirm.currentVersion}
           inUseVersion={answerConfirm.inUseVersion}
           submissionCount={answerConfirm.submissionCount}
-          onClose={() => setAnswerConfirm(null)}
-          onUsed={() => {
+          onClose={(error) => {
             setAnswerConfirm(null);
-            setLabNotice('ใช้เป็นเฉลยของบทนี้แล้ว');
+            if (error) setLabNotice(error);
+          }}
+          onUsed={(version) => {
+            const same = version === answerConfirm.currentVersion;
+            setAnswerConfirm(null);
+            setLabNotice(same ? `เฉลยเหมือนเดิม ยังเป็น version ${version}` : 'ใช้เป็นเฉลยของบทนี้แล้ว');
           }}
         />
       )}

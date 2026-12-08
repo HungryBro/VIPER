@@ -731,6 +731,25 @@ def _use_as_answer(
         activity is None or not _has_answer(activity)
         or _answer_content(activity.answer_workflow) != _answer_content(answer)
     )
+    if not changed and (criteria or _criteria_from_answer(answer, _criteria(activity))) == _criteria(activity):
+        # Q137: nothing to grade differently, so no new version and no new run. Only the layout can
+        # differ: it is kept, and the results of the run move to the answer's new fingerprint.
+        # A queued run is the exception when the layout moved: it would drop its own results.
+        queued = needs_reference(activity) and activity.reference_status in ("pending", "running")
+        if answer == activity.answer_workflow or not (queued and activity.answer_set_by is not None):
+            stored = activity.reference_results
+            ran = bool(stored) and stored.get("fingerprint") == answer_fingerprint(activity)
+            activity.source_template_id = template.id
+            activity.answer_copied_at = utc_now()
+            if answer != activity.answer_workflow:
+                activity.answer_workflow = answer
+                activity.input_refs = input_refs_of(answer)
+                if ran:
+                    activity.reference_results = {**stored, "fingerprint": answer_fingerprint(activity)}
+                _touch(course)
+            db.commit()
+            db.refresh(activity)
+            return activity
     if activity is None:
         activity = _new_activity(lesson.id, user, {node["id"]: HIDDEN for node in answer["nodes"]})
         criteria = _criteria_from_answer(answer, [])

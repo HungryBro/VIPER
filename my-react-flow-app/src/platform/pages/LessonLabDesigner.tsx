@@ -35,6 +35,8 @@ import AnswerPreview from '../AnswerPreview';
 // ผู้ใช้ตัดสินใจเมื่อ 1 ธ.ค. 2569 ให้ผู้เรียนใช้ได้ทุกโหนด จึงซ่อนส่วนเลือกคลังโหนดและคำเตือนของมัน (server: LESSON_LIBRARY_RESTRICTED)
 // ตั้งเป็น true เพื่อเปิดกลับ (ต้องเปิดค่าคงที่ฝั่ง server เป็น True ด้วย) โค้ดส่วนนี้ยังอยู่ครบ
 const SHOW_LESSON_LIBRARY_PICKER: boolean = false;
+// Q137: "เก็บเฉลย" ใน Lab ตั้งเป็นเฉลยทันทีแล้ว ปุ่ม "อัปเดตเฉลยจาก Template" จึงปิดไว้
+const SHOW_UPDATE_FROM_TEMPLATE: boolean = false;
 // T6c: เกณฑ์การตรวจ (CriteriaEditor) แทน slider โครงสร้าง/ผลลัพธ์ และช่องคลาดเคลื่อนรายโหนด โค้ดเดิมยังอยู่ครบ
 const SHOW_LEGACY_WEIGHTS: boolean = false;
 import CriteriaEditor from '../CriteriaEditor';
@@ -593,7 +595,7 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
               พรีวิวแบบผู้เรียน
             </Button>
           )}
-          {activity && answerTemplate && templateIsAnswer && new Date(answerTemplate.updatedAt) > new Date(activity.answerCopiedAt ?? 0) && (
+          {SHOW_UPDATE_FROM_TEMPLATE && activity && answerTemplate && templateIsAnswer && new Date(answerTemplate.updatedAt) > new Date(activity.answerCopiedAt ?? 0) && (
             <Button kind="secondary" onClick={() => setUpdatingFromTemplate(true)}>
               <RefreshCw size={15} />
               อัปเดตเฉลยจาก Template

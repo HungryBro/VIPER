@@ -136,7 +136,9 @@ export async function deleteLessonActivity(lessonId) {
 }
 export async function useAsLessonAnswer(lessonId, templateId) {
   const current = activityStore[lessonId] || { ...activityStore.l1, lessonId, version: 0 };
-  const next = { ...current, version: current.version + 1, sourceTemplateId: templateId, answerCopiedAt: new Date().toISOString() };
+  if (window.__useError) throw new Error(window.__useError);
+  window.__used = (window.__used || 0) + 1;
+  const next = { ...current, version: current.version + 1, sourceTemplateId: templateId, answerCopiedAt: new Date().toISOString(), ...(window.__nextAnswer || {}) };
   activityStore[lessonId] = next;
   return JSON.parse(JSON.stringify(next));
 }
@@ -929,6 +931,31 @@ with sync_playwright() as p:
     ok("T6 Lab อิสระคลังครบ (มี SIFT และ FLANN)", pg.locator('[aria-label^="เพิ่ม SIFT"]').count() == 1 and pg.locator('[aria-label="เพิ่ม FLANN Matcher ลง canvas"]').count() == 1)
     ok("T6 Lab อิสระมีปุ่ม Template", pg.get_by_role("button", name="เก็บ Template").count() == 1)
 
+    # Q137: "เก็บเฉลย" ใน Lab ตั้งเป็นเฉลยทันที หน้าออกแบบเปลี่ยนตาม และไม่มีปุ่มอัปเดตจาก Template
+    pg, errs = page_for(user("user", True))
+    pg.add_init_script("""sessionStorage.setItem('answerWf', JSON.stringify({ version: 1, nodes: [{ id: 'n1', type: 'image-input', position: { x: 0, y: 0 }, data: { label: 'IMAGE-INPUT', payload: {} } }], edges: [] }));
+      window.__nextAnswer = { criteria: [{ id: 'c-structure', kind: 'structure', metric: 'structure', nodeType: null, source: 'answer', targetAssetId: null, targetValue: null, strictness: 'normal', zeroAt: null, fullAt: null, weight: 100 }] };""")
+    pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(900)
+    rows = lambda: pg.get_by_role("listitem", name=__import__("re").compile("เกณฑ์ข้อที่")).count()
+    before = rows()
+    ok("Q137 ไม่มีปุ่มอัปเดตเฉลยจาก Template แม้ Template ใหม่กว่า", pg.get_by_role("button", name="อัปเดตเฉลยจาก Template").count() == 0)
+    pg.get_by_role("button", name="แก้เฉลยใน Lab").click(); pg.wait_for_timeout(1200)
+    pg.get_by_role("button", name="เก็บเฉลย").click(); pg.wait_for_timeout(500)
+    dialog = pg.get_by_role("dialog")
+    ok("Q137 ถามก่อน ยังไม่เก็บและยังไม่ใช้", "จะเป็น version 2" in dialog.inner_text() and pg.evaluate("window.__savedAnswer") is None and pg.evaluate("window.__used || 0") == 0, dialog.inner_text())
+    dialog.get_by_role("button", name="ยกเลิก").click(); pg.wait_for_timeout(300)
+    ok("Q137 ยกเลิกแล้วไม่เก็บอะไร", pg.evaluate("window.__savedAnswer") is None and pg.get_by_role("dialog").count() == 0)
+    pg.evaluate("window.__useError = 'server ขัดข้อง'")
+    pg.get_by_role("button", name="เก็บเฉลย").click()
+    dialog.get_by_role("button", name="เก็บและใช้เลย").click(); pg.wait_for_timeout(400)
+    ok("Q137 ตั้งเฉลยล้ม บอกว่า Template บันทึกแล้วแต่ยังไม่ได้ตั้ง", "บันทึก Template แล้ว แต่ยังไม่ได้ตั้งเป็นเฉลย: server ขัดข้อง" in dialog.inner_text() and pg.evaluate("window.__savedAnswer") is not None, dialog.inner_text())
+    pg.evaluate("window.__useError = ''")
+    dialog.get_by_role("button", name="เก็บและใช้เลย").click(); pg.wait_for_timeout(500)
+    ok("Q137 กดครั้งเดียวได้ทั้งเก็บและใช้", pg.evaluate("window.__used") == 1 and pg.get_by_role("dialog").count() == 0 and "ใช้เป็นเฉลยของบทนี้แล้ว" in pg.inner_text('body'))
+    pg.go_back(); pg.wait_for_timeout(900)
+    ok("Q137 หน้าออกแบบแสดงเกณฑ์ของเฉลยใหม่ทันที", (before, rows()) == (2, 1) and pg.get_by_role("button", name="อัปเดตเฉลยจาก Template").count() == 0, f"{before} {rows()} {pg.url}")
+    ok("Q137 no errors", not errs, str(errs[:2]))
+
     # พรีวิวแบบผู้เรียนจากหน้าออกแบบ: ไม่ PUT draft ไม่เรียก hints/next
     pg, errs = page_for(user("user", True))
     pg.add_init_script("window.__activityPatch = {nodeStates:{n1:'locked',n2:'locked',n3:'locked',n4:'editable'}, hints:['ใบ้ A','ใบ้ B'], instructionsMd:'โจทย์จากผู้สอน', allowedNodeTypes:['flannmatcher'], epochLimit: null};")
@@ -1185,7 +1212,7 @@ with sync_playwright() as p:
         pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first.click(); pg.wait_for_timeout(1200)
     def save_answer():
         pg.get_by_role("button", name="เก็บเฉลย").click(); pg.wait_for_timeout(500)
-        pg.get_by_role("button", name="ยังไม่ใช้").click(); pg.wait_for_timeout(200)
+        pg.get_by_role("button", name="เก็บและใช้เลย").click(); pg.wait_for_timeout(400)
         wf = json.loads(pg.evaluate("sessionStorage.getItem('answerWf')"))
         return {n["id"]: n["data"].get("payload") or {} for n in wf["nodes"]}
     def kept(got, lowe):
@@ -1346,7 +1373,7 @@ with sync_playwright() as p:
         def scalars(self, _query): return pg.evaluate("window.__assets.map((a) => Number(a.id))")
     def saved():
         pg.get_by_role("button", name="เก็บเฉลย").click(); pg.wait_for_timeout(500)
-        pg.get_by_role("button", name="ยังไม่ใช้").click(); pg.wait_for_timeout(200)
+        pg.get_by_role("button", name="เก็บและใช้เลย").click(); pg.wait_for_timeout(400)
         wf = answer_from_workflow(pg.evaluate("window.__savedAnswer"))
         payload = {n["type"]: n["data"]["payload"] for n in wf["nodes"]}
         boxes = payload["yolo-dataset"]["annotations_by_image"]

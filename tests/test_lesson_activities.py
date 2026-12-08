@@ -690,10 +690,10 @@ def test_lesson_responses_carry_only_a_summary(env):
     # someone who cannot read the lesson learns nothing about its Lab
     assert lesson_activity_in_responses(env, "outsider") == [None, None]
 
-    set_answer(env, make_template(env))
-    assert lesson_activity_in_responses(env, "learner")[0]["version"] == 2
+    set_answer(env, make_template(env))  # the same answer: no new version (Q137)
+    assert lesson_activity_in_responses(env, "learner")[0]["version"] == 1
     patched = env["login"]("a").patch(f"/api/lessons/{env['lesson']}", json={"title": "New"})
-    assert patched.json()["activity"]["version"] == 2
+    assert patched.json()["activity"]["version"] == 1
     env["login"]("a").delete(base(env))
     assert lesson_activity_in_responses(env, "learner") == [None, None]
 
