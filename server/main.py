@@ -109,6 +109,7 @@ def _ensure_lesson_activity_columns(bind: Engine | None = None) -> None:
         ("lesson_activities", "answer_copied_at", "TIMESTAMP WITH TIME ZONE"),
         ("lesson_activities", "criteria", "JSONB" if bind.dialect.name == "postgresql" else "JSON"),
         ("lesson_assets", "hidden_from_learners", "BOOLEAN NOT NULL DEFAULT FALSE"),
+        ("lesson_assets", "answer_version", "INTEGER"),
         ("lesson_activities", "answer_set_by", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),
     ):
         if table in tables and column not in {c["name"] for c in inspector.get_columns(table)}:

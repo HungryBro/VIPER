@@ -317,7 +317,7 @@ function LessonEditor({ lesson, onSaved, onClose }: { lesson: Lesson; onSaved: (
             <span>เนื้อหา</span>
             <RichTextEditor label="เนื้อหาบทเรียน" value={fields.contentHtml} onChange={(html) => setFields((previous) => ({ ...previous, contentHtml: html }))} />
           </div>
-          <LessonAssetsSection lessonId={lesson.id} onUploadingChange={setUploading} />
+          <LessonAssetsSection lessonId={lesson.id} hasLab={Boolean(lesson.activitySummary)} onUploadingChange={setUploading} />
         </div>
         <div className="modal-actions">
           <Button kind="secondary" onClick={close}>

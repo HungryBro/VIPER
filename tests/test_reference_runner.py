@@ -539,6 +539,36 @@ def test_a_picture_and_a_model_can_be_kept_as_lesson_files(lab, queued_reference
     assert lab["login"]("a").get(model.json()["file_url"]).status_code == 200
 
 
+def test_the_list_tells_managers_the_answer_version_and_which_files_the_answer_uses(lab, queued_reference_runs):
+    unused = asset(lab, sample("2.png"), "2.png")
+    set_answer(lab, small_answer(lab))
+    run_queued(queued_reference_runs)
+    version = row(lab).version
+    kept = keep(lab, "bin", "image")
+    assert kept.status_code == 201, kept.text
+    assert [item.answer_version for item in assets(lab)] == [version]
+
+    url = f"/api/lessons/{lab['lesson']}/assets"
+    for who in ("a", "admin"):
+        listed = {item["file_url"]: item for item in lab["login"](who).get(url).json()}
+        used = {file_url for file_url, item in listed.items() if item["used_in_answer"]}
+        assert used == set(listed) - {unused, kept.json()["file_url"]} and len(used) == 1
+        assert listed[kept.json()["file_url"]]["answer_version"] == version
+        assert listed[unused]["answer_version"] is None
+
+    # A model named by a node's settings counts too, not only pictures of an input node.
+    answer = small_answer(lab)
+    answer["nodes"][1]["data"]["payload"]["params"] = {"model_path": unused}
+    set_answer(lab, answer)
+    assert {i["file_url"]: i for i in lab["login"]("a").get(url).json()}[unused]["used_in_answer"] is True
+
+    # Data leak check: a learner learns nothing about the answer from the file list.
+    learner = lab["login"]("learner").get(url).json()
+    assert len(learner) == 4
+    for item in learner:
+        assert not {"answer_version", "used_in_answer"} & set(item), item
+
+
 def test_a_model_with_pickled_code_is_not_kept(lab, queued_reference_runs, fake_training, tmp_path):
     found = done_yolo(lab, queued_reference_runs)
     marker = tmp_path / "pwned"

@@ -301,6 +301,7 @@ def keep_file(db: Session, activity: LessonActivity, node_id: str, output: str, 
     asset = LessonAsset(
         lesson_id=activity.lesson_id, kind=kind, name=name, storage_key=new_key, size=len(data),
         content_type=content_type, created_by=user.id, source="answer_run", hidden_from_learners=False,
+        answer_version=activity.version,
     )
     try:
         return _save(db, asset, user, request)

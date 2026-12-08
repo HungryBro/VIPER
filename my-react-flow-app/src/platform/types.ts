@@ -165,6 +165,9 @@ export type LessonAsset = {
   url: string | null;
   fileUrl: string | null;
   source: 'upload' | 'answer_run';
+  // server ส่งสองช่องนี้เฉพาะผู้จัดการคอร์ส
+  answerVersion?: number | null;
+  usedInAnswer?: boolean;
   // true: เฉพาะผู้จัดการคอร์สเห็นและเปิดได้ (เช่น ไฟล์เป้าหมายของเกณฑ์)
   hiddenFromLearners: boolean;
   createdAt: string;

@@ -272,6 +272,8 @@ class LessonAsset(Base):
     size = Column(Integer, nullable=True)
     content_type = Column(String(100), nullable=True)
     source = Column(String(16), nullable=False, default="upload", server_default="upload")  # or answer_run
+    # activity.version when an answer_run file was kept; NULL: uploads and files kept before this column.
+    answer_version = Column(Integer, nullable=True)
     # True: only course managers may list, open or process the file (such as a grading target).
     hidden_from_learners = Column(Boolean, nullable=False, default=False, server_default=false())
     created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

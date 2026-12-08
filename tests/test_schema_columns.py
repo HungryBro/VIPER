@@ -186,6 +186,7 @@ def test_lesson_columns_add_criteria_and_hidden_from_learners_to_old_tables():
 
     assert read_rows(engine, "lesson_activities", "criteria") == [(None,)]
     assert read_rows(engine, "lesson_assets", "hidden_from_learners") == [(0,)]
+    assert read_rows(engine, "lesson_assets", "answer_version") == [(None,)]
 
 
 def test_template_columns_add_deleted_at_null_for_existing_rows_and_keep_other_data():

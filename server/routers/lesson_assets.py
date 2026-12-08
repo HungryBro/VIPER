@@ -20,7 +20,7 @@ from .. import utils_io
 from ..auth import optional_active_user, require_active_user, utc_now
 from ..database import get_db
 from ..models import Course, Lesson, LessonAsset, User
-from ..schemas import LessonAssetLinkCreate, LessonAssetPublic, LessonAssetUpdate
+from ..schemas import LessonAssetLinkCreate, LessonAssetManagerPublic, LessonAssetPublic, LessonAssetUpdate
 from ..utils_io import (
     UploadRejected,
     checked_lesson_asset,
@@ -36,7 +36,7 @@ from .courses import (
     _lock_managed_lesson,
     _require_managed_course,
 )
-from .lesson_activities import is_grading_target
+from .lesson_activities import _live_activity, is_grading_target
 
 
 router = APIRouter(prefix="/api", tags=["lesson-assets"])
@@ -49,6 +49,17 @@ def _view(asset: LessonAsset) -> LessonAssetPublic:
     if asset.storage_key:
         view.file_url = f"/api/lesson-assets/{asset.id}/file"
     return view
+
+
+def _answer_asset_ids(db: Session, lesson_id: int) -> set[int]:
+    """Ids of the lesson files the current answer points at, in any node (input or model)."""
+    activity = _live_activity(db, lesson_id)
+    if activity is None:
+        return set()
+    answer = activity.answer_workflow
+    # The boxes of a YOLO Dataset Builder name their picture in the key, not the value.
+    boxed = [key for node in answer["nodes"] for key in node["data"]["payload"].get("annotations_by_image") or {}]
+    return {_asset_id_in(value) for value in _strings_in([answer, boxed])} - {None}
 
 
 def _not_found() -> HTTPException:
@@ -196,7 +207,7 @@ def add_lesson_link(
     )
 
 
-@router.get("/lessons/{lesson_id}/assets", response_model=list[LessonAssetPublic])
+@router.get("/lessons/{lesson_id}/assets", response_model=None)  # the fields depend on who asks
 def list_lesson_assets(
     lesson_id: int,
     user: User | None = Depends(optional_active_user),
@@ -204,10 +215,19 @@ def list_lesson_assets(
 ):
     _, course = _readable_lesson(db, lesson_id, user)
     query = select(LessonAsset).where(LessonAsset.lesson_id == lesson_id, LessonAsset.deleted_at.is_(None))
-    if not _can_manage(user, course):
+    manager = _can_manage(user, course)
+    if not manager:
         query = query.where(LessonAsset.hidden_from_learners.is_(False))
     assets = db.scalars(query.order_by(LessonAsset.created_at, LessonAsset.id))
-    return [_view(asset) for asset in assets]
+    if not manager:
+        return [_view(asset) for asset in assets]
+    used = _answer_asset_ids(db, lesson_id)
+    return [
+        LessonAssetManagerPublic(
+            **_view(asset).model_dump(), answer_version=asset.answer_version, used_in_answer=asset.id in used
+        )
+        for asset in assets
+    ]
 
 
 @router.get("/lesson-assets/{asset_id}/file")

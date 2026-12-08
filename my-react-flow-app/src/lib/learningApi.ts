@@ -332,6 +332,8 @@ type RawLessonAsset = {
   url: string | null;
   file_url: string | null;
   source: LessonAsset['source'];
+  answer_version?: number | null;
+  used_in_answer?: boolean;
   hidden_from_learners: boolean;
   created_at: string;
 };
@@ -346,6 +348,8 @@ function toLessonAsset(raw: RawLessonAsset): LessonAsset {
     url: raw.url,
     fileUrl: raw.file_url,
     source: raw.source,
+    answerVersion: raw.answer_version,
+    usedInAnswer: raw.used_in_answer,
     hiddenFromLearners: raw.hidden_from_learners,
     createdAt: raw.created_at,
   };

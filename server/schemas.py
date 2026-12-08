@@ -460,6 +460,13 @@ class LessonAssetPublic(BaseModel):
     created_at: datetime
 
 
+class LessonAssetManagerPublic(LessonAssetPublic):
+    """The list as course managers see it. Learners get LessonAssetPublic, which has neither field."""
+
+    answer_version: int | None
+    used_in_answer: bool
+
+
 class LessonAssetUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

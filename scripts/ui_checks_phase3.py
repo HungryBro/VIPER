@@ -558,6 +558,18 @@ with sync_playwright() as p:
     ok("T6c 409 แสดงข้อความจาก server", "ต้องซ่อนจากผู้เรียนเสมอ" in pg.inner_text('body') and files.get_by_text("ซ่อนจากผู้เรียน", exact=True).count() == 2)
     ok("T6c asset no errors", not errs, str(errs[:2]))
 
+    # ป้ายรุ่นเฉลยในรายการไฟล์ของบท (Q120-Q122)
+    pg, errs = page_for(user("user", True))
+    pg.add_init_script("const f = (id, extra) => ({ id, kind: 'image', name: 'f' + id + '.png', size: 100, contentType: 'image/png', url: null, fileUrl: '/api/lesson-assets/' + id + '/file', source: 'answer_run', hiddenFromLearners: false, createdAt: '2026-11-01T00:00:00Z', ...extra }); window.__assets = [f('1', { source: 'upload', usedInAnswer: true }), f('2', { answerVersion: 3 }), f('3', { answerVersion: null })];")
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    pg.get_by_role("button", name="แก้ บทที่ 1").click(); pg.wait_for_timeout(500)
+    files = pg.get_by_role("region", name="ไฟล์ของบท")
+    version = pg.evaluate("window.__activityStore.l1.version")
+    ok("รุ่นเฉลย หัวส่วนไฟล์ของบท", files.get_by_text(f"เฉลยตอนนี้ v{version}", exact=True).count() == (1 if pg.evaluate("window.__activityStore.l1.hasAnswer !== false") else 0) == 1, files.inner_text())
+    ok("รุ่นเฉลย ป้ายจากเฉลยมีรุ่น ไฟล์เก่าไม่มี", files.get_by_text("จากเฉลย v3", exact=True).count() == 1 and files.get_by_text("จากเฉลย", exact=True).count() == 1)
+    ok("รุ่นเฉลย ป้ายใช้ในเฉลย", files.get_by_text("ใช้ในเฉลย", exact=True).count() == 1)
+    ok("รุ่นเฉลย no errors", not errs, str(errs[:2]))
+
     # ---- T10b: หน้างานที่ส่งของผู้สอน ----
     pg, errs = page_for(user("user", True))
     pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)

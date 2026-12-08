@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Box, Download, ExternalLink, Eye, EyeOff, FileArchive, FileImage, FileText, Link2, Plus, Trash2, Upload } from 'lucide-react';
 
 import { apiUrl } from '../lib/http';
-import { addLessonLink, deleteLessonAsset, listLessonAssets, updateLessonAsset, uploadLessonAsset } from '../lib/learningApi';
+import { addLessonLink, deleteLessonAsset, getLessonActivity, listLessonAssets, updateLessonAsset, uploadLessonAsset } from '../lib/learningApi';
 import { useToast } from './toast';
 import type { LessonAsset, LessonAssetKind } from './types';
 import { errorText, useLoaded } from './useLoaded';
@@ -57,7 +57,8 @@ function AssetRow({ asset, children }: { asset: LessonAsset; children?: React.Re
           {asset.size !== null && ` · ${sizeText(asset.size)}`}
         </small>
         {asset.kind === 'link' && <small className="muted asset-url" title={asset.url ?? undefined}>{asset.url}</small>}
-        {asset.source === 'answer_run' && <Badge>จากเฉลย</Badge>}
+        {asset.source === 'answer_run' && <Badge>จากเฉลย{asset.answerVersion ? ` v${asset.answerVersion}` : ''}</Badge>}
+        {asset.usedInAnswer && <Badge>ใช้ในเฉลย</Badge>}
         {asset.hiddenFromLearners && <Badge tone="amber">ซ่อนจากผู้เรียน</Badge>}
       </div>
       {children && <div className="asset-actions">{children}</div>}
@@ -87,8 +88,10 @@ function AssetList({ title, assets, actions }: { title: string; assets: LessonAs
 // อัปโหลด เพิ่มลิงก์ และลบมีผลทันที ไม่ผูกกับปุ่ม "บันทึกบทเรียน" ของฟอร์มที่ครอบอยู่
 // section นี้อยู่ใน <form> ของ LessonEditor จึงไม่มี form ซ้อน และช่องลิงก์ไม่มี required/type=url
 // (ไม่งั้นค่าค้างในช่องลิงก์จะขวางการบันทึกบทเรียน)
-export function LessonAssetsSection({ lessonId, onUploadingChange }: { lessonId: string; onUploadingChange: (uploading: boolean) => void }) {
+export function LessonAssetsSection({ lessonId, hasLab, onUploadingChange }: { lessonId: string; hasLab: boolean; onUploadingChange: (uploading: boolean) => void }) {
   const notify = useToast();
+  // โหลดไม่ได้ = ไม่แสดงรุ่นเฉลย รายการไฟล์ยังใช้ได้ตามปกติ
+  const activity = useLoaded(() => (hasLab ? getLessonActivity(lessonId).catch(() => null) : Promise.resolve(null)), LOAD_FAILED);
   const initial = useLoaded(() => listLessonAssets(lessonId), LOAD_FAILED);
   const [reloaded, setReloaded] = useState<LessonAsset[] | null>(null);
   const [progress, setProgress] = useState<{ n: number; m: number } | null>(null);
@@ -205,6 +208,7 @@ export function LessonAssetsSection({ lessonId, onUploadingChange }: { lessonId:
         <div>
           <h3>ไฟล์ของบท</h3>
           <p className="muted small">ไฟล์บันทึกทันทีที่อัปโหลด</p>
+          {activity.data?.hasAnswer && <p className="muted small">เฉลยตอนนี้ v{activity.data.version}</p>}
         </div>
         <input
           ref={input}
