@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Send } from 'lucide-react';
 
 import { listMySubmissions, submitLesson } from '../lib/learningApi';
-import { learnerSentence } from './criteria';
+import { learnerLabels } from './criteria';
 import SubmissionScores from './SubmissionScores';
 import type { LearnerCriterion, LessonSubmission, MySubmissions } from './types';
 
@@ -127,9 +127,10 @@ export default function LessonSubmit({
             maxScore={shown.maxScore}
             overridden={shown.overridden}
             // ระหว่างรอตรวจใหม่ ผลเดิมยังอยู่ในแถว จึงไม่แสดงให้สับสนกับผลใหม่
-            rows={pending(shown) ? [] : shown.criteria.filter((item) => item.weight > 0).map((item, index) => {
-              const found = criteria.find((known) => known.id === item.id);
-              return { ...item, label: learnerSentence({ kind: item.kind, nodeType: found?.nodeType }, index), metric: found?.metric };
+            rows={pending(shown) ? [] : shown.criteria.filter((item) => item.weight > 0).map((item, index, scored) => {
+              const known = (id: string) => criteria.find((one) => one.id === id);
+              const labels = learnerLabels(scored.map((row) => ({ kind: row.kind, nodeType: known(row.id)?.nodeType })));
+              return { ...item, label: labels[index], metric: known(item.id)?.metric };
             })}
           />
         </section>

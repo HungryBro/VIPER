@@ -539,6 +539,10 @@ class Criterion(BaseModel):
     kind: CriterionKind
     metric: CriterionMetric
     node_type: str | None = None
+    # Q149: the answer node this one scores. Left out when None, so criteria by type stay as stored.
+    node_id: str | None = Field(
+        default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$", exclude_if=lambda value: value is None,
+    )
     source: CriterionSource = "answer"
     target_asset_id: int | None = Field(default=None, ge=1, le=2**31 - 1, strict=True)
     target_value: FiniteFloat | None = None
@@ -552,8 +556,8 @@ class Criterion(BaseModel):
         if self.metric not in KIND_METRICS[self.kind]:
             raise ValueError(f"metric {self.metric} ใช้กับ kind {self.kind} ไม่ได้")
         if self.kind == "structure":
-            if self.node_type is not None:
-                raise ValueError("เกณฑ์โครงสร้างไม่มี node_type")
+            if self.node_type is not None or self.node_id is not None:
+                raise ValueError("เกณฑ์โครงสร้างไม่มี node_type และ node_id")
         elif NODE_RESULT_KIND.get(self.node_type or "") != self.kind:
             raise ValueError(f"node_type {self.node_type} ให้ผลชนิด {self.kind} ไม่ได้")
         if self.source != "answer" and self.kind not in _SOURCE_KINDS[self.source]:
@@ -719,6 +723,7 @@ class ActivityManagerView(BaseModel):
     reference_outputs: list[ReferenceOutput]
     warnings: list[str]
     criteria: list[Criterion]
+    node_order: list[str]  # Q152: the answer's node ids in the order their names are numbered
     has_answer: bool
     created_at: datetime
     updated_at: datetime

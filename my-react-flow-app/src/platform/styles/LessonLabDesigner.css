@@ -184,6 +184,19 @@
   height: 12px;
   border-radius: 3px;
 }
+/* Q156: ส่วนผลลัพธ์ 0% ยังแก้สัดส่วนได้ แต่จางลงให้รู้ว่ายังไม่นับ */
+.viper-platform .weight-results.empty > :not(.weight-hint) {
+  opacity: 0.45;
+}
+.viper-platform .strictness-all p {
+  margin: 0 0 8px;
+}
+.viper-platform fieldset.criterion-advanced-body {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
 .viper-platform .weight-off {
   padding: 0 6px;
   border: 1px solid currentColor;

@@ -110,6 +110,7 @@ export type LessonActivityDetail = {
   referenceOutputs: ReferenceOutput[];
   warnings: string[];
   criteria: Criterion[];
+  nodeOrder?: string[]; // ลำดับโหนดของเฉลยจาก server ใช้ตั้งเลข #1, #2 (Q152)
   hasAnswer: boolean;
   createdAt: string;
   updatedAt: string;
@@ -121,6 +122,7 @@ export type CriterionMetric = 'psnr' | 'iou' | 'count_pct' | 'ratio' | 'f1' | 'c
 export type CriterionSource = 'answer' | 'target_file' | 'number';
 export type CriterionStrictness = 'lenient' | 'normal' | 'strict' | 'custom';
 export type Criterion = {
+  nodeId?: string | null; // โหนดของเฉลยที่ข้อนี้ตรวจ (Q149) ; ไม่มี = เกณฑ์ตามชนิดแบบเดิม
   id: string;
   kind: CriterionKind;
   metric: CriterionMetric;

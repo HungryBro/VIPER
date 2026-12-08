@@ -7,7 +7,7 @@ import { openNextHint } from '../lib/learningApi';
 import type { LessonLabContext } from '../types';
 import type { NextHint } from './types';
 import { RichContent } from './RichText';
-import { learnerSentence } from './criteria';
+import { learnerLabels } from './criteria';
 import LessonSubmit from './LessonSubmit';
 import { draftStatusText, type DraftStatus } from './draftStatus';
 import './styles/LessonLabPanel.css';
@@ -40,6 +40,7 @@ export default function LessonLabPanel({
 
   // เกณฑ์น้ำหนัก 0 (เช่น โครงสร้างโดยค่าเริ่มต้น) ไม่คิดคะแนน จึงไม่แสดง
   const criteria = (panel.criteria ?? []).filter((item) => item.weight > 0);
+  const labels = learnerLabels(criteria);
 
   const opened = isPreview ? (panel.allHints?.length ?? 0) : panel.openedHints.length;
   const shownHints = isPreview ? (panel.allHints ?? []) : panel.openedHints;
@@ -116,7 +117,7 @@ export default function LessonLabPanel({
               <ul>
                 {criteria.map((item, index) => (
                   <li key={item.id}>
-                    <span>{learnerSentence(item, index)}</span>
+                    <span>{labels[index]}</span>
                     <span>{item.weight}%</span>
                   </li>
                 ))}

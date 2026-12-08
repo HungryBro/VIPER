@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 
-import { KIND_LABELS, nodeLabel, type CriterionForm } from './criteria';
+import { criterionNodeName, KIND_LABELS, type AnswerNode, type CriterionForm } from './criteria';
 import { applyWeights, isResult, moveDivider, setPercent, split, structurePoints } from './weights';
 
 // ต้องตรงกับ .weight-segment (flex-basis) และ .weight-divider (width) ใน LessonLabDesigner.css
@@ -13,9 +13,11 @@ const COLORS = 6;
 export default function WeightSplit({
   criteria,
   ratios,
+  nodes,
   onChange,
 }: {
   criteria: CriterionForm[];
+  nodes: AnswerNode[];
   ratios: number[];
   onChange: (next: CriterionForm[], ratios: number[]) => void;
 }) {
@@ -27,7 +29,7 @@ export default function WeightSplit({
 
   const structure = structurePoints(criteria);
   const percents = split(100, ratios);
-  const labels = results.map((item) => (item.nodeType ? nodeLabel(item.nodeType) : KIND_LABELS[item.kind]));
+  const labels = results.map((item) => criterionNodeName(item, nodes) ?? KIND_LABELS[item.kind]);
   const names = labels.map((label, index) =>
     (labels.indexOf(label) !== labels.lastIndexOf(label) ? `${label} (${labels.slice(0, index + 1).filter((other) => other === label).length})` : label));
   const setPercents = (next: number[]) => onChange(applyWeights(criteria, structure, next), next);
@@ -76,7 +78,8 @@ export default function WeightSplit({
         </div>
       )}
       {results.length > 1 && (
-        <>
+        <div className={structure === 100 ? 'weight-results empty' : 'weight-results'}>
+          {structure === 100 && <p className="weight-hint small">เลื่อน slider ด้านบนเพื่อให้ส่วนผลลัพธ์มีคะแนน</p>}
           <p className="muted small">ผลลัพธ์ (รวม 100% ของส่วนผลลัพธ์) ลากเส้นคั่นเพื่อแบ่ง</p>
           <div className="weight-bar">
             {results.map((item, index) => [
@@ -131,11 +134,11 @@ export default function WeightSplit({
                   onBlur={() => setTyping(null)}
                 />
                 <span>% · {item.weight} คะแนน</span>
-                {item.weight === 0 && <span className="weight-off">ไม่นับ</span>}
+                {percents[index] === 0 && <span className="weight-off">ไม่นับ</span>}
               </li>
             ))}
           </ul>
-        </>
+        </div>
       )}
     </div>
   );

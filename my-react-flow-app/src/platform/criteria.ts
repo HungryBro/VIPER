@@ -87,6 +87,32 @@ const VALUE_NAMES: Record<string, string> = {
 
 export const nodeLabel = (type: string) => nodeSpec(type)?.label ?? type;
 
+export type AnswerNode = { id: string; type: string; name: string };
+
+/** โหนดของเฉลยตามลำดับจาก server ; ชนิดที่มีหลายโหนดตั้งชื่อ "<ชนิด> #1, #2" (Q152) */
+export function answerNodes(nodes: Array<{ id: string; type?: string }>, order: string[] = []): AnswerNode[] {
+  const sorted = [...nodes].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  return sorted.map(({ id, type = '' }, index) => {
+    const several = sorted.filter((other) => other.type === type).length > 1;
+    const number = sorted.slice(0, index + 1).filter((other) => other.type === type).length;
+    return { id, type, name: several ? `${nodeLabel(type)} #${number}` : nodeLabel(type) };
+  });
+}
+
+export function criterionNodeName(item: { nodeId?: string | null; nodeType: string | null }, nodes: AnswerNode[]): string | null {
+  if (!item.nodeType) return null;
+  return nodes.find((node) => node.id === item.nodeId)?.name ?? nodeLabel(item.nodeType);
+}
+
+/** โหนดของเฉลยที่ยังเพิ่มเกณฑ์ได้ (Q157) ; เกณฑ์ตามชนิดแบบเดิมนับว่าครอบทุกโหนดของชนิดนั้น */
+export function nodesWithoutCriterion(nodes: AnswerNode[], criteria: Array<{ nodeId?: string | null; nodeType: string | null }>): AnswerNode[] {
+  return nodes.filter((node) => {
+    const kind = NODE_RESULT_KIND[node.type];
+    return kind !== undefined && kind !== 'bbox'
+      && !criteria.some((item) => (item.nodeId ? item.nodeId === node.id : item.nodeType === node.type));
+  });
+}
+
 // โหนดของกลุ่มที่เปิดอยู่ ที่ให้ผลชนิดนี้
 export function nodesOfKind(kind: CriterionKind): string[] {
   const enabled = new Set<string>(NODE_GROUPS.filter((group) => group.enabled).map((group) => group.name));
@@ -144,8 +170,19 @@ export function learnerSentence(item: { kind: CriterionKind; nodeType?: string |
   return index === undefined ? sentences[kind] : `${sentences[kind]} (ข้อ ${index + 1})`;
 }
 
+/** ข้อที่ประโยคซ้ำกัน (เกณฑ์รายโหนด) แยกด้วย "ข้อ N" และชนิดโหนดเฉพาะที่ server ส่งมา ; ไม่มีเลขลำดับโหนดของเฉลย (Q151) */
+export function learnerLabels(items: Array<{ kind: CriterionKind; nodeType?: string | null }>): string[] {
+  const plain = items.map((item) => learnerSentence(item));
+  return items.map((item, index) => {
+    if (plain.indexOf(plain[index]) === plain.lastIndexOf(plain[index])) return learnerSentence(item, index);
+    const name = item.nodeType ? `${nodeLabel(item.nodeType)}, ` : '';
+    return `${plain[index]} (${name}ข้อ ${index + 1})`;
+  });
+}
+
 // ---- ค่าฟอร์ม: ตัวเลขเป็น string ให้ลบจนว่างได้ ----
 export type CriterionForm = {
+  nodeId?: string | null;
   id: string;
   kind: CriterionKind;
   metric: CriterionMetric;
@@ -186,6 +223,7 @@ export function fromCriterionForm(item: CriterionForm): Criterion {
     kind: item.kind,
     metric: item.metric,
     nodeType: item.nodeType,
+    ...(item.nodeId ? { nodeId: item.nodeId } : {}),
     source: item.source,
     targetAssetId: item.source === 'target_file' ? item.targetAssetId || null : null,
     targetValue: item.source === 'number' ? numberOrNull(item.targetValue) : null,
@@ -216,7 +254,7 @@ export function newCriterion(
   kind: CriterionKind,
   nodeType: string | null,
   source: CriterionSource,
-  values: { targetAssetId?: string; targetValue?: string } = {},
+  values: { targetAssetId?: string; targetValue?: string; nodeId?: string } = {},
 ): CriterionForm[] {
   const used = new Set(items.map((item) => item.id));
   let id = `c-${kind}`;
@@ -225,6 +263,7 @@ export function newCriterion(
     ...items,
     {
       id, kind, metric: metricFor(kind, source), nodeType, source,
+      ...(values.nodeId ? { nodeId: values.nodeId } : {}),
       targetAssetId: values.targetAssetId ?? '', targetValue: values.targetValue ?? '',
       strictness: 'normal', zeroAt: '', fullAt: '', weight: 0,
     },

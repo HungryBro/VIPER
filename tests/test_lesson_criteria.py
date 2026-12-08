@@ -169,11 +169,16 @@ def test_a_file_can_be_uploaded_already_hidden(env):
 
 # ---- criteria from the answer ----
 
-def test_an_answer_creates_criteria_for_its_final_results_only(env):
+# image → sift → flann → homography: the nodes along the way get a criterion of weight 0 (Q150)
+STEPS = [("count", "count_pct", "sift", 0), ("count", "count_pct", "flannmatcher", 0)]
+
+
+def test_an_answer_creates_criteria_per_node_and_weighs_its_final_result(env):
     created = with_answer(env, pipeline())
 
-    assert brief(created["criteria"]) == [("align", "corner_px", "homography-align", 100),
+    assert brief(created["criteria"]) == [*STEPS, ("align", "corner_px", "homography-align", 100),
                                           ("structure", "structure", None, 0)]
+    assert [item.get("node_id") for item in created["criteria"]] == ["feat", "match", "align", None]
     assert {item["strictness"] for item in created["criteria"]} == {"normal"}
     assert created["has_answer"] is True and row(env).criteria == created["criteria"]
 
@@ -182,9 +187,10 @@ def test_two_final_results_share_the_weight_and_unscored_nodes_are_skipped(env):
     workflow = pipeline(node("ots", "otsu"), node("save", "save-image"), node("det", "yolo-detect"),
                         extra_edges=[edge("img", "ots"), edge("align", "save"), edge("img", "det")])
 
-    assert brief(with_answer(env, workflow)["criteria"]) == [
-        ("align", "corner_px", "homography-align", 50), ("mask", "iou", "otsu", 50),
-        ("structure", "structure", None, 0)]
+    # node order: after what feeds them, then by id at one position, so otsu comes before sift's chain
+    assert sorted(brief(with_answer(env, workflow)["criteria"]), key=str) == sorted([
+        *STEPS, ("align", "corner_px", "homography-align", 50), ("mask", "iou", "otsu", 50),
+        ("structure", "structure", None, 0)], key=str)
 
 
 def test_a_new_answer_drops_the_criteria_it_cannot_be_scored_by(env):
@@ -209,7 +215,7 @@ def test_otsu_criteria_make_way_for_the_alignment(env):
 
     replaced = with_answer(env, pipeline())
 
-    assert brief(replaced["criteria"]) == [("structure", "structure", None, 0),
+    assert brief(replaced["criteria"]) == [("structure", "structure", None, 0), *STEPS,
                                            ("align", "corner_px", "homography-align", 100)]
 
 
@@ -225,6 +231,8 @@ def test_a_criterion_the_answer_still_has_keeps_its_values_and_shares_the_freed_
 
     after = {item["id"]: item for item in with_answer(env, pipeline())["criteria"]}
 
+    added = after.pop("c-count")  # flann had no criterion of its own: it gets one, weighing nothing
+    assert (added["node_id"], added["weight"]) == ("match", 0)
     assert after == {"mine": {**before["mine"], "weight": 48}, "step": {**before["step"], "weight": 42},
                      "shape": before["shape"]}
 
@@ -257,13 +265,13 @@ def test_training_map_is_a_criterion_of_its_own_beside_the_evaluation(env):
     assert again == criteria  # saving the same answer adds nothing
 
 
-def test_other_kinds_stay_one_criterion_each(env):
+def test_every_node_of_a_kind_has_its_own_criterion(env):
     workflow = pipeline(node("ots", "otsu"), node("snake", "snake"),
                         extra_edges=[edge("img", "ots"), edge("img", "snake")])
 
-    assert brief(with_answer(env, workflow)["criteria"]) == [
-        ("align", "corner_px", "homography-align", 50), ("mask", "iou", "otsu", 50),
-        ("structure", "structure", None, 0)]
+    assert sorted(brief(with_answer(env, workflow)["criteria"]), key=str) == sorted([
+        *STEPS, ("align", "corner_px", "homography-align", 34), ("mask", "iou", "otsu", 33),
+        ("mask", "iou", "snake", 33), ("structure", "structure", None, 0)], key=str)
 
 
 @pytest.mark.parametrize("results, expected", [
@@ -324,8 +332,9 @@ def test_a_new_answer_keeps_an_older_activitys_converted_criteria(env):
 
     again = with_answer(env, pipeline(node("ots", "otsu"), extra_edges=[edge("img", "ots")]))
 
-    assert brief(again["criteria"]) == [("align", "corner_px", "homography-align", 60),
-                                        ("structure", "structure", None, 40), ("mask", "iou", "otsu", 0)]
+    assert brief(again["criteria"])[:2] == [("align", "corner_px", "homography-align", 60),
+                                            ("structure", "structure", None, 40)]
+    assert sorted(brief(again["criteria"])[2:], key=str) == sorted([*STEPS, ("mask", "iou", "otsu", 0)], key=str)
 
 
 # ---- PUT criteria ----
@@ -337,7 +346,8 @@ def test_changing_any_value_of_a_criterion_raises_the_version(env):
 
     for number, change in enumerate(({"strictness": "strict"},
                                      {"strictness": "custom", "zero_at": 30.0, "full_at": 3.0}), start=2):
-        sent = [{**current["criteria"][0], **change}, current["criteria"][1]]
+        sent = [{**item, **change} if item.get("node_id") == "align" else item for item in current["criteria"][:3]]
+        sent.append(current["criteria"][3])
         assert update(env, criteria=sent).json()["version"] == number
         assert update(env, criteria=sent).json()["version"] == number
 
@@ -403,7 +413,7 @@ def test_a_lab_without_an_answer_starts_from_one_empty_input(env):
 
     answered = set_answer(env, make_template(env, workflow=pipeline())).json()
     assert (answered["has_answer"], answered["version"]) == (True, 2)
-    assert brief(answered["criteria"])[0] == ("align", "corner_px", "homography-align", 100)
+    assert ("align", "corner_px", "homography-align", 100) in brief(answered["criteria"])
 
 
 @pytest.mark.parametrize("who, expected", [("learner", 403), ("b", 403), ("outsider", 403), (None, 401)])
@@ -576,3 +586,138 @@ def test_strictness_presets_follow_the_spec_table():
     assert activities.STRICTNESS_COUNT_PCT == {"lenient": 20, "strict": 5}
     assert activities.STRICTNESS_RATIO["lower"] == {"lenient": 1.2, "normal": 1.1, "strict": 1.05}
     json.dumps(activities.STRICTNESS_RATIO)
+
+
+# ---- criteria per node (Q146, Q149-Q151) ----
+
+
+def two_sifts() -> dict:
+    """Two inputs, two SIFTs: the lower one is saved first, so only the position numbers them."""
+    nodes = [node("img", "image-input"), node("low", "sift"), node("high", "sift"),
+             node("match", "flannmatcher"), node("align", "homography-align")]
+    for item, y in zip(nodes, (0, 300, 0, 100, 100)):
+        item["position"] = {"x": 0, "y": y}
+    return {"version": 1, "nodes": nodes, "edges": [edge("img", "high"), edge("img", "low"),
+            edge("high", "match"), edge("low", "match"), edge("match", "align")]}
+
+
+def by_node(criteria: list[dict]) -> dict:
+    return {item["node_id"]: item["weight"] for item in criteria if item.get("node_id")}
+
+
+def test_two_nodes_of_a_type_get_a_criterion_each_in_canvas_order(env):
+    created = with_answer(env, two_sifts())
+
+    assert created["node_order"] == ["img", "high", "low", "match", "align"]
+    assert [item.get("node_id") for item in created["criteria"]] == ["high", "low", "match", "align", None]
+    assert by_node(created["criteria"]) == {"high": 0, "low": 0, "match": 0, "align": 100}
+
+
+def test_a_criterion_with_a_node_stays_only_with_that_node(env):
+    current = with_answer(env, two_sifts())["criteria"]
+    weights = {"high": 30, "low": 20, "match": 0, "align": 50, None: 0}
+    sent = [{**item, "weight": weights[item.get("node_id")]} for item in current]
+    assert update(env, criteria=sent).status_code == 200
+    changed = two_sifts()
+    changed["nodes"][1] = {**node("low", "orb"), "position": {"x": 0, "y": 300}}  # same id, another type
+
+    after = with_answer(env, changed)["criteria"]
+
+    kept_ids = {item["id"] for item in after}
+    assert [(item["node_id"], item["node_type"], item["weight"]) for item in after if item.get("node_id")] == [
+        ("high", "sift", 40), ("match", "flannmatcher", 0), ("align", "homography-align", 60), ("low", "orb", 0)]
+    assert len(kept_ids) == len(after)
+
+
+@pytest.mark.parametrize("fields", [
+    {"node_id": "nobody"},
+    {"node_id": "match"},  # a flannmatcher, not a sift
+    {"node_id": "../x"},
+])
+def test_a_node_id_must_name_an_answer_node_of_the_type(env, fields):
+    before = with_answer(env, pipeline())["criteria"]
+
+    assert update(env, criteria=[criterion(**fields)]).status_code == 422
+    assert row(env).criteria == before
+
+
+def test_a_new_answer_gives_the_results_back_their_weight_when_none_had_any(env):
+    detect = {"version": 1, "nodes": [node("img", "image-input"), node("det", "yolo-detect")],
+              "edges": [edge("img", "det")]}
+    assert brief(with_answer(env, detect)["criteria"]) == [("structure", "structure", None, 100)]
+
+    replaced = with_answer(env, pipeline())
+
+    assert brief(replaced["criteria"]) == [("structure", "structure", None, 0), *STEPS,
+                                           ("align", "corner_px", "homography-align", 100)]
+    mine = [{**item, "weight": 100 if item["kind"] == "structure" else 0} for item in replaced["criteria"]]
+    assert update(env, criteria=mine).status_code == 200
+    assert with_answer(env, pipeline())["criteria"] == row(env).criteria
+    assert brief(row(env).criteria) == brief(mine)  # the same answer again: the instructor's choice stays
+
+
+def test_a_learner_learns_no_node_id_and_no_number_of_a_node(env, monkeypatch):
+    monkeypatch.setattr(activities, "LESSON_LIBRARY_RESTRICTED", True)
+    workflow = two_sifts()
+    renamed = {"img": "img", "low": "ZZlow", "high": "ZZhigh", "match": "ZZmatch", "align": "ZZalign"}
+    for item in workflow["nodes"]:
+        item["id"] = renamed[item["id"]]
+    for item in workflow["edges"]:
+        item["source"], item["target"] = renamed[item["source"]], renamed[item["target"]]
+    current = with_answer(env, workflow)["criteria"]
+    sent = [{**item, "weight": 25 if item.get("node_id") else 0} for item in current]
+    assert update(env, criteria=sent, allowed_node_types=["sift"]).status_code == 200
+
+    response = view(env, "learner")
+
+    assert response.status_code == 200
+    assert [set(item) for item in response.json()["criteria"]] == [{"id", "kind", "metric", "weight", "node_type"}] * 4
+    assert [item["node_type"] for item in response.json()["criteria"]] == ["sift", "sift", None, None]
+    for secret in ("node_id", "node_order", "ZZ", "#"):
+        assert secret not in response.text, secret
+
+
+def sift_run(counts: dict, learner: dict, criteria: list[dict] | None = None) -> list[float]:
+    """Percent of each criterion: counts are the learner's keypoints per node, the answer's SIFTs have
+    100 ("high", number 1) and 50 ("low", number 2)."""
+    answer = two_sifts()
+    sift = {"kind": "count", "metric": "count_pct", "node_type": "sift", "source": "answer",
+            "strictness": "normal", "target_asset_id": None, "target_value": None,
+            "zero_at": None, "full_at": None, "weight": 50}
+    criteria = criteria or [{**sift, "id": "one", "node_id": "high"}, {**sift, "id": "two", "node_id": "low"}]
+    result = grading.grade(
+        criteria=[{**sift, **item} for item in criteria], score_bands=None, max_score=None,
+        answer_workflow=answer, learner_workflow=learner,
+        outputs={key: NodeOutput("sift", metrics={"num_keypoints": value}) for key, value in counts.items()},
+        reference={"nodes": {key: {"type": "sift", "metrics": {"num_keypoints": value}, "files": {}}
+                             for key, value in (("high", 100), ("low", 50))}},
+        open_target=lambda asset_id: None,
+    )
+    return [item["pct"] for item in result["criteria"]]
+
+
+def learner_of(**positions) -> dict:
+    return {"nodes": [{"id": key, "type": "sift", "position": {"x": 0, "y": y}} for key, y in positions.items()],
+            "edges": []}
+
+
+def test_a_learner_node_is_paired_by_id_then_by_its_place_among_the_type():
+    # the same ids: positions do not matter
+    assert sift_run({"high": 100, "low": 50}, learner_of(high=900, low=0)) == [100.0, 100.0]
+    assert sift_run({"high": 50, "low": 100}, learner_of(high=0, low=900)) == [0.0, 0.0]
+    # nodes of their own: the k-th of the learner's against the k-th of the answer's
+    assert sift_run({"x": 50, "y": 100}, learner_of(x=300, y=0)) == [100.0, 100.0]
+    assert sift_run({"x": 100, "y": 50}, learner_of(x=300, y=0)) == [0.0, 0.0]
+    # one kept, one rebuilt: the kept one is not counted twice
+    assert sift_run({"low": 50, "x": 100}, learner_of(low=0, x=300)) == [100.0, 100.0]
+    # one node only scores one criterion
+    assert sift_run({"x": 100}, learner_of(x=0)) == [100.0, 0.0]
+
+
+def test_work_graded_by_type_scores_the_same_as_before():
+    """Criteria without node_id: the best node of the type, against the answer's final one of the
+    type, else the first saved ("low", 50), never the canvas order."""
+    old = [{"id": "c-count", "weight": 100}]
+
+    assert sift_run({"x": 10, "y": 50}, learner_of(x=0, y=300), criteria=old) == [100.0]
+    assert sift_run({"high": 100, "low": 10}, learner_of(high=0, low=300), criteria=old) == [0.0]

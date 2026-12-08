@@ -433,8 +433,10 @@ with sync_playwright() as p:
     editor = pg.get_by_role("region", name="เกณฑ์การตรวจ")
     first = editor.get_by_role("listitem", name="เกณฑ์ข้อที่ 1")
     ok("T6c ประโยคและตัววัดของเกณฑ์", "ภาพจัดตำแหน่งได้ตรงกับเฉลย" in first.inner_text() and "ตัววัด: ระยะคลาดมุมภาพ (px)" in first.inner_text())
-    ok("T6c ความเข้มงวดเริ่มที่ปกติ", first.get_by_role("button", name="ปกติ").get_attribute("aria-pressed") == "true")
-    first.get_by_role("button", name="เข้มงวด", exact=True).click()
+    # Q155: ปุ่มความเข้มงวดชุดเดียวของทั้งรายการ
+    levels = editor.get_by_role("group", name="ความเข้มงวด", exact=True)
+    ok("T6c ความเข้มงวดเริ่มที่ปกติ", levels.get_by_role("button", name="ปกติ").get_attribute("aria-pressed") == "true")
+    levels.get_by_role("button", name="เข้มงวด", exact=True).click()
     pg.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(300)
     sent = pg.evaluate("window.__lastPutChanges")
     ok("T6c เปลี่ยนความเข้มงวดแล้ว PUT ส่ง criteria เท่านั้น", list(sent.keys()) == ["criteria"] and sent["criteria"][0]["strictness"] == "strict" and sent["criteria"][0]["zeroAt"] is None, str(sent)[:300])
@@ -450,7 +452,7 @@ with sync_playwright() as p:
     full = first.get_by_label("ค่าที่ได้ 100%")
     ok("T6c ขั้นสูงเติมค่าของระดับที่ใช้อยู่ (strict corner_px 10 → 2)", first.get_by_label("ค่าที่ได้ 0%").input_value() == "10" and full.input_value() == "2")
     full.fill("3"); pg.wait_for_timeout(150)
-    ok("T6c แก้ตัวเลขแล้วเป็นกำหนดเอง", "กำหนดเอง" in first.inner_text() and first.get_by_role("button", name="เข้มงวด", exact=True).get_attribute("aria-pressed") == "false")
+    ok("T6c แก้ตัวเลขแล้วเป็นกำหนดเอง", "กำหนดเอง" in first.inner_text() and levels.get_by_role("button", name="เข้มงวด", exact=True).get_attribute("aria-pressed") == "false")
     save.click(); pg.wait_for_timeout(300)
     got = pg.evaluate("window.__lastPutChanges.criteria[0]")
     ok("T6c PUT กำหนดเองส่ง zero_at/full_at", (got["strictness"], got["zeroAt"], got["fullAt"]) == ("custom", 10, 3), str(got))
@@ -458,7 +460,8 @@ with sync_playwright() as p:
     editor.get_by_role("button", name="เพิ่มเกณฑ์").click()
     add = editor.get_by_role("group", name="เพิ่มเกณฑ์", exact=True)
     add.get_by_label("ชนิดผล").select_option("count")
-    add.get_by_label("โหนด").select_option("flannmatcher")
+    ok("Q157 รายการเพิ่มเกณฑ์: โหนดของเฉลยที่ยังไม่มีเกณฑ์", add.get_by_label("โหนด").locator("option").all_inner_texts() == ["SIFT #1", "SIFT #2", "FLANN Matcher"])
+    add.get_by_label("โหนด").select_option(label="FLANN Matcher")
     add.get_by_role("button", name="เพิ่ม", exact=True).click()
     ok("T6c เพิ่มเกณฑ์จำนวน น้ำหนัก 0", "จำนวนคู่ที่จับได้ใกล้เคียงเฉลย" in editor.inner_text() and editor.locator('.weight-legend input').last.input_value() == "0" and "% · 0 คะแนน" in editor.inner_text() and "ไม่นับ" in editor.inner_text())
     editor.get_by_role("button", name="ลบเกณฑ์ข้อที่ 3").click()
@@ -587,22 +590,74 @@ with sync_playwright() as p:
     pg.goto(BASE+"/teach/c3/lessons/l2/lab"); pg.wait_for_timeout(700)
     pg.get_by_role("button", name="สร้าง Lab แบบไม่มีเฉลย").click(); pg.wait_for_timeout(500)
     editor = pg.get_by_role("region", name="เกณฑ์การตรวจ")
-    ok("T6c Lab ไม่มีเฉลยแสดง 2 ปุ่ม", editor.get_by_role("button", name="อัปโหลดผลลัพธ์ที่ต้องการ").count() == 1 and editor.get_by_role("button", name="กำหนดค่าขั้นต่ำ").count() == 1 and editor.get_by_role("button", name="เพิ่มเกณฑ์").count() == 0)
-    editor.get_by_role("button", name="กำหนดค่าขั้นต่ำ").click()
-    add = editor.get_by_role("group", name="กำหนดค่าขั้นต่ำ")
-    add.get_by_label("โหนด").select_option("flannmatcher")
-    add.get_by_label("ค่าขั้นต่ำ").fill("30")
-    add.get_by_role("button", name="เพิ่ม", exact=True).click()
-    ok("T6c เกณฑ์ตัวเลข: ประโยคอย่างน้อย 30", "จำนวนคู่ที่จับได้อย่างน้อย 30" in editor.inner_text())
-    editor.get_by_role("button", name="อัปโหลดผลลัพธ์ที่ต้องการ").click()
-    editor.get_by_label("เลือกภาพเป้าหมาย").set_input_files(files=[{"name": "goal.png", "mimeType": "image/png", "buffer": b"x"}])
-    pg.wait_for_timeout(500)
-    ok("T6c อัปโหลดเป้าหมายแบบซ่อน", pg.evaluate("window.__lastUpload.options.hidden") is True)
-    ok("T6c ได้เกณฑ์ target_file น้ำหนัก 0", "พื้นที่ที่แบ่งได้ตรงกับภาพเป้าหมาย" in editor.inner_text())
-    pg.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(300)
-    got = pg.evaluate("window.__lastPutChanges.criteria")
-    ok("T6c PUT ของ Lab ไม่มีเฉลย", [(c["source"], c["targetValue"], c["targetAssetId"], c["weight"]) for c in got] == [("number", 30, None, 100), ("target_file", None, "77", 0)], str(got)[:300])
+    # Q154: โหมดเป้าหมาย/ตัวเลขซ่อนด้วยค่าคงที่ ตรวจของเดิมเมื่อเปิดกลับ
+    non_answer = "const SHOW_NON_ANSWER_MODES: boolean = true" in open(_os_root + "/my-react-flow-app/src/platform/CriteriaEditor.tsx").read()
+    if not non_answer:
+        ok("Q154 Lab ไม่มีเฉลย: ไม่มีปุ่มเพิ่ม และบอกให้ตั้งเฉลยก่อน", "ตั้งเฉลยก่อนจึงเพิ่มเกณฑ์ได้" in editor.inner_text() and editor.get_by_role("button", name="เพิ่มเกณฑ์").count() == 0 and editor.get_by_role("button", name="กำหนดค่าขั้นต่ำ").count() == 0 and editor.get_by_role("button", name="อัปโหลดผลลัพธ์ที่ต้องการ").count() == 0)
+    else:
+        ok("T6c Lab ไม่มีเฉลยแสดง 2 ปุ่ม", editor.get_by_role("button", name="อัปโหลดผลลัพธ์ที่ต้องการ").count() == 1 and editor.get_by_role("button", name="กำหนดค่าขั้นต่ำ").count() == 1 and editor.get_by_role("button", name="เพิ่มเกณฑ์").count() == 0)
+        editor.get_by_role("button", name="กำหนดค่าขั้นต่ำ").click()
+        add = editor.get_by_role("group", name="กำหนดค่าขั้นต่ำ")
+        add.get_by_label("โหนด").select_option("flannmatcher")
+        add.get_by_label("ค่าขั้นต่ำ").fill("30")
+        add.get_by_role("button", name="เพิ่ม", exact=True).click()
+        ok("T6c เกณฑ์ตัวเลข: ประโยคอย่างน้อย 30", "จำนวนคู่ที่จับได้อย่างน้อย 30" in editor.inner_text())
+        editor.get_by_role("button", name="อัปโหลดผลลัพธ์ที่ต้องการ").click()
+        editor.get_by_label("เลือกภาพเป้าหมาย").set_input_files(files=[{"name": "goal.png", "mimeType": "image/png", "buffer": b"x"}])
+        pg.wait_for_timeout(500)
+        ok("T6c อัปโหลดเป้าหมายแบบซ่อน", pg.evaluate("window.__lastUpload.options.hidden") is True)
+        ok("T6c ได้เกณฑ์ target_file น้ำหนัก 0", "พื้นที่ที่แบ่งได้ตรงกับภาพเป้าหมาย" in editor.inner_text())
+        pg.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(300)
+        got = pg.evaluate("window.__lastPutChanges.criteria")
+        ok("T6c PUT ของ Lab ไม่มีเฉลย", [(c["source"], c["targetValue"], c["targetAssetId"], c["weight"]) for c in got] == [("number", 30, None, 100), ("target_file", None, "77", 0)], str(got)[:300])
     ok("T6c no-answer no errors", not errs, str(errs[:2]))
+
+    # Q152, Q154–Q157: เกณฑ์รายโหนดและหน้าตั้งเกณฑ์แบบง่าย ; nodeOrder จาก server ให้ n4 เป็น SIFT #1
+    pg, errs = page_for(user("user", True))
+    pg.add_init_script("""(() => {
+      const make = (id, kind, nodeType, weight, extra) => ({ id, kind, metric: kind === 'structure' ? 'structure' : kind === 'align' ? 'corner_px' : 'count_pct', nodeType, source: 'answer', targetAssetId: null, targetValue: null, strictness: 'normal', zeroAt: null, fullAt: null, weight, ...extra });
+      window.__activityPatch = { nodeOrder: ['n1', 'n2', 'n4', 'n3', 'n5', 'n6'], criteria: [
+        make('a', 'count', 'sift', 0, { nodeId: 'n4' }), make('b', 'count', 'sift', 0, { nodeId: 'n3' }),
+        make('m', 'count', 'flannmatcher', 0, { nodeId: 'n5', source: 'number', targetValue: 30 }),
+        make('h', 'align', 'homography-align', 0, { nodeId: 'n6' }), make('c-structure', 'structure', null, 100)] };
+    })()""")
+    pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
+    editor = pg.get_by_role("region", name="เกณฑ์การตรวจ")
+    names = editor.locator('.weight-name').all_inner_texts()
+    ok("Q152 ชื่อโหนดซ้ำมีเลขตามลำดับของ server", names[:3] == ["SIFT #1", "SIFT #2", "FLANN Matcher"], str(names))
+    ok("Q152 การ์ดเกณฑ์บอกโหนดเดียวกัน", "โหนด SIFT #2" in editor.get_by_role("listitem", name="เกณฑ์ข้อที่ 2").inner_text())
+    hint = "เลื่อน slider ด้านบนเพื่อให้ส่วนผลลัพธ์มีคะแนน"
+    opacity = lambda: float(editor.locator('.weight-bar').evaluate("e => getComputedStyle(e).opacity"))
+    ok("Q156 ผลลัพธ์ 0%: แถบจาง มีข้อความ และไม่ขึ้นป้ายไม่นับ", hint in editor.inner_text() and opacity() < 1 and "ไม่นับ" not in editor.inner_text())
+    editor.get_by_role("slider", name="แบ่งคะแนน").fill("0"); pg.wait_for_timeout(150)
+    editor.get_by_label("สัดส่วนของ SIFT #1 (%)").fill("0"); pg.wait_for_timeout(150)
+    ok("Q156 มีคะแนนแล้ว: ไม่จาง และป้ายไม่นับเฉพาะช่องที่ตั้ง 0%", hint not in editor.inner_text() and opacity() == 1 and editor.locator('.weight-off').count() == 1)
+    levels = editor.get_by_role("group", name="ความเข้มงวด", exact=True)
+    pressed = lambda: [b.get_attribute("aria-pressed") for b in levels.get_by_role("button").all()]
+    ok("Q155 ปุ่มชุดเดียว ไม่มีปุ่มรายการ์ด พร้อมคำอธิบาย", editor.get_by_role("button", name="ผ่อนปรน").count() == 1 and pressed() == ["false", "true", "false"] and "ต้องใกล้เฉลยระดับปานกลาง" in editor.inner_text())
+    levels.get_by_role("button", name="ผ่อนปรน").click()
+    ok("Q155 กดแล้วเปลี่ยนคำอธิบาย", pressed() == ["true", "false", "false"] and "ใกล้เฉลยพอประมาณก็ได้คะแนน" in editor.inner_text())
+    card = editor.get_by_role("listitem", name="เกณฑ์ข้อที่ 1")
+    card.locator("summary").click()
+    card.get_by_label("ช่วงต่างที่ยังได้ 100% (±%)").fill("7")
+    levels.get_by_role("button", name="เข้มงวด").click()
+    pg.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(300)
+    sent = pg.evaluate("window.__lastPutChanges.criteria")
+    ok("Q155 เกณฑ์กำหนดเองและเกณฑ์อ่านอย่างเดียวไม่ตามปุ่มกลาง", [c["strictness"] for c in sent] == ["custom", "strict", "normal", "strict", "normal"], str([c["strictness"] for c in sent]))
+    third = editor.get_by_role("listitem", name="เกณฑ์ข้อที่ 3")
+    third.locator("summary").click()
+    ok("Q154 เกณฑ์ตัวเลขเดิมอ่านได้อย่างเดียว ไม่มีแหล่งอ้างอิง", "จำนวนคู่ที่จับได้อย่างน้อย 30" in third.inner_text() and third.get_by_label("ค่าอ้างอิง", exact=True).is_disabled() and "แหล่งอ้างอิง" not in editor.inner_text())
+    ok("Q157 ทุกโหนดมีเกณฑ์และโครงสร้างแล้ว ปุ่มเพิ่มปิด", editor.get_by_role("button", name="เพิ่มเกณฑ์").is_disabled())
+    editor.get_by_role("button", name="ลบเกณฑ์ข้อที่ 2").click()
+    editor.get_by_role("button", name="เพิ่มเกณฑ์").click()
+    add = editor.get_by_role("group", name="เพิ่มเกณฑ์", exact=True)
+    ok("Q157 เหลือเฉพาะโหนดที่ยังไม่มีเกณฑ์", add.get_by_label("โหนด").locator("option").all_inner_texts() == ["SIFT #2"])
+    add.get_by_role("button", name="เพิ่ม", exact=True).click()
+    ok("Q155 ระดับไม่เท่ากัน: ไม่เลือกสักปุ่ม", pressed() == ["false"] * 3 and "แต่ละเกณฑ์ตั้งไม่เท่ากัน" in editor.inner_text())
+    pg.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(300)
+    last = pg.evaluate("window.__lastPutChanges.criteria.at(-1)")
+    ok("Q157 เกณฑ์ใหม่มี nodeId", (last["nodeId"], last["nodeType"], last["weight"]) == ("n3", "sift", 0), str(last))
+    ok("Q152–Q157 no errors", not errs, str(errs[:2]))
 
     # T6c: ป้ายและปุ่มซ่อนไฟล์ในรายการไฟล์ของบท
     pg, errs = page_for(user("user", True))
@@ -733,10 +788,13 @@ with sync_playwright() as p:
     said = pg.evaluate("""async () => { const { learnerSentence: say } = await import('/src/platform/criteria.ts');
       return [say({ kind: 'higher', nodeType: 'yolo-train' }, 0), say({ kind: 'higher', nodeType: null }, 1), say({ kind: 'count', nodeType: 'sift' }, 2)]; }""")
     ok("จุดตรวจ3 เกณฑ์ higher บอกชื่อโหนดหรือเลขข้อ", said == ["mAP ของโมเดลไม่ต่ำกว่าที่กำหนด", "ค่าที่วัดได้ไม่ต่ำกว่าที่กำหนด (ข้อ 2)", "จำนวนที่ได้ตามที่กำหนด"], str(said))
+    labels = pg.evaluate("""async () => { const { learnerLabels } = await import('/src/platform/criteria.ts');
+      return learnerLabels([{ kind: 'count', nodeType: 'sift' }, { kind: 'count', nodeType: null }, { kind: 'align', nodeType: 'homography-align' }]); }""")
+    ok("Q151 ข้อที่ประโยคซ้ำแยกด้วยข้อ N ไม่มีเลขลำดับโหนด", labels == ["จำนวนที่ได้ตามที่กำหนด (SIFT, ข้อ 1)", "จำนวนที่ได้ตามที่กำหนด (ข้อ 2)", "ภาพจัดตำแหน่งได้ตรงกับที่กำหนด"], str(labels))
     ok("T6c learner no errors", not errs, str(errs[:3]))
 
     # T6c: learningApi ตัวจริง (ไม่ใช้ FAKE) แปลง criteria เป็น snake_case และตารางของเว็บตรงกับ server
-    raw = {"id": "k", "kind": "mask", "metric": "iou", "node_type": "otsu", "source": "target_file", "target_asset_id": 7,
+    raw = {"id": "k", "kind": "mask", "metric": "iou", "node_type": "otsu", "node_id": "n-otsu", "source": "target_file", "target_asset_id": 7,
            "target_value": None, "strictness": "custom", "zero_at": 0.2, "full_at": 0.9, "weight": 100}
     manager = {"role": "manager", "lesson_id": 1, "version": 1, "source_template_id": None, "answer_copied_at": None,
                "answer_workflow": {"version": 1, "nodes": [], "edges": []}, "input_refs": [], "node_states": {}, "allowed_node_types": [],

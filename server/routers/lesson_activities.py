@@ -6,6 +6,7 @@ manager view.
 """
 import copy
 import hashlib
+import heapq
 import json
 import re
 
@@ -105,6 +106,7 @@ STRICTNESS_RATIO = {
 SECOND_ROUND_KINDS = {"bbox"}  # spec "ลำดับการทำ": never created from an answer yet
 # answer_workflow of a Lab that has no answer: one empty input, and this mark.
 NO_ANSWER = "no_answer"
+MAX_CRITERIA = 20  # ActivityUpdate.criteria
 NO_RESULT_WARNING = "เฉลยนี้ไม่มีโหนดผลลัพธ์ที่ระบบตั้งเกณฑ์ให้ได้ ตอนนี้ตรวจจากโครงสร้างอย่างเดียว กรุณาเพิ่มเกณฑ์เอง"
 EPOCH_ALLOWANCE = 1.15
 # What /api/detection/train/start uses when a YOLO Train node carries no epochs of its own.
@@ -316,60 +318,135 @@ def _share(total: int, count: int) -> list[int]:
     return [total // count + (1 if index < total % count else 0) for index in range(count)]
 
 
-def _criteria_from_answer(answer: dict, existing: list[dict], structure_weight: int = 0) -> list[dict]:
-    """The criteria of this answer: existing ones it can still be scored by, plus one for each
-    result they lack (Q133).
+def node_order(workflow: dict) -> list[str]:
+    """Node ids in the one order that numbers nodes of a type (Q152) and pairs a learner's with
+    the answer's (Q149): after what feeds them, then top to bottom, left to right."""
+    def number(value) -> float:
+        return value if isinstance(value, (int, float)) else 0
 
-    A result criterion whose slot the answer no longer has is dropped, and its weight is shared
-    among the result criteria that stay or are added (to structure when there is none). The others
-    keep their id, weight and strictness. Nothing dropped: new ones weigh 0 and no set weight moves.
-    Starting from nothing, the new result criteria share what structure_weight leaves of 100.
-    One criterion per kind: the first final node of that kind names node_type. "higher" is one
-    per node type instead, as mAP, accuracy, F1, PSNR and SSIM are different quantities.
+    keys = {}
+    for node in workflow.get("nodes") or []:
+        position = node.get("position") if isinstance(node.get("position"), dict) else {}
+        keys[node["id"]] = (number(position.get("y")), number(position.get("x")), node["id"])
+    targets: dict[str, list[str]] = {}
+    waiting = dict.fromkeys(keys, 0)
+    for edge in workflow.get("edges") or []:
+        if edge.get("source") in keys and edge.get("target") in keys:
+            targets.setdefault(edge["source"], []).append(edge["target"])
+            waiting[edge["target"]] += 1
+    ready = [keys[node_id] for node_id, count in waiting.items() if not count]
+    heapq.heapify(ready)
+    order = []
+    while ready:
+        node_id = heapq.heappop(ready)[2]
+        order.append(node_id)
+        for target in targets.get(node_id, []):
+            waiting[target] -= 1
+            if not waiting[target]:
+                heapq.heappush(ready, keys[target])
+    return order + [key[2] for key in sorted(keys.values()) if key[2] not in order]  # a loop
+
+
+def _criteria_from_answer(
+    answer: dict, existing: list[dict], structure_weight: int = 0, *, per_node: bool = True, changed: bool = True,
+) -> list[dict]:
+    """The criteria of this answer: existing ones it can still be scored by, plus one for each
+    node they lack (Q133, Q150).
+
+    A criterion with node_id stays while that node is in the answer with the same type; one without
+    stays while its slot does: its kind, and for "higher" its node type too, as mAP, accuracy, F1,
+    PSNR and SSIM are different quantities. The weight of a dropped one is shared among the result
+    criteria on final nodes or already weighted (to structure when there is none). The others keep
+    their id, weight and strictness.
+    New ones name their node; those on nodes along the way weigh 0. Starting from nothing, the final
+    nodes share what structure_weight leaves of 100. So do they when the answer changed and no result
+    criterion weighed anything (Q146), structure then weighing 0.
+    per_node=False is how an older activity without stored criteria is still read: one per slot.
     """
     def slot(kind: str, node_type: str | None) -> tuple:
         return kind, node_type if kind == "higher" else None
 
-    types = {node["type"] for node in answer["nodes"]}
+    types = {node["id"]: node["type"] for node in answer["nodes"]}
     finals = _final_results(answer)
+    final_ids = {node["id"] for node in finals}
+    final_types = {node["type"] for node in finals}
     # Every scored node, not only the final ones: a criterion the instructor put on a step stays.
     ordered = [node["type"] for node in [*finals, *answer["nodes"]] if node["type"] in NODE_RESULT_KIND]
     present = {slot(NODE_RESULT_KIND[node_type], node_type) for node_type in ordered}
     kept, freed = [], 0
     for item in existing:
         if item["kind"] != "structure":
-            if slot(item["kind"], item["node_type"]) not in present:
+            if item.get("node_id"):
+                gone = types.get(item["node_id"]) != item["node_type"]
+            else:
+                gone = slot(item["kind"], item["node_type"]) not in present
+            if gone:
                 freed += item["weight"]
                 continue
-            if item["node_type"] not in types:  # the same kind of result from another node
+            if item["node_type"] not in types.values():  # the same kind of result from another node
                 other = next(node_type for node_type in ordered if NODE_RESULT_KIND[node_type] == item["kind"])
                 item = {**item, "node_type": other}
         kept.append(dict(item))
 
-    kinds = {item["kind"] for item in kept}
-    taken = {slot(item["kind"], item["node_type"]) for item in kept}
-    new: dict[tuple, dict] = {}
-    for node in finals:
+    def new_criterion(node: dict) -> dict:
         kind = NODE_RESULT_KIND[node["type"]]
-        key = slot(kind, node["type"])
-        if key not in taken and key not in new:
-            metric = "corner_px" if kind == "align" else next(iter(KIND_METRICS[kind]))
-            new[key] = {"kind": kind, "metric": metric, "node_type": node["type"], "weight": 0}
-    added = list(new.values())
-    if not existing:
+        metric = "corner_px" if kind == "align" else next(iter(KIND_METRICS[kind]))
+        return {"kind": kind, "metric": metric, "node_type": node["type"], "weight": 0}
+
+    has_structure = any(item["kind"] == "structure" for item in kept)
+    if per_node:
+        named = {item.get("node_id") for item in kept}
+        by_type = {item["node_type"] for item in kept if not item.get("node_id")}  # covers all of its type
+        order = node_order(answer)
+        lacking = [
+            node for node in answer["nodes"]
+            if NODE_RESULT_KIND.get(node["type"]) not in (None, *SECOND_ROUND_KINDS)
+            and node["id"] not in named and node["type"] not in by_type
+        ]
+        lacking.sort(key=lambda node: (node["id"] not in final_ids, order.index(node["id"])))
+        lacking = lacking[:max(0, MAX_CRITERIA - len(kept) - (not has_structure))]  # finals first
+        lacking.sort(key=lambda node: order.index(node["id"]))
+        added = []
+        for node in lacking:
+            item = new_criterion(node)
+            if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", node["id"]):  # else it can only be scored by type
+                item["node_id"] = node["id"]
+            added.append(item)
+    else:
+        taken = {slot(item["kind"], item["node_type"]) for item in kept}
+        slots: dict[tuple, dict] = {}
+        for node in finals:
+            key = slot(NODE_RESULT_KIND[node["type"]], node["type"])
+            if key not in taken and key not in slots:
+                slots[key] = new_criterion(node)
+        added = list(slots.values())
+
+    structure = None
+    if not has_structure:
+        structure = {"kind": "structure", "metric": "structure", "node_type": None, "weight": 0}
+        added.append(structure)
+    everything = [*kept, *added]
+    results = [item for item in everything if item["kind"] not in ("structure", *SECOND_ROUND_KINDS)]
+
+    def on_final(item: dict) -> bool:
+        return item["node_id"] in final_ids if item.get("node_id") else item["node_type"] in final_types
+
+    reshare = not existing or (changed and finals and not any(item["weight"] for item in results))
+    if reshare:
+        if existing:
+            structure_weight = 0
+        receivers = [item for item in results if on_final(item)]
         # Nothing to score (such as only YOLO Detect): structure takes all, and _warnings says so.
-        structure_weight = structure_weight if added else 100
-        for item, weight in zip(added, _share(100 - structure_weight, len(added)) if added else []):
+        structure_weight = structure_weight if receivers else 100
+        for item, weight in zip(receivers, _share(100 - structure_weight, len(receivers)) if receivers else []):
             item["weight"] = weight
-    if "structure" not in kinds:
-        added.append({"kind": "structure", "metric": "structure", "node_type": None,
-                      "weight": 0 if existing else structure_weight})
-    if freed:
-        everything = [*kept, *added]
-        receivers = [item for item in everything if item["kind"] not in ("structure", *SECOND_ROUND_KINDS)]
+        next(item for item in everything if item["kind"] == "structure")["weight"] = structure_weight
+    elif freed:
+        receivers = [item for item in results if item["weight"] or on_final(item)]
         receivers = receivers or [item for item in everything if item["kind"] == "structure"]
         for item, extra in zip(receivers, _share(freed, len(receivers))):
             item["weight"] += extra
+
     used = {item["id"] for item in kept}
     result = kept
     for item in added:
@@ -387,7 +464,7 @@ def _criteria(activity: LessonActivity) -> list[dict]:
     if activity.criteria is not None:
         return activity.criteria
     answer = activity.answer_workflow
-    criteria = _criteria_from_answer(answer, [], activity.weights.get("structure", 0))
+    criteria = _criteria_from_answer(answer, [], activity.weights.get("structure", 0), per_node=False)
     for item in criteria:
         if item["kind"] != "count":
             continue
@@ -452,16 +529,23 @@ def _reference_outputs(activity: LessonActivity) -> list[ReferenceOutput]:
     return outputs
 
 
+def _wrong_node_refs(answer: dict, criteria: list[dict]) -> list[dict]:
+    """Criteria whose node_id is not a node of the answer of their node_type."""
+    types = {node["id"]: node["type"] for node in answer["nodes"]}
+    return [item for item in criteria if item.get("node_id") and types.get(item["node_id"]) != item["node_type"]]
+
+
 def _lost_node_criteria(activity: LessonActivity) -> list[dict]:
     """Weighted answer criteria whose node type the answer no longer has. Known from the answer
     itself, run or not. The warnings and the publish blocker both read this."""
     if not _has_answer(activity):
         return []  # courses.ANSWER_MISSING_BLOCKER speaks for these
     types = {node["type"] for node in activity.answer_workflow["nodes"]}
+    lost_ids = {item["id"] for item in _wrong_node_refs(activity.answer_workflow, _criteria(activity))}
     return [
         item for item in _criteria(activity)
         if item["weight"] > 0 and item["source"] == "answer" and item["kind"] != "structure"
-        and item["node_type"] not in types
+        and (item["node_type"] not in types or item["id"] in lost_ids)
     ]
 
 
@@ -593,6 +677,7 @@ def _manager_view(activity: LessonActivity) -> ActivityManagerView:
         reference_outputs=_reference_outputs(activity),
         warnings=_warnings(activity),
         criteria=_criteria(activity),
+        node_order=node_order(activity.answer_workflow),
         has_answer=_has_answer(activity),
         created_at=activity.created_at,
         updated_at=activity.updated_at,
@@ -731,7 +816,9 @@ def _use_as_answer(
         activity is None or not _has_answer(activity)
         or _answer_content(activity.answer_workflow) != _answer_content(answer)
     )
-    if not changed and (criteria or _criteria_from_answer(answer, _criteria(activity))) == _criteria(activity):
+    if not changed and (
+        criteria or _criteria_from_answer(answer, _criteria(activity), changed=False)
+    ) == _criteria(activity):
         # Q137: nothing to grade differently, so no new version and no new run. Only the layout can
         # differ: it is kept, and the results of the run move to the answer's new fingerprint.
         # A queued run is the exception when the layout moved: it would drop its own results.
@@ -760,7 +847,7 @@ def _use_as_answer(
             history[0].criteria = _criteria(activity)
         # Read before the answer changes: an older activity converts from the answer it had.
         if criteria is None:
-            criteria = _criteria_from_answer(answer, _criteria(activity))
+            criteria = _criteria_from_answer(answer, _criteria(activity), changed=changed)
         # A setting carries over only to the same node: same id and same type. Template ids
         # such as "n3-sift" can name another kind of node in another template, and a
         # "locked" carried across would show learners a node the instructor never opened.
@@ -968,6 +1055,11 @@ def update_activity(
         if any(score > max_score for _, score in bands):
             raise _unsupported(f"คะแนนในช่วงคะแนนต้องไม่เกินคะแนนเต็ม {max_score}")
 
+    wrong = _wrong_node_refs(activity.answer_workflow, sent.get("criteria") or [])
+    if wrong:
+        raise _unsupported(
+            f"node_id ของเกณฑ์ต้องเป็นโหนดชนิดเดียวกันในเฉลย: {', '.join(item['id'] for item in wrong)}"
+        )
     targets = _target_assets(db, activity.lesson_id, sent.get("criteria") or [])
 
     current = {"criteria": _criteria(activity)} if "criteria" in sent else {}

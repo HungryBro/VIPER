@@ -41,7 +41,7 @@ const SHOW_UPDATE_FROM_TEMPLATE: boolean = false;
 const SHOW_LEGACY_WEIGHTS: boolean = false;
 import CriteriaEditor from '../CriteriaEditor';
 import ReferencePanel from '../ReferencePanel';
-import { criteriaError, fromCriterionForm, toCriterionForm, type CriterionForm } from '../criteria';
+import { answerNodes as namedAnswerNodes, criteriaError, fromCriterionForm, toCriterionForm, type CriterionForm } from '../criteria';
 import { nextNodeState } from '../nodeState';
 import { openAnswerInLab } from '../openAnswerInLab';
 import { openPreviewInLab } from '../openLessonInLab';
@@ -697,6 +697,7 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
             hasAnswer={!noAnswer}
             changed={criteriaChanged}
             warnings={activity.warnings}
+            nodes={namedAnswerNodes(activity.answerWorkflow.nodes, activity.nodeOrder)}
             onChange={(next) => setForm((previous) => (previous ? { ...previous, criteria: typeof next === 'function' ? next(previous.criteria) : next } : previous))}
           />
 

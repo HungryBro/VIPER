@@ -22,6 +22,7 @@ from .routers.lesson_activities import (
     _effective_bands,
     _final_results,
     _tolerance,
+    node_order,
 )
 from .workflow_runner import NodeOutput
 
@@ -241,8 +242,11 @@ def _ratio_pct(criterion: dict, value: float, target: float, one_sided: bool) ->
 
 
 def _reference_node(criterion: dict, answer_workflow: Optional[dict], reference: Optional[dict]) -> dict:
-    """The answer's result of this node type: a final one (as _final_results sees it) first."""
+    """The answer's result of the criterion's node (Q149). Without node_id: of its node type, a
+    final one (as _final_results sees it) first."""
     nodes = (answer_workflow or {}).get("nodes") or []
+    if criterion.get("node_id"):
+        nodes = [node for node in nodes if node["id"] == criterion["node_id"]]
     finals = _final_results(answer_workflow) if nodes else []
     kept = (reference or {}).get("nodes") or {}
     for group in (finals, nodes):
@@ -356,7 +360,33 @@ def _scorer(criterion: dict, answer_workflow, reference, open_target) -> Callabl
     return measure
 
 
-def _grade_one(criterion: dict, structure, answer_workflow, outputs, reference, open_target) -> dict:
+def _learner_outputs(criterion: dict, answer_workflow, learner_workflow: dict, outputs) -> list[NodeOutput]:
+    """The learner's results a criterion may score: every node of its type, the best one counting;
+    with node_id (Q149) only that node's counterpart: the same id, else the k-th of the type to the
+    answer's k-th, among those no id pairs off."""
+    node_type, node_id = criterion["node_type"], criterion.get("node_id")
+    of_type = [output for output in outputs.values() if output.node_type == node_type]
+    if not node_id:
+        return of_type
+
+    def ids(workflow) -> list[str]:
+        types = {node["id"]: node["type"] for node in (workflow or {}).get("nodes") or []}
+        return [key for key in node_order(workflow or {}) if types[key] == node_type]
+
+    wanted, mine = ids(answer_workflow), ids(learner_workflow)
+    if node_id not in wanted:
+        return of_type  # the answer lost the node: _reference_node says so
+    if node_id not in mine:
+        left = [key for key in wanted if key not in mine]
+        spare = [key for key in mine if key not in wanted]
+        index = left.index(node_id)
+        node_id = spare[index] if index < len(spare) else None
+    return [outputs[node_id]] if node_id in outputs else []
+
+
+def _grade_one(
+    criterion: dict, structure, answer_workflow, learner_workflow, outputs, reference, open_target,
+) -> dict:
     result = {key: criterion[key] for key in ("id", "kind", "metric", "weight")}
     result.update(pct=0.0, raw=None, reason=None, warning=None)
     if criterion["kind"] == "structure":
@@ -368,7 +398,7 @@ def _grade_one(criterion: dict, structure, answer_workflow, outputs, reference, 
     if criterion["kind"] == "bbox":
         result["reason"] = NOT_SUPPORTED
         return result
-    found = [output for output in outputs.values() if output.node_type == criterion["node_type"]]
+    found = _learner_outputs(criterion, answer_workflow, learner_workflow, outputs)
     if not found:
         result["reason"] = f"ไม่พบโหนด {criterion['node_type']} ในงาน"
         return result
@@ -416,7 +446,8 @@ def grade(
     has_answer = bool((answer_workflow or {}).get("nodes")) and not answer_workflow.get(NO_ANSWER)
     structure = structure_pct(answer_workflow, learner_workflow) if has_answer else None
     results = [
-        _grade_one(item, structure, answer_workflow, outputs, reference, open_target) for item in criteria
+        _grade_one(item, structure, answer_workflow, learner_workflow, outputs, reference, open_target)
+        for item in criteria
     ]
     shape = [item for item in results if item["kind"] == "structure"]
     total = _weighted(results) or 0.0

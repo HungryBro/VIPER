@@ -6,29 +6,44 @@ import { AlertTriangle, Plus, Trash2, Upload } from 'lucide-react';
 import { listLessonAssets, uploadLessonAsset } from '../lib/learningApi';
 import {
   criteriaError,
+  criterionNodeName,
   criterionSentence,
   KIND_LABELS,
   METRIC_LABELS,
   metricFor,
   newCriterion,
+  NODE_RESULT_KIND,
   nodeLabel,
   nodesOfKind,
+  nodesWithoutCriterion,
   presetPoints,
   SOURCE_LABELS,
   sourcesFor,
   STRICTNESS_LABELS,
   STRICTNESS_RATIO,
   weightSum,
+  type AnswerNode,
   type CriterionForm,
 } from './criteria';
 import type { CriterionKind, CriterionSource, LessonAsset } from './types';
 import { errorText, useLoaded } from './useLoaded';
 import { Button } from './ui';
 import WeightSplit from './WeightSplit';
-import { ratiosOf, remember, removeCriterion, type WeightMemo } from './weights';
+import { isResult, ratiosOf, remember, removeCriterion, type WeightMemo } from './weights';
 
 // slider น้ำหนักรายเกณฑ์เดิม แทนด้วย WeightSplit (Q138)
 const SHOW_PER_CRITERION_WEIGHTS: boolean = false;
+// ปุ่มความเข้มงวดรายการ์ดเดิม แทนด้วยปุ่มชุดเดียวใต้น้ำหนักคะแนน (Q155)
+const SHOW_PER_CRITERION_STRICTNESS: boolean = false;
+// อ้างอิงเฉลยเสมอ (Q154): ซ่อนตัวเลือกแหล่งอ้างอิง และการเพิ่มเกณฑ์แบบไฟล์เป้าหมาย/ตัวเลข ; เกณฑ์เดิมแบบนั้นอ่านได้อย่างเดียว
+const SHOW_REFERENCE_SOURCE: boolean = false;
+const SHOW_NON_ANSWER_MODES: boolean = false;
+
+const STRICTNESS_SENTENCES = {
+  lenient: 'ใกล้เฉลยพอประมาณก็ได้คะแนน',
+  normal: 'ต้องใกล้เฉลยระดับปานกลาง',
+  strict: 'ต้องใกล้เฉลยมาก',
+};
 
 type AddMode = 'answer' | 'target_file' | 'number';
 // รับเป็นฟังก์ชันได้: ระหว่างรออัปโหลด ผู้สอนอาจแก้เกณฑ์ข้ออื่นไปแล้ว
@@ -40,6 +55,11 @@ const ADD_KINDS: Record<AddMode, CriterionKind[]> = {
   target_file: ['mask', 'align', 'image'],
   number: ['count', 'higher', 'lower'],
 };
+// โหมด answer เลือกจากโหนดของเฉลยที่ยังไม่มีเกณฑ์ (Q157) โหมดอื่นเลือกจากคลังโหนด
+const addKinds = (mode: AddMode, criteria: CriterionForm[], free: AnswerNode[]) => ADD_KINDS[mode].filter((kind) => {
+  if (kind === 'structure') return !criteria.some((item) => item.kind === kind);
+  return mode === 'answer' ? free.some((node) => NODE_RESULT_KIND[node.type] === kind) : nodesOfKind(kind).length > 0;
+});
 const ADD_TITLES: Record<AddMode, string> = {
   answer: 'เพิ่มเกณฑ์',
   target_file: 'อัปโหลดผลลัพธ์ที่ต้องการ',
@@ -49,30 +69,34 @@ const ADD_TITLES: Record<AddMode, string> = {
 function AddCriterion({
   mode,
   criteria,
+  free,
   onAdd,
   onUpload,
   onClose,
 }: {
   mode: AddMode;
   criteria: CriterionForm[];
+  free: AnswerNode[];
   onAdd: (next: CriteriaChange) => void;
   onUpload: (file: File) => Promise<LessonAsset>;
   onClose: () => void;
 }) {
-  const kinds = ADD_KINDS[mode].filter(
-    (kind) => (kind === 'structure' ? !criteria.some((item) => item.kind === kind) : nodesOfKind(kind).length > 0),
-  );
+  const kinds = addKinds(mode, criteria, free);
   const [kind, setKind] = useState<CriterionKind>(kinds[0]);
   const [node, setNode] = useState('');
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);
-  const nodes = kind === 'structure' ? [] : nodesOfKind(kind);
-  const nodeType = kind === 'structure' ? null : nodes.includes(node) ? node : nodes[0];
+  const nodes = kind === 'structure' ? [] : mode === 'answer'
+    ? free.filter((item) => NODE_RESULT_KIND[item.type] === kind).map((item) => ({ value: item.id, type: item.type, name: item.name }))
+    : nodesOfKind(kind).map((type) => ({ value: type, type, name: nodeLabel(type) }));
+  const chosen = nodes.find((item) => item.value === node) ?? nodes[0];
+  const nodeType = chosen?.type ?? null;
 
   const add = (values: { targetAssetId?: string; targetValue?: string } = {}) => {
-    onAdd((current) => newCriterion(current, kind, nodeType, mode, values));
+    const nodeId = mode === 'answer' ? chosen?.value : undefined;
+    onAdd((current) => newCriterion(current, kind, nodeType, mode, { ...values, nodeId }));
     onClose();
   };
   const upload = async (file: File) => {
@@ -95,11 +119,11 @@ function AddCriterion({
           {kinds.map((item) => <option key={item} value={item}>{KIND_LABELS[item]}</option>)}
         </select>
       </label>
-      {nodeType !== null && (
+      {chosen && (
         <label className="field">
           โหนด
-          <select value={nodeType} onChange={(event) => setNode(event.target.value)}>
-            {nodes.map((type) => <option key={type} value={type}>{nodeLabel(type)}</option>)}
+          <select value={chosen.value} onChange={(event) => setNode(event.target.value)}>
+            {nodes.map((item) => <option key={item.value} value={item.value}>{item.name}</option>)}
           </select>
         </label>
       )}
@@ -168,7 +192,8 @@ function Advanced({
   return (
     <details className="criterion-advanced">
       <summary>ขั้นสูง</summary>
-      <div className="criterion-advanced-body">
+      <fieldset className="criterion-advanced-body" disabled={!SHOW_REFERENCE_SOURCE && item.source !== 'answer'}>
+        {SHOW_REFERENCE_SOURCE && (
         <label className="field">
           แหล่งอ้างอิง
           <select
@@ -184,6 +209,7 @@ function Advanced({
             {sources.map((source) => <option key={source} value={source}>{SOURCE_LABELS[source]}</option>)}
           </select>
         </label>
+        )}
         {item.source === 'target_file' && (
           <label className="field">
             ไฟล์เป้าหมาย
@@ -213,7 +239,7 @@ function Advanced({
             onChange={(event) => setPoint('fullAt', event.target.value)}
           />
         </label>
-      </div>
+      </fieldset>
     </details>
   );
 }
@@ -224,9 +250,11 @@ export default function CriteriaEditor({
   hasAnswer,
   changed,
   warnings,
+  nodes,
   onChange,
 }: {
   lessonId: string;
+  nodes: AnswerNode[];
   criteria: CriterionForm[];
   hasAnswer: boolean;
   changed: boolean;
@@ -238,7 +266,12 @@ export default function CriteriaEditor({
   const [adding, setAdding] = useState<AddMode | null>(null);
   const images = [...(loaded.data ?? []), ...uploaded].filter((asset) => asset.kind === 'image');
   const error = changed ? criteriaError(criteria) : null;
-  const modes: AddMode[] = hasAnswer ? ['answer'] : ['target_file', 'number'];
+  const modes: AddMode[] = hasAnswer ? ['answer'] : SHOW_NON_ANSWER_MODES ? ['target_file', 'number'] : [];
+  const free = nodesWithoutCriterion(nodes, criteria);
+  const compared = criteria.filter((item) => isResult(item) && item.source === 'answer');
+  const levelled = compared.filter((item) => item.strictness !== 'custom');
+  const level = levelled.length && levelled.every((item) => item.strictness === levelled[0].strictness)
+    ? (levelled[0].strictness as keyof typeof STRICTNESS_SENTENCES) : null;
   const [memo, setMemo] = useState<WeightMemo | null>(null);
   const ratios = ratiosOf(criteria, memo);
   const reweigh = (next: CriterionForm[], nextRatios: number[]) => {
@@ -264,10 +297,29 @@ export default function CriteriaEditor({
       <h2>เกณฑ์การตรวจ</h2>
       {!criteria.length && (
         <p className="muted small">
-          {hasAnswer ? 'ยังไม่มีเกณฑ์' : 'ยังไม่มีเกณฑ์ เลือกว่าจะเทียบกับภาพผลลัพธ์ที่อัปโหลด หรือกำหนดค่าขั้นต่ำ'}
+          {hasAnswer || !SHOW_NON_ANSWER_MODES ? 'ยังไม่มีเกณฑ์' : 'ยังไม่มีเกณฑ์ เลือกว่าจะเทียบกับภาพผลลัพธ์ที่อัปโหลด หรือกำหนดค่าขั้นต่ำ'}
         </p>
       )}
-      <WeightSplit criteria={criteria} ratios={ratios} onChange={reweigh} />
+      <WeightSplit criteria={criteria} ratios={ratios} nodes={nodes} onChange={reweigh} />
+      {compared.length > 0 && (
+        <div className="strictness-all">
+          <div className="criterion-strictness" role="group" aria-label="ความเข้มงวด">
+            {STRICTNESS_LABELS.map(([value, label]) => (
+              <Button
+                key={value}
+                kind={level === value ? 'primary' : 'secondary'}
+                aria-pressed={level === value}
+                disabled={!levelled.length}
+                onClick={() => onChange(criteria.map((item) => (
+                  levelled.includes(item) ? { ...item, strictness: value, zeroAt: '', fullAt: '' } : item)))}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+          {levelled.length > 0 && <p className="muted small">{level ? STRICTNESS_SENTENCES[level] : 'แต่ละเกณฑ์ตั้งไม่เท่ากัน'}</p>}
+        </div>
+      )}
       <ul className="criteria-list">
         {criteria.map((item, index) => {
           const sentence = criterionSentence(item);
@@ -279,7 +331,7 @@ export default function CriteriaEditor({
                   <strong>{sentence}</strong>
                   <small className="muted">
                     ตัววัด: {METRIC_LABELS[item.metric]}
-                    {item.nodeType && ` · โหนด ${nodeLabel(item.nodeType)}`}
+                    {item.nodeType && ` · โหนด ${criterionNodeName(item, nodes)}`}
                   </small>
                 </div>
                 <button
@@ -297,7 +349,8 @@ export default function CriteriaEditor({
                   {warning.slice(own.length).trim()}
                 </div>
               ))}
-              {item.kind !== 'structure' && (
+              {!SHOW_PER_CRITERION_STRICTNESS && item.strictness === 'custom' && <span className="muted small">กำหนดเอง</span>}
+              {SHOW_PER_CRITERION_STRICTNESS && item.kind !== 'structure' && (
                 <div className="criterion-strictness" role="group" aria-label={`ความเข้มงวดของเกณฑ์ข้อที่ ${index + 1}`}>
                   {STRICTNESS_LABELS.map(([value, label]) => (
                     <Button
@@ -333,12 +386,19 @@ export default function CriteriaEditor({
       </ul>
       {SHOW_PER_CRITERION_WEIGHTS && criteria.length > 1 && <p className="muted small">น้ำหนักรวม {weightSum(criteria)}%</p>}
       {error && <div className="validation-message" role="alert">{error}</div>}
+      {!hasAnswer && <p className="muted small">ตั้งเฉลยก่อนจึงเพิ่มเกณฑ์ได้</p>}
       {adding ? (
-        <AddCriterion mode={adding} criteria={criteria} onAdd={add} onUpload={upload} onClose={() => setAdding(null)} />
+        <AddCriterion mode={adding} criteria={criteria} free={free} onAdd={add} onUpload={upload} onClose={() => setAdding(null)} />
       ) : (
         <div className="criterion-actions">
           {modes.map((mode) => (
-            <Button key={mode} kind="secondary" type="button" disabled={criteria.length >= 20} onClick={() => setAdding(mode)}>
+            <Button
+              key={mode}
+              kind="secondary"
+              type="button"
+              disabled={criteria.length >= 20 || !addKinds(mode, criteria, free).length}
+              onClick={() => setAdding(mode)}
+            >
               {mode === 'target_file' ? <Upload size={14} /> : <Plus size={14} />}
               {ADD_TITLES[mode]}
             </Button>

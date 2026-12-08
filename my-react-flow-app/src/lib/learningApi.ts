@@ -559,6 +559,7 @@ type RawActivityManagerView = {
   reference_outputs: { node_id: string; node_type: string; label: string; outputs: ReferenceOutputName[] }[];
   warnings: string[];
   criteria: RawCriterion[];
+  node_order?: string[];
   has_answer: boolean;
   created_at: string;
   updated_at: string;
@@ -569,6 +570,7 @@ type RawCriterion = {
   kind: Criterion['kind'];
   metric: Criterion['metric'];
   node_type: string | null;
+  node_id?: string;
   source: Criterion['source'];
   target_asset_id: number | null;
   target_value: number | null;
@@ -584,6 +586,7 @@ function toCriterion(raw: RawCriterion): Criterion {
     kind: raw.kind,
     metric: raw.metric,
     nodeType: raw.node_type,
+    ...(raw.node_id ? { nodeId: raw.node_id } : {}),
     source: raw.source,
     targetAssetId: raw.target_asset_id === null ? null : String(raw.target_asset_id),
     targetValue: raw.target_value,
@@ -600,6 +603,7 @@ function fromCriterion(item: Criterion): RawCriterion {
     kind: item.kind,
     metric: item.metric,
     node_type: item.nodeType,
+    ...(item.nodeId ? { node_id: item.nodeId } : {}),
     source: item.source,
     target_asset_id: item.targetAssetId === null ? null : Number(item.targetAssetId),
     target_value: item.targetValue,
@@ -641,6 +645,7 @@ function toActivityDetail(raw: RawActivityManagerView): LessonActivityDetail {
     })),
     warnings: raw.warnings,
     criteria: raw.criteria.map(toCriterion),
+    nodeOrder: raw.node_order,
     hasAnswer: raw.has_answer,
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
