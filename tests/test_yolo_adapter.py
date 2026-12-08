@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import importlib.util
+import os
 from pathlib import Path
+import subprocess
+import sys
 import time
 
 import cv2
@@ -193,6 +197,62 @@ def test_train_stops_before_start_when_cancellation_is_requested(tmp_path: Path,
     with pytest.raises(yolo_adapter.TrainingCanceled):
         yolo_adapter.train(str(dataset), str(tmp_path / "outputs"), should_cancel=lambda: True)
     assert not hasattr(model, "train_kwargs")
+
+
+def test_train_seeds_again_before_the_routine_starts(tmp_path: Path, monkeypatch):
+    pytest.importorskip("ultralytics")
+    from ultralytics.utils import RANK, torch_utils
+
+    dataset = tmp_path / "data.yaml"
+    dataset.write_text("path: .\ntrain: images\nval: images\nnames: [shape]\n")
+    model = FakeTrainModel(tmp_path / "runs" / "unit")
+    monkeypatch.setattr(yolo_adapter, "_load_yolo", lambda _: model)
+    seeded = []
+    monkeypatch.setattr(torch_utils, "init_seeds", lambda seed, deterministic: seeded.append((seed, deterministic)))
+
+    yolo_adapter.train(str(dataset), str(tmp_path / "outputs"))  # no progress, no cancel
+    args = type("Args", (), {"seed": 5, "deterministic": False})
+    model.callbacks["on_pretrain_routine_start"](type("Trainer", (), {"args": args})())
+
+    assert seeded == [(5 + 1 + RANK, False)]
+
+
+# A fresh process: the difference only shows in the first training after ultralytics is imported.
+_TRAIN_TWICE = """
+import hashlib, sys, torch
+from pathlib import Path
+from server.algos.detection import dataset_builder, yolo_adapter
+
+out, shapes = Path(sys.argv[1]), Path("outputs/samples/shapes-yolo")
+images = []
+for index in range(6):
+    labels = (shapes / "labels" / f"multi_{index:03d}.txt").read_text().split("\\n")
+    boxes = [[float(v) for v in line.split()] for line in labels if line]
+    images.append({"image_path": str(shapes / f"multi_{index:03d}.jpg"), "annotations": [
+        {"class_id": int(c), "x": x - w / 2, "y": y - h / 2, "width": w, "height": h} for c, x, y, w, h in boxes]})
+for run in ("first", "second"):
+    data = dataset_builder.build_dataset(images, ["circle", "triangle", "square"], out, name=run)
+    done = yolo_adapter.train(data["dataset_yaml"], str(out), epochs=3, image_size=160, batch=2, run_name=run)
+    saved = torch.load(done["run_dir"] + "/weights/last.pt", weights_only=False, map_location="cpu")
+    weights = (saved.get("ema") or saved["model"]).state_dict()
+    print("WEIGHTS", hashlib.sha256(b"".join(v.numpy().tobytes() for v in weights.values())).hexdigest())
+"""
+
+
+@pytest.mark.skipif(
+    importlib.util.find_spec("ultralytics") is None
+    or not (Path(__file__).resolve().parents[1] / yolo_adapter.DEFAULT_MODEL).is_file(),
+    reason="real training needs ultralytics and models/yolo11n.pt",
+)
+def test_two_real_trainings_in_one_process_give_the_same_weights(tmp_path: Path):
+    done = subprocess.run(
+        [sys.executable, "-c", _TRAIN_TWICE, str(tmp_path)], cwd=Path(__file__).resolve().parents[1],
+        env={**os.environ, "YOLO_OFFLINE": "true"}, capture_output=True, text=True, timeout=600,
+    )
+    weights = [line.split()[1] for line in done.stdout.splitlines() if line.startswith("WEIGHTS ")]
+
+    assert done.returncode == 0 and len(weights) == 2, done.stderr[-2000:]
+    assert weights[0] == weights[1]
 
 
 def _job_user():

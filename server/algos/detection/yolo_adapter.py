@@ -145,6 +145,16 @@ def train(
                 trainer.stop = True
 
         model.add_callback("on_train_batch_end", stop_after_current_batch)
+    if hasattr(model, "add_callback"):
+        def seed_again(trainer: Any) -> None:
+            # ultralytics utils/events.py calls random.random() on its first import, after the trainer
+            # has seeded: without this the first training of a process differs from every later one.
+            from ultralytics.utils import RANK
+            from ultralytics.utils.torch_utils import init_seeds
+
+            init_seeds(trainer.args.seed + 1 + RANK, deterministic=trainer.args.deterministic)
+
+        model.add_callback("on_pretrain_routine_start", seed_again)
     kwargs: dict[str, Any] = {
         "data": str(dataset),
         "epochs": epochs,

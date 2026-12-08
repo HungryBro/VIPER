@@ -917,8 +917,10 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
   - ข้อจำกัด (Q98): บทที่คัดลอก Template ไปแล้วยังเป็นรุ่นเดิม ผู้สอนต้องโหลด Template ใหม่เอง
   - [x] ตัดสินใจ: สคริปต์แทน seed รุ่นก่อน 24 พ.ย. (100 epoch) ด้วย และรุ่น 10 epoch เหมือนเดิม
   - ยังไม่ได้ตรวจ: E2E ในเบราว์เซอร์กับ backend จริง, ผู้เรียนที่ตั้ง 31–35 epoch (เพดาน), เวลาเทรนบนเครื่องอื่น
-- [ ] Q100 (ยังไม่แก้) การเทรนครั้งแรกหลังเปิด backend ได้ผลต่างจากครั้งถัดไป: ultralytics `utils/events.py` เรียก `random.random()` ตอน import ครั้งแรก หลังตั้ง seed แล้ว · แก้ที่เสนอ: ตั้ง seed ซ้ำใน callback `on_pretrain_routine_start` ของ `server/algos/detection/yolo_adapter.py` `train()` แล้วรันเฉลยของบทที่มีอยู่ใหม่
-- [ ] Q101 (ยังไม่แก้) classification-evaluation ของ Template ตัดสินจากภาพเดียว (`multi_003.jpg` 3 ชิ้น และอยู่ในชุด train)
+- [x] Q100/Q103 การเทรนครั้งแรกหลังเปิด backend ได้ผลต่างจากครั้งถัดไป (ultralytics `utils/events.py` เรียก `random.random()` ตอน import ครั้งแรก): `yolo_adapter.train()` ตั้ง seed ซ้ำใน callback `on_pretrain_routine_start`
+  - [ ] ต้องรันเฉลยใหม่ทุกบทที่ใช้ Template YOLO ทั้งใน `viper_course_tmp` (บท 88 และ 89 รันแล้ว) และ `viper_db`
+  - Q105 ยังไม่ได้ตรวจ: การเทรนพร้อมกันหลายงานใน backend เดียวใช้ `random` ส่วนกลางร่วมกัน ผลอาจเพี้ยน
+- [ ] Q101/Q104 (งานแยก ยังไม่ทำ) classification-evaluation ตัดสิน accuracy จากภาพเดียว (`multi_003.jpg` มี 3 ชิ้น และอยู่ในชุด train) · ถ้าจะประเมินจากชุด val (6 ภาพ 13 ชิ้น) ต้องแก้ `server/workflow_runner.py:630`, `yolo_classification_evaluator.py` และ `lib/runners/evaluation.tsx:41` ซึ่งกระทบความหมายของโหนดใน Lab ปกติ
 - [ ] Q102 (ยังไม่แก้) การเทรนถูกกันเพราะเกินเพดาน epoch แต่ผู้เรียนยังส่งงานได้ (201) แล้วการตรวจล้มว่า "ไม่พบ model ที่เทรนในบทนี้ กรุณาเทรนใหม่" (งาน 21 ใน E2E)
 - ข้อจำกัดของ Q88: คอร์สที่เปิดไปแล้วไม่ถูกปิดเองเมื่อเกิดปัญหานี้ภายหลัง · ระหว่างเฉลยยังรันไม่จบ (`reference_status` ไม่ใช่ `done`) ยังเปิดคอร์สได้
 - ยังไม่ได้ตรวจ (Q88): เบราว์เซอร์กับ backend จริง
