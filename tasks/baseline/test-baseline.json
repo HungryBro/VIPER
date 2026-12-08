@@ -34,7 +34,8 @@
       "files": [
         "tests/yoloModel.test.cjs",
         "tests/safeNext.test.cjs",
-        "tests/weights.test.cjs"
+        "tests/weights.test.cjs",
+        "tests/compactPositions.test.cjs"
       ],
       "min_passed": 9
     }

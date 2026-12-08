@@ -8,6 +8,7 @@ import 'reactflow/dist/style.css';
 
 import { defaultEdgeOptions } from '../lib/flowConfig';
 import { nodeSpec } from '../lib/nodeCatalog';
+import { compactPositions } from './compactPositions';
 import type { AnswerNode } from './criteria';
 import type { NodeState } from './types';
 import { Badge, type BadgeTone } from './ui';
@@ -86,13 +87,18 @@ export default function AnswerPreview({
   /** ชื่อโหนดแบบเดียวกับเกณฑ์ (Q152) ; ไม่ส่ง = ใช้ label ของโหนด */
   names?: AnswerNode[];
 }) {
+  // ย่อเฉพาะที่แสดง ตำแหน่งที่บันทึกในเฉลยไม่เปลี่ยน (Q160)
+  const positions = useMemo(
+    // เฉลยเก่าบางชุดไม่มี position ต่อโหนด (ข้อมูลก่อนมี canvas จริง) จัดเรียงเป็นตารางกันพรีวิวล่ม
+    () => compactPositions(rawNodes.map((node, index) => node.position ?? { x: (index % 3) * 220, y: Math.floor(index / 3) * 140 })),
+    [rawNodes],
+  );
   const nodes = useMemo<Node<PreviewNodeData>[]>(
     () =>
       rawNodes.map((node, index) => ({
         id: node.id,
         type: 'answerPreview',
-        // เฉลยเก่าบางชุดไม่มี position ต่อโหนด (ข้อมูลก่อนมี canvas จริง) จัดเรียงเป็นตารางกันพรีวิวล่ม
-        position: node.position ?? { x: (index % 3) * 220, y: Math.floor(index / 3) * 140 },
+        position: positions[index],
         data: {
           label: names?.find((item) => item.id === node.id)?.name || node.data?.label || nodeSpec(node.type)?.label || node.type || node.id,
           group: nodeSpec(node.type)?.group ?? '',
@@ -100,7 +106,7 @@ export default function AnswerPreview({
           onCycle,
         },
       })),
-    [rawNodes, nodeStates, onCycle, names],
+    [rawNodes, positions, nodeStates, onCycle, names],
   );
 
   // ทิ้ง sourceHandle/targetHandle ของเฉลย (โหนดพรีวิวมี handle เดียวต่อด้าน) ใช้ลักษณะเส้นเดียวกับ Lab ;

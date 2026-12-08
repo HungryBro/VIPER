@@ -4,6 +4,7 @@ Run with the frontend dev server on http://localhost:5173: .venv/bin/python scri
 import json
 from playwright.sync_api import sync_playwright
 BASE="http://localhost:5173"
+_os_re = __import__("re")
 _os_root = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 def user(role="user", teach=False):
     return {"id":4,"email":"u@example.com","display_name":"U","avatar_url":None,"role":role,"status":"active","banned_until":None,"can_teach":teach}
@@ -378,6 +379,9 @@ with sync_playwright() as p:
 
     heads = pg.locator('.answer-preview-node-head').all_inner_texts()
     ok("Q152 พรีวิวเฉลยใช้ชื่อโหนดเดียวกับเกณฑ์", sorted(heads) == ["FLANN Matcher", "Homography Align", "Image Input #1", "Image Input #2", "SIFT #1", "SIFT #2"], str(heads))
+    heights = pg.locator('.answer-preview-node').evaluate_all("els => els.map((e) => e.offsetHeight)")
+    constant = int(_os_re.search(r"width: 200, height: (\d+)", open(_os_root + "/my-react-flow-app/src/platform/compactPositions.ts").read()).group(1))
+    ok("Q162 ความสูงการ์ดพรีวิวไม่เกินค่าที่ใช้คิดอัตราย่อ", max(heights) <= constant <= max(heights) + 8, f"{heights} {constant}")
     node = pg.locator('.answer-preview-node').first
     ok("T4 โหนดเริ่มที่สถานะซ่อน", "ซ่อน" in node.inner_text())
     node.click(); pg.wait_for_timeout(150)
