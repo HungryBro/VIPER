@@ -96,6 +96,8 @@ export function Modal({
     const previous = document.activeElement as HTMLElement | null;
     ref.current?.focus();
     const onKey = (event: KeyboardEvent) => {
+      // หน้าต่างซ้อนกัน: Escape และ Tab เป็นของหน้าต่างบนสุดเท่านั้น
+      if ([...document.querySelectorAll('.modal[role="dialog"]')].pop() !== ref.current) return;
       if (event.key === 'Escape') {
         closeRef.current();
         return;

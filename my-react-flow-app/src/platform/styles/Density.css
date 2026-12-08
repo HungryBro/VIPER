@@ -216,6 +216,7 @@
 .viper-platform .lesson-assets-heading h3{margin:0;font-size:15px}
 .viper-platform .asset-group h4{margin:14px 0 6px;font-size:13px;font-weight:700}
 .viper-platform .asset-group ul{list-style:none;margin:0;padding:0}
+.viper-platform .asset-history summary{cursor:pointer;margin-top:14px;font-size:13px;font-weight:700}
 .viper-platform .asset-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;margin:0;padding:8px 0;border-bottom:1px solid var(--line)}
 .viper-platform .asset-text{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;overflow-wrap:anywhere}
 .viper-platform .asset-name{font-size:13px;font-weight:600;max-width:100%}

@@ -173,6 +173,12 @@ export type LessonAsset = {
   createdAt: string;
 };
 
+// เฉลยรุ่นก่อนของ Lab และไฟล์ที่แต่ละรุ่นใช้ (เฉพาะผู้จัดการคอร์ส)
+export type AnswerHistory = {
+  currentAssetIds: string[];
+  versions: { version: number; createdAt: string; assetIds: string[]; sameAsCurrent: boolean }[];
+};
+
 // สรุป Lab ของบทที่ server ส่งมากับบทเรียน (ไม่มีข้อมูลจากเฉลย)
 export type LessonActivitySummary = {
   exists: true;

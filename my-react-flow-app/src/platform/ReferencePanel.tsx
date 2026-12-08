@@ -1,4 +1,4 @@
-// ผลรันเฉลยในหน้าออกแบบ Lab (T8): สถานะการรัน และปุ่มเก็บภาพ/model เป็นไฟล์ของบท
+// ผลรันเฉลยในหน้าออกแบบ Lab (T8): สถานะการรัน และปุ่มเก็บภาพ/model เป็นไฟล์ของบท (ปิดด้วย SHOW_KEEP_REFERENCE_FILES)
 import { useState } from 'react';
 import { AlertTriangle, LoaderCircle } from 'lucide-react';
 
@@ -9,6 +9,9 @@ import { errorText } from './useLoaded';
 import { useToast } from './toast';
 
 const OUTPUT_LABEL: Record<ReferenceOutputName, string> = { image: 'ภาพ', mask: ' mask', model: ' model' };
+
+// Q127: ภาพ input ของเฉลยเป็นไฟล์ของบทอยู่แล้ว ปุ่มเก็บผลลัพธ์ทำให้เข้าใจว่าซ้ำ จึงปิดไว้ (endpoint ยังอยู่)
+const SHOW_KEEP_REFERENCE_FILES: boolean = false;
 
 type Props = {
   lessonId: string;
@@ -69,8 +72,9 @@ export default function ReferencePanel({ lessonId, activity, onRan }: Props) {
           รันเฉลยไม่สำเร็จ: {error}
         </div>
       )}
-      {status === 'done' && outputs.length === 0 && <p className="muted small">รันเฉลยแล้ว ไม่มีภาพหรือ model ให้เก็บ</p>}
-      {status === 'done' && outputs.length > 0 && (
+      {status === 'done' && !SHOW_KEEP_REFERENCE_FILES && <p className="muted small">รันเฉลยแล้ว</p>}
+      {SHOW_KEEP_REFERENCE_FILES && status === 'done' && outputs.length === 0 && <p className="muted small">รันเฉลยแล้ว ไม่มีภาพหรือ model ให้เก็บ</p>}
+      {SHOW_KEEP_REFERENCE_FILES && status === 'done' && outputs.length > 0 && (
         <>
           <p className="muted small">รันเฉลยแล้ว ไฟล์ที่เก็บเป็นไฟล์ของบท ผู้เรียนของบทนี้เปิดได้</p>
           {outputs.map((item) => (

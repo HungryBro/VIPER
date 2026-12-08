@@ -125,6 +125,11 @@ export async function runReference(lessonId, options) {
   return JSON.parse(JSON.stringify(activityStore[lessonId]));
 }
 export async function keepReferenceFile(lessonId, nodeId, output) { window.__kept = [lessonId, nodeId, output]; }
+export async function getAnswerHistory() { return JSON.parse(JSON.stringify(window.__history || null)); }
+export async function restoreAnswerVersion(lessonId, version) {
+  if (window.__restoreError) throw new Error(window.__restoreError);
+  window.__restored = [lessonId, version];
+}
 export async function deleteLessonActivity(lessonId) {
   delete activityStore[lessonId];
   return { submissionCount: 0 };
@@ -492,10 +497,10 @@ with sync_playwright() as p:
     pg, errs = page_for(user("user", True))
     pg.add_init_script("window.__activityPatch = {referenceNeeded: true, referenceStatus: 'done', referenceError: null, referenceOutputs: [{nodeId: 'n7', nodeType: 'yolo-train', label: 'YOLO Train', outputs: ['model']}, {nodeId: 'n8', nodeType: 'snake', label: 'Snake', outputs: ['image', 'mask']}]};")
     pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
-    ok("T8 ปุ่มเก็บตามชนิดผล", pg.get_by_role("button", name="เก็บ model", exact=False).count() == 1 and pg.get_by_role("button", name="เก็บภาพของ Snake เป็นไฟล์ของบท").count() == 1 and pg.get_by_role("button", name="เก็บ mask", exact=False).count() == 1)
-    ok("T8 บอกว่าผู้เรียนเปิดไฟล์ที่เก็บได้", "ผู้เรียนของบทนี้เปิดได้" in pg.inner_text('main'))
-    pg.get_by_role("button", name="เก็บ mask", exact=False).click(); pg.wait_for_timeout(300)
-    ok("T8 เก็บเป็นไฟล์ของบท", pg.evaluate("window.__kept") == ["l1", "n8", "mask"] and "เก็บเป็นไฟล์ของบทแล้ว" in pg.inner_text('body'))
+    # Q127: ปุ่มเก็บผลปิดด้วย SHOW_KEEP_REFERENCE_FILES
+    ok("T8 ปุ่มเก็บตามชนิดผล", pg.get_by_role("button", name="เก็บ model", exact=False).count() == 0 and pg.get_by_role("button", name="เก็บภาพของ Snake เป็นไฟล์ของบท").count() == 0 and pg.get_by_role("button", name="เก็บ mask", exact=False).count() == 0)
+    ok("T8 บอกว่าผู้เรียนเปิดไฟล์ที่เก็บได้", "ผู้เรียนของบทนี้เปิดได้" not in pg.inner_text('main') and "รันเฉลยแล้ว" in pg.inner_text('main'))
+    ok("T8 เก็บเป็นไฟล์ของบท", pg.evaluate("window.__kept") is None)
     pg.get_by_role("button", name="รันเฉลยใหม่", exact=True).click(); pg.wait_for_timeout(200)
     dialog = pg.get_by_role("dialog")
     ok("Q106 กดรันเฉลยใหม่แล้วถามยืนยันก่อน", "งานที่ตรวจแล้วไม่เปลี่ยนจนกว่าจะสั่งตรวจใหม่" in dialog.inner_text() and pg.evaluate("window.__runs || 0") == 0)
@@ -569,6 +574,33 @@ with sync_playwright() as p:
     ok("รุ่นเฉลย ป้ายจากเฉลยมีรุ่น ไฟล์เก่าไม่มี", files.get_by_text("จากเฉลย v3", exact=True).count() == 1 and files.get_by_text("จากเฉลย", exact=True).count() == 1)
     ok("รุ่นเฉลย ป้ายใช้ในเฉลย", files.get_by_text("ใช้ในเฉลย", exact=True).count() == 1)
     ok("รุ่นเฉลย no errors", not errs, str(errs[:2]))
+
+    # Q128/Q130: ไฟล์แยกตามรุ่นเฉลย และย้อนไปใช้รุ่นเก่า
+    pg, errs = page_for(user("user", True))
+    pg.add_init_script("""window.__assets = ['1','2','3','4'].map((id) => ({ id, kind: 'image', name: 'f' + id + '.png', size: 100, contentType: 'image/png', url: null, fileUrl: '/api/lesson-assets/' + id + '/file', source: 'upload', usedInAnswer: id === '1', hiddenFromLearners: id === '2', createdAt: '2026-11-01T00:00:00Z' }));
+      window.__history = { currentAssetIds: ['1', '2'], versions: [{ version: 1, createdAt: '2026-11-01T00:00:00Z', assetIds: ['3'], sameAsCurrent: false }] };""")
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    pg.get_by_role("button", name="แก้ บทที่ 1").click(); pg.wait_for_timeout(500)
+    files = pg.get_by_role("region", name="ไฟล์ของบท")
+    version = pg.evaluate("window.__activityStore.l1.version")
+    top = files.get_by_role("group", name="ไฟล์สำหรับ Lab")
+    ok("Q128 ส่วนบนมีเฉพาะไฟล์ของเฉลยตอนนี้ รวมไฟล์เป้าหมาย", top.locator(".asset-name").all_inner_texts() == ["f1.png", "f2.png"] and top.get_by_text(f"ใช้ในเฉลย v{version}", exact=True).count() == 2, top.inner_text())
+    ok("Q128 รุ่นก่อนพับไว้", not files.get_by_role("group", name="เฉลย v1").is_visible())
+    files.get_by_text("เฉลยรุ่นก่อน", exact=True).click()
+    ok("Q128 กลุ่มรุ่นเก่าและก่อนมีประวัติ", files.get_by_role("group", name="เฉลย v1").locator(".asset-name").all_inner_texts() == ["f3.png"] and files.get_by_role("group", name="ก่อนมีประวัติ").locator(".asset-name").all_inner_texts() == ["f4.png"] and files.get_by_role("button", name="ลบ f3.png").count() == 1)
+    files.get_by_role("button", name="ใช้เฉลยรุ่นนี้ v1").click(); pg.wait_for_timeout(200)
+    confirm = pg.get_by_role("dialog", name="ใช้เฉลยรุ่น v1")
+    ok("Q130 ถามยืนยันก่อนย้อน", confirm.count() == 1 and pg.evaluate("window.__restored") is None)
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+    ok("Q130 Escape ปิดเฉพาะหน้าต่างยืนยัน", confirm.count() == 0 and files.count() == 1 and pg.evaluate("window.__restored") is None)
+    files.get_by_role("button", name="ใช้เฉลยรุ่นนี้ v1").click()
+    confirm.get_by_role("button", name="ใช้รุ่นนี้", exact=True).click(); pg.wait_for_timeout(400)
+    ok("Q130 ยืนยันแล้วย้อน และหน้าต่างแก้บทยังอยู่", pg.evaluate("window.__restored") == ["l1", 1] and files.count() == 1 and "ใช้เฉลยรุ่น v1 แล้ว" in pg.inner_text('body'))
+    pg.evaluate("window.__restoreError = 'ใช้เฉลยรุ่นนี้ไม่ได้ เพราะไฟล์ถูกลบไปแล้ว: a.png'")
+    files.get_by_role("button", name="ใช้เฉลยรุ่นนี้ v1").click()
+    confirm.get_by_role("button", name="ใช้รุ่นนี้", exact=True).click(); pg.wait_for_timeout(400)
+    ok("Q130 ไฟล์ถูกลบแสดงข้อความจาก server", "ไฟล์ถูกลบไปแล้ว: a.png" in pg.inner_text('body'))
+    ok("Q128 no errors", not errs, str(errs[:2]))
 
     # ---- T10b: หน้างานที่ส่งของผู้สอน ----
     pg, errs = page_for(user("user", True))

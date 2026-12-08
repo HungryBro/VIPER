@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Box, Download, ExternalLink, Eye, EyeOff, FileArchive, FileImage, FileText, Link2, Plus, Trash2, Upload } from 'lucide-react';
 
 import { apiUrl } from '../lib/http';
-import { addLessonLink, deleteLessonAsset, getLessonActivity, listLessonAssets, updateLessonAsset, uploadLessonAsset } from '../lib/learningApi';
+import { addLessonLink, deleteLessonAsset, getAnswerHistory, getLessonActivity, listLessonAssets, restoreAnswerVersion, updateLessonAsset, uploadLessonAsset } from '../lib/learningApi';
 import { useToast } from './toast';
 import type { LessonAsset, LessonAssetKind } from './types';
 import { errorText, useLoaded } from './useLoaded';
-import { Badge, Button } from './ui';
+import { Badge, Button, Modal } from './ui';
 
 const ACCEPT = '.jpg,.jpeg,.png,.webp,.pdf,.docx,.pptx,.zip';
 const MB = 1024 * 1024;
@@ -45,7 +45,8 @@ const isWebLink = (value: string) => {
   }
 };
 
-function AssetRow({ asset, children }: { asset: LessonAsset; children?: React.ReactNode }) {
+// usedLabel: แทนป้าย "ใช้ในเฉลย" ในส่วนของเฉลยปัจจุบัน ('' = ไม่แสดง ในกลุ่มรุ่นก่อน)
+function AssetRow({ asset, usedLabel, children }: { asset: LessonAsset; usedLabel?: string; children?: React.ReactNode }) {
   const { icon: Icon, label } = KINDS[asset.kind];
   return (
     <li className="asset-row">
@@ -58,7 +59,7 @@ function AssetRow({ asset, children }: { asset: LessonAsset; children?: React.Re
         </small>
         {asset.kind === 'link' && <small className="muted asset-url" title={asset.url ?? undefined}>{asset.url}</small>}
         {asset.source === 'answer_run' && <Badge>จากเฉลย{asset.answerVersion ? ` v${asset.answerVersion}` : ''}</Badge>}
-        {asset.usedInAnswer && <Badge>ใช้ในเฉลย</Badge>}
+        {usedLabel === undefined ? asset.usedInAnswer && <Badge>ใช้ในเฉลย</Badge> : usedLabel && <Badge>{usedLabel}</Badge>}
         {asset.hiddenFromLearners && <Badge tone="amber">ซ่อนจากผู้เรียน</Badge>}
       </div>
       {children && <div className="asset-actions">{children}</div>}
@@ -66,21 +67,29 @@ function AssetRow({ asset, children }: { asset: LessonAsset; children?: React.Re
   );
 }
 
-function AssetList({ title, assets, actions }: { title: string; assets: LessonAsset[]; actions?: (asset: LessonAsset) => React.ReactNode }) {
+function AssetList({ title, assets, actions, usedLabel, empty = 'ยังไม่มีไฟล์', children }: {
+  title: string;
+  assets: LessonAsset[];
+  actions?: (asset: LessonAsset) => React.ReactNode;
+  usedLabel?: (asset: LessonAsset) => string;
+  empty?: string;
+  children?: React.ReactNode;
+}) {
   return (
     <div className="asset-group" role="group" aria-label={title}>
       <h4>{title}</h4>
       {assets.length ? (
         <ul>
           {assets.map((asset) => (
-            <AssetRow key={asset.id} asset={asset}>
+            <AssetRow key={asset.id} asset={asset} usedLabel={usedLabel?.(asset)}>
               {actions?.(asset)}
             </AssetRow>
           ))}
         </ul>
       ) : (
-        <p className="muted small">ยังไม่มีไฟล์</p>
+        <p className="muted small">{empty}</p>
       )}
+      {children}
     </div>
   );
 }
@@ -91,9 +100,15 @@ function AssetList({ title, assets, actions }: { title: string; assets: LessonAs
 export function LessonAssetsSection({ lessonId, hasLab, onUploadingChange }: { lessonId: string; hasLab: boolean; onUploadingChange: (uploading: boolean) => void }) {
   const notify = useToast();
   // โหลดไม่ได้ = ไม่แสดงรุ่นเฉลย รายการไฟล์ยังใช้ได้ตามปกติ
-  const activity = useLoaded(() => (hasLab ? getLessonActivity(lessonId).catch(() => null) : Promise.resolve(null)), LOAD_FAILED);
+  const loadAnswer = () => Promise.all([
+    hasLab ? getLessonActivity(lessonId).catch(() => null) : null,
+    hasLab ? getAnswerHistory(lessonId).catch(() => null) : null,
+  ]);
+  const initialAnswer = useLoaded(loadAnswer, LOAD_FAILED);
   const initial = useLoaded(() => listLessonAssets(lessonId), LOAD_FAILED);
   const [reloaded, setReloaded] = useState<LessonAsset[] | null>(null);
+  const [reloadedAnswer, setReloadedAnswer] = useState<Awaited<ReturnType<typeof loadAnswer>> | null>(null);
+  const [restoring, setRestoring] = useState<number | null>(null);
   const [progress, setProgress] = useState<{ n: number; m: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
@@ -108,10 +123,13 @@ export function LessonAssetsSection({ lessonId, hasLab, onUploadingChange }: { l
     };
   }, []);
   const assets = reloaded ?? initial.data ?? [];
+  const [activity, history] = reloadedAnswer ?? initialAnswer.data ?? [null, null];
 
   const reload = async () => {
     try {
-      setReloaded(await listLessonAssets(lessonId));
+      const [list, answer] = await Promise.all([listLessonAssets(lessonId), loadAnswer()]);
+      setReloaded(list);
+      setReloadedAnswer(answer);
     } catch (failure) {
       notify(errorText(failure, LOAD_FAILED));
     }
@@ -202,13 +220,20 @@ export function LessonAssetsSection({ lessonId, hasLab, onUploadingChange }: { l
     </>
   );
 
+  // Q128: Lab ที่มีเฉลยแยกไฟล์ตามรุ่น ; ไม่มี Lab ไม่มีเฉลย หรือโหลดประวัติไม่ได้ = รายการเดียวแบบเดิม
+  const labFiles = inGroup(assets, 'lab');
+  const answer = activity?.hasAnswer ? history : null;
+  const versioned = new Set(answer ? [...answer.currentAssetIds, ...answer.versions.flatMap((item) => item.assetIds)] : []);
+  const unversioned = answer ? labFiles.filter((asset) => !versioned.has(asset.id)) : [];
+  const withIds = (ids: string[]) => labFiles.filter((asset) => ids.includes(asset.id));
+
   return (
     <section className="lesson-assets" aria-label="ไฟล์ของบท">
       <div className="lesson-assets-heading">
         <div>
           <h3>ไฟล์ของบท</h3>
           <p className="muted small">ไฟล์บันทึกทันทีที่อัปโหลด</p>
-          {activity.data?.hasAnswer && <p className="muted small">เฉลยตอนนี้ v{activity.data.version}</p>}
+          {activity?.hasAnswer && <p className="muted small">เฉลยตอนนี้ v{activity.version}</p>}
         </div>
         <input
           ref={input}
@@ -232,7 +257,62 @@ export function LessonAssetsSection({ lessonId, hasLab, onUploadingChange }: { l
         {progress ? `กำลังอัปโหลด ${progress.n}/${progress.m}` : initial.loading ? 'กำลังโหลด...' : ''}
       </p>
       {initial.error && !reloaded && <div className="validation-message" role="alert">{initial.error}</div>}
-      <AssetList title={GROUPS.lab.title} assets={inGroup(assets, 'lab')} actions={actions} />
+      <AssetList
+        title={GROUPS.lab.title}
+        assets={answer ? withIds(answer.currentAssetIds) : labFiles}
+        actions={actions}
+        // ผลที่เก็บจากเฉลยรุ่นนี้มีป้าย "จากเฉลย" อยู่แล้ว ป้ายใช้ในเฉลยเฉพาะเมื่อเฉลยอ้างถึงจริง
+        usedLabel={answer ? (asset) => (asset.source !== 'answer_run' || asset.usedInAnswer ? `ใช้ในเฉลย v${activity?.version}` : '') : undefined}
+      />
+      {answer && (answer.versions.length > 0 || unversioned.length > 0) && (
+        <details className="asset-history">
+          <summary>เฉลยรุ่นก่อน</summary>
+          {answer.versions.map((item) => (
+            <AssetList
+              key={item.version}
+              title={`เฉลย v${item.version}`}
+              assets={withIds(item.assetIds)}
+              actions={actions}
+              usedLabel={() => ''}
+              empty="ไม่มีไฟล์ที่ต่างจากเฉลยตอนนี้"
+            >
+              <div className="criterion-actions">
+                <small className="muted">บันทึกเมื่อ {new Date(item.createdAt).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })}</small>
+                {item.sameAsCurrent ? (
+                  <small className="muted">เหมือนเฉลยตอนนี้</small>
+                ) : (
+                  <Button kind="secondary" disabled={busy} aria-label={`ใช้เฉลยรุ่นนี้ v${item.version}`} onClick={() => setRestoring(item.version)}>
+                    ใช้เฉลยรุ่นนี้
+                  </Button>
+                )}
+              </div>
+            </AssetList>
+          ))}
+          {unversioned.length > 0 && <AssetList title="ก่อนมีประวัติ" assets={unversioned} actions={actions} usedLabel={() => ''} />}
+        </details>
+      )}
+      {restoring !== null && (
+        <Modal title={`ใช้เฉลยรุ่น v${restoring}`} onClose={() => setRestoring(null)}>
+          <div className="modal-body">
+            <p>เฉลย v{restoring} จะกลับมาเป็นเฉลยปัจจุบัน โดยนับเป็นรุ่นใหม่ เกณฑ์การตรวจชุดปัจจุบันคงไว้</p>
+            <p className="muted small">เฉลยใน Lab ที่บันทึกไว้แต่ยังไม่ได้ใช้จะถูกแทน ถ้าเกณฑ์เทียบกับเฉลย ระบบจะรันเฉลยใหม่ ระหว่างนั้นผู้เรียนส่งงานของบทนี้ไม่ได้</p>
+          </div>
+          <div className="modal-actions">
+            <Button kind="secondary" onClick={() => setRestoring(null)}>
+              ยกเลิก
+            </Button>
+            <Button
+              onClick={() => {
+                const version = restoring;
+                setRestoring(null);
+                void change(() => restoreAnswerVersion(lessonId, version), `ใช้เฉลยรุ่น v${version} แล้ว`);
+              }}
+            >
+              ใช้รุ่นนี้
+            </Button>
+          </div>
+        </Modal>
+      )}
       <AssetList title={GROUPS.reading.title} assets={inGroup(assets, 'reading')} actions={actions} />
       <div className="asset-link-form">
         <label className="field">

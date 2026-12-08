@@ -564,7 +564,7 @@ def test_the_list_tells_managers_the_answer_version_and_which_files_the_answer_u
 
     # Data leak check: a learner learns nothing about the answer from the file list.
     learner = lab["login"]("learner").get(url).json()
-    assert len(learner) == 4
+    assert len(learner) == 2  # the first answer's picture and its kept result left the list
     for item in learner:
         assert not {"answer_version", "used_in_answer"} & set(item), item
 

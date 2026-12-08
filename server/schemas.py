@@ -853,6 +853,20 @@ class RegradeResult(BaseModel):
 
 
 # ---- Template เฉลยของบท (T3b) ----
+class AnswerVersionView(BaseModel):
+    """An older answer of a Lab (course managers only)."""
+
+    version: int
+    created_at: datetime
+    asset_ids: list[int]  # its files that are still there and the current answer does not use
+    same_as_current: bool
+
+
+class AnswerHistoryView(BaseModel):
+    current_asset_ids: list[int]
+    versions: list[AnswerVersionView]
+
+
 class AnswerTemplateUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

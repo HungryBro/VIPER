@@ -36,7 +36,7 @@ from .courses import (
     _lock_managed_lesson,
     _require_managed_course,
 )
-from .lesson_activities import _live_activity, is_grading_target
+from .lesson_activities import _live_activity, answer_file_groups, is_grading_target
 
 
 router = APIRouter(prefix="/api", tags=["lesson-assets"])
@@ -51,12 +51,8 @@ def _view(asset: LessonAsset) -> LessonAssetPublic:
     return view
 
 
-def _answer_asset_ids(db: Session, lesson_id: int) -> set[int]:
-    """Ids of the lesson files the current answer points at, in any node (input or model)."""
-    activity = _live_activity(db, lesson_id)
-    if activity is None:
-        return set()
-    answer = activity.answer_workflow
+def answer_asset_ids(answer: dict) -> set[int]:
+    """Ids of the lesson files an answer points at, in any node (input or model)."""
     # The boxes of a YOLO Dataset Builder name their picture in the key, not the value.
     boxed = [key for node in answer["nodes"] for key in node["data"]["payload"].get("annotations_by_image") or {}]
     return {_asset_id_in(value) for value in _strings_in([answer, boxed])} - {None}
@@ -218,10 +214,13 @@ def list_lesson_assets(
     manager = _can_manage(user, course)
     if not manager:
         query = query.where(LessonAsset.hidden_from_learners.is_(False))
-    assets = db.scalars(query.order_by(LessonAsset.created_at, LessonAsset.id))
+    assets = list(db.scalars(query.order_by(LessonAsset.created_at, LessonAsset.id)))
+    activity = _live_activity(db, lesson_id)
     if not manager:
-        return [_view(asset) for asset in assets]
-    used = _answer_asset_ids(db, lesson_id)
+        # Files only an older answer used leave the list; their URLs still open (submitted work shows them).
+        stale = answer_file_groups(db, activity, assets)[2] if activity else set()
+        return [_view(asset) for asset in assets if asset.id not in stale]
+    used = answer_asset_ids(activity.answer_workflow) if activity else set()
     return [
         LessonAssetManagerPublic(
             **_view(asset).model_dump(), answer_version=asset.answer_version, used_in_answer=asset.id in used

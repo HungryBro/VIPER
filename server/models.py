@@ -333,6 +333,21 @@ class LessonActivity(Base):
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
 
+class LessonAnswerVersion(Base):
+    """One answer a Lab has had: a row is added only when the answer itself changes."""
+
+    __tablename__ = "lesson_answer_versions"
+    __table_args__ = (UniqueConstraint("activity_id", "version", name="uq_lesson_answer_versions_activity_version"),)
+
+    id = Column(Integer, primary_key=True)
+    activity_id = Column(Integer, ForeignKey("lesson_activities.id", ondelete="CASCADE"), nullable=False, index=True)
+    version = Column(Integer, nullable=False)  # activity.version right after this answer was saved
+    answer_workflow = Column(JSON_DOCUMENT, nullable=False)
+    asset_ids = Column(JSON_DOCUMENT, nullable=False)  # the lesson files this answer points at
+    created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
 class LessonDraft(Base):
     """A learner's own working copy of a lesson's Lab (todo T5): one row per lesson and user."""
 

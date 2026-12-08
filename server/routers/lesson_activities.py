@@ -16,7 +16,17 @@ from sqlalchemy.orm import Session
 
 from ..auth import optional_active_user, require_active_user, utc_now
 from ..database import get_db
-from ..models import Course, Lesson, LessonActivity, LessonAsset, LessonDraft, Submission, Template, User
+from ..models import (
+    Course,
+    Lesson,
+    LessonActivity,
+    LessonAnswerVersion,
+    LessonAsset,
+    LessonDraft,
+    Submission,
+    Template,
+    User,
+)
 from ..node_catalog import LESSON_NODE_TYPES, TRAINING_NODE_TYPES
 from ..schemas import (
     KIND_METRICS,
@@ -28,9 +38,11 @@ from ..schemas import (
     ActivityLearnerView,
     ActivityManagerView,
     ActivityUpdate,
+    AnswerHistoryView,
     AnswerTemplateSaveResult,
     AnswerTemplateUpdate,
     AnswerTemplateView,
+    AnswerVersionView,
     Criterion,
     DraftUpdate,
     DraftView,
@@ -670,8 +682,21 @@ def set_answer(
     if template.kind != "lesson_answer" or template.lesson_id != lesson.id:
         raise _unsupported("ใช้ได้เฉพาะเฉลยที่สร้างจากบทนี้")
     answer = answer_from_workflow(template.workflow)
+    return _manager_view(_use_as_answer(db, lesson, course, template, answer, user, request))
+
+
+def _use_as_answer(
+    db: Session, lesson: Lesson, course: Course, template: Template, answer: dict, user: User, request: Request,
+    **audit,
+) -> LessonActivity:
+    """Make answer (a copy of template) the Lab's answer. Saving and going back to an older one share this."""
+    from .lesson_assets import answer_asset_ids  # late: it imports this router
 
     activity = _live_activity(db, lesson.id)
+    changed = (
+        activity is None or not _has_answer(activity)
+        or _answer_content(activity.answer_workflow) != _answer_content(answer)
+    )
     if activity is None:
         activity = _new_activity(lesson.id, user, {node["id"]: HIDDEN for node in answer["nodes"]})
         criteria = _criteria_from_answer(answer, [])
@@ -699,13 +724,133 @@ def set_answer(
     activity.answer_set_by = user.id
     forgotten = _forget_reference(activity)
     db.flush()
+    if changed:
+        db.add(LessonAnswerVersion(
+            activity_id=activity.id, version=activity.version, answer_workflow=answer,
+            asset_ids=sorted(answer_asset_ids(answer)), created_by=user.id,
+        ))
     _touch(course)
     _audit(db, user, request, "activity.answer_update", activity,
-           {"template_id": template.id, "version": activity.version})
+           {"template_id": template.id, "version": activity.version, **audit})
     db.commit()
     db.refresh(activity)
     _after_reference_change(activity, forgotten)
-    return _manager_view(activity)
+    return activity
+
+
+# ---- ประวัติเฉลย (Q127-Q132) ----
+
+
+def _answer_content(answer: dict) -> tuple:
+    """What makes two answers the same one: not where the nodes sit, nor what the edges are called."""
+    nodes = [{key: value for key, value in node.items() if key != "position"} for node in answer["nodes"]]
+    edges = [{key: value for key, value in edge.items() if key != "id"} for edge in answer["edges"]]
+    return sorted(nodes, key=lambda node: node["id"]), sorted(json.dumps(edge, sort_keys=True) for edge in edges)
+
+
+def _answer_history(db: Session, activity: LessonActivity) -> list[LessonAnswerVersion]:
+    """Newest first: the first row is the current answer. Empty for an answer saved before history."""
+    return list(db.scalars(
+        select(LessonAnswerVersion).where(LessonAnswerVersion.activity_id == activity.id)
+        .order_by(LessonAnswerVersion.version.desc())
+    ))
+
+
+def answer_file_groups(db: Session, activity: LessonActivity, assets: list[LessonAsset]):
+    """(ids the current answer uses, [(older row, its ids the current one does not use)],
+    ids known to belong to older answers only). assets: the lesson's live files."""
+    from .lesson_assets import answer_asset_ids  # late: it imports this router
+
+    rows = _answer_history(db, activity)
+    live = {asset.id for asset in assets}
+    runs = [(a.id, a.answer_version) for a in assets if a.source == "answer_run" and a.answer_version is not None]
+    since = rows[0].version if rows else activity.version
+    used = answer_asset_ids(activity.answer_workflow)
+    used |= {item["target_asset_id"] for item in activity.criteria or []}
+    current = (used | {asset_id for asset_id, version in runs if version >= since}) & live
+    older = []
+    for newer, row in zip(rows, rows[1:]):
+        # A criteria edit moves the version too: a kept file belongs to the answer saved at or before it.
+        ids = set(row.asset_ids) | {asset_id for asset_id, version in runs if row.version <= version < newer.version}
+        older.append((row, (ids & live) - current))
+    stale = set().union(*(ids for _, ids in older))
+    if rows:
+        stale |= {asset_id for asset_id, version in runs if version < since} - current
+    return current, older, stale
+
+
+@router.get("/answer-versions", response_model=AnswerHistoryView)
+def get_answer_versions(
+    lesson_id: int,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    lesson, _ = _managed_lesson(db, lesson_id, user)
+    activity = _live_activity(db, lesson.id)
+    if activity is None:
+        raise _activity_not_found()
+    assets = list(db.scalars(
+        select(LessonAsset).where(LessonAsset.lesson_id == lesson.id, LessonAsset.deleted_at.is_(None))
+    ))
+    current, older, _ = answer_file_groups(db, activity, assets)
+    content = _answer_content(activity.answer_workflow)
+    return AnswerHistoryView(
+        current_asset_ids=sorted(current),
+        versions=[
+            AnswerVersionView(
+                version=row.version, created_at=row.created_at, asset_ids=sorted(ids),
+                same_as_current=_answer_content(row.answer_workflow) == content,
+            )
+            for row, ids in older
+        ],
+    )
+
+
+@router.post("/answer-versions/{version}/restore", response_model=ActivityManagerView)
+def restore_answer_version(
+    lesson_id: int,
+    version: int,
+    request: Request,
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    """Use an older answer again, as a new version (course managers)."""
+    lesson, course, activity = _managed(db, lesson_id, user)
+    row = db.scalar(select(LessonAnswerVersion).where(
+        LessonAnswerVersion.activity_id == activity.id, LessonAnswerVersion.version == version
+    ))
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Answer version not found")
+    if _answer_content(row.answer_workflow) == _answer_content(activity.answer_workflow):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="เฉลยรุ่นนี้เหมือนเฉลยที่ใช้อยู่แล้ว")
+    found = {
+        asset.id: asset for asset in db.scalars(
+            select(LessonAsset).where(LessonAsset.id.in_(row.asset_ids), LessonAsset.lesson_id == lesson.id)
+        )
+    }
+    gone = [
+        found[asset_id].name if asset_id in found else f"#{asset_id}"
+        for asset_id in row.asset_ids if asset_id not in found or found[asset_id].deleted_at is not None
+    ]
+    if gone:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"ใช้เฉลยรุ่นนี้ไม่ได้ เพราะไฟล์ถูกลบไปแล้ว: {', '.join(gone)}",
+        )
+    answer = answer_from_workflow(row.answer_workflow)  # a node type may have been closed since
+
+    # The Lab opens the lesson's answer Template, so it has to hold the restored answer too.
+    template = _answer_template_of(db, lesson.id)
+    if template is None:
+        template = Template(
+            owner_id=user.id, name=f"เฉลย: {lesson.title}", description="", visibility="private",
+            kind="lesson_answer", lesson_id=lesson.id,
+        )
+        db.add(template)
+    template.workflow = answer
+    template.updated_at = utc_now()
+    db.flush()
+    return _manager_view(_use_as_answer(db, lesson, course, template, answer, user, request, restored_from=version))
 
 
 def _target_assets(db: Session, lesson_id: int, criteria: list[dict]) -> list[LessonAsset]:

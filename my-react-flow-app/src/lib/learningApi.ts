@@ -28,6 +28,7 @@ import type {
   NextHint,
   LessonActivityChanges,
   LessonActivitySummary,
+  AnswerHistory,
   LessonAsset,
   LessonLookup,
   LessonPreview,
@@ -415,6 +416,36 @@ export async function deleteLessonAsset(assetId: string): Promise<void> {
     await courseFetch(`/api/lesson-assets/${encodeURIComponent(assetId)}`, { method: 'DELETE' }),
     ASSET_ERRORS,
   );
+}
+
+// ---- ประวัติเฉลย (AnswerHistoryView ใน server/schemas.py) ----
+export async function getAnswerHistory(lessonId: string): Promise<AnswerHistory | null> {
+  const response = await courseFetch(`${lessonPath(lessonId)}/activity/answer-versions`);
+  if (response.status === 404) return null;
+  const raw = await readCourseJson<{
+    current_asset_ids: number[];
+    versions: { version: number; created_at: string; asset_ids: number[]; same_as_current: boolean }[];
+  }>(response, COURSE_ERRORS);
+  return {
+    currentAssetIds: raw.current_asset_ids.map(String),
+    versions: raw.versions.map((item) => ({
+      version: item.version,
+      createdAt: item.created_at,
+      assetIds: item.asset_ids.map(String),
+      sameAsCurrent: item.same_as_current,
+    })),
+  };
+}
+
+// ย้อนไปใช้เฉลยรุ่นเก่า (นับเป็นรุ่นใหม่) ; 409/422 แสดงข้อความของ server เช่น ชื่อไฟล์ที่ถูกลบ
+export async function restoreAnswerVersion(lessonId: string, version: number): Promise<void> {
+  const response = await courseFetch(`${lessonPath(lessonId)}/activity/answer-versions/${version}/restore`, { method: 'POST' });
+  if (response.status === 409 || response.status === 422) {
+    const detail = (await response.clone().json().catch(() => null))?.detail;
+    const message = detail?.message ?? detail;
+    if (typeof message === 'string') throw new Error(message);
+  }
+  checkResponse(response, COURSE_ERRORS);
 }
 
 // ---- เฉลยของบท (AnswerTemplateView / AnswerTemplateSaveResult ใน server/schemas.py, T3b-2) ----
