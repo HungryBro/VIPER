@@ -4,7 +4,7 @@ import { AlertTriangle, LoaderCircle } from 'lucide-react';
 
 import { keepReferenceFile, runReference } from '../lib/learningApi';
 import type { LessonActivityDetail, ReferenceOutputName } from './types';
-import { Button } from './ui';
+import { Button, Modal } from './ui';
 import { errorText } from './useLoaded';
 import { useToast } from './toast';
 
@@ -20,12 +20,13 @@ export default function ReferencePanel({ lessonId, activity, onRan }: Props) {
   const notify = useToast();
   const [keeping, setKeeping] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const { referenceIdle: idle, referenceStatus: status, referenceError: error, referenceOutputs: outputs } = activity;
 
-  const run = async () => {
+  const run = async (force = false) => {
     setStarting(true);
     try {
-      onRan(await runReference(lessonId));
+      onRan(await runReference(lessonId, { force }));
     } catch (failure) {
       notify(errorText(failure, 'รันเฉลยไม่สำเร็จ'));
     } finally {
@@ -90,6 +91,35 @@ export default function ReferencePanel({ lessonId, activity, onRan }: Props) {
             </div>
           ))}
         </>
+      )}
+      {(status === 'done' || status === 'failed') && (
+        <div className="criterion-actions">
+          <Button kind="secondary" type="button" disabled={starting} onClick={() => setConfirming(true)}>
+            รันเฉลยใหม่
+          </Button>
+        </div>
+      )}
+      {confirming && (
+        <Modal title="รันเฉลยใหม่" onClose={() => setConfirming(false)}>
+          <div className="modal-body">
+            <p>แทนผลเฉลยเดิมด้วยการรันใหม่ งานที่ตรวจแล้วไม่เปลี่ยนจนกว่าจะสั่งตรวจใหม่</p>
+            <p className="muted small">ระหว่างรัน ผู้เรียนส่งงานของบทนี้ไม่ได้</p>
+          </div>
+          <div className="modal-actions">
+            <Button kind="secondary" type="button" onClick={() => setConfirming(false)}>
+              ยกเลิก
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                setConfirming(false);
+                void run(true);
+              }}
+            >
+              รันใหม่
+            </Button>
+          </div>
+        </Modal>
       )}
     </section>
   );

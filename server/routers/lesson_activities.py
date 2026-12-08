@@ -790,20 +790,24 @@ def update_activity(
 def run_reference_now(
     lesson_id: int,
     request: Request,
+    force: bool = False,
     user: User = Depends(require_active_user),
     db: Session = Depends(get_db),
 ):
     """Queue the answer run as the caller (course managers). Nothing happens when no criterion
-    needs it, when this answer's results are already there, or when it is queued or running."""
+    needs it, when this answer's results are already there (unless force), or when it is queued or
+    running. force is for results an older version of the code produced."""
     _, _, activity = _managed(db, lesson_id, user)
     done = activity.reference_status == "done" and (
         (activity.reference_results or {}).get("fingerprint") == answer_fingerprint(activity)
     )
     queued = activity.reference_status in ("pending", "running") and activity.answer_set_by is not None
-    if needs_reference(activity) and not done and not queued:
+    if needs_reference(activity) and (force or not done) and not queued:
         activity.answer_set_by = user.id
+        if force:
+            activity.reference_status = "pending"  # so that this very answer's results are forgotten too
         forgotten = _forget_reference(activity)
-        _audit(db, user, request, "activity.reference_run", activity, {"version": activity.version})
+        _audit(db, user, request, "activity.reference_run", activity, {"version": activity.version, "force": force})
         db.commit()
         db.refresh(activity)
         _after_reference_change(activity, forgotten)

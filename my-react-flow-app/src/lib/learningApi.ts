@@ -694,8 +694,9 @@ export async function useAsLessonAnswer(lessonId: string, templateId: string): P
 }
 
 // สั่งรันเฉลย (server ไม่รันซ้ำถ้าอยู่ในคิวหรือมีผลของเฉลยนี้แล้ว)
-export async function runReference(lessonId: string): Promise<LessonActivityDetail> {
-  const response = await courseFetch(`${lessonPath(lessonId)}/activity/reference/run`, { method: 'POST' });
+export async function runReference(lessonId: string, { force = false } = {}): Promise<LessonActivityDetail> {
+  const query = force ? '?force=true' : '';
+  const response = await courseFetch(`${lessonPath(lessonId)}/activity/reference/run${query}`, { method: 'POST' });
   if (response.status === 403 || response.status === 404) throw new AnswerAccessError(NO_DESIGN_ACCESS);
   checkResponse(response, COURSE_ERRORS);
   return toActivityDetail(await response.json());

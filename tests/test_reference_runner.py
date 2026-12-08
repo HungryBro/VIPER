@@ -270,8 +270,56 @@ def old_answer(lab, queued, status="pending") -> None:
         db.commit()
 
 
-def run_now(lab, who="a"):
-    return lab["login"](who).post(f"{base(lab)}/reference/run")
+def run_now(lab, who="a", force=False):
+    return lab["login"](who).post(f"{base(lab)}/reference/run", params={"force": "true"} if force else None)
+
+
+def done_answer(lab, queued) -> None:
+    set_answer(lab, small_answer(lab))
+    run_queued(queued)
+    assert row(lab).reference_status == "done", row(lab).reference_results
+
+
+def test_only_force_runs_a_finished_answer_again(lab, queued_reference_runs):
+    done_answer(lab, queued_reference_runs)
+
+    assert run_now(lab).json()["reference_status"] == "done"
+    assert queued_reference_runs == []
+    again = run_now(lab, "admin", force=True)
+
+    assert (again.status_code, again.json()["reference_status"]) == (200, "pending"), again.text
+    assert queued_reference_runs == [row(lab).id]
+    assert row(lab).reference_results is None and row(lab).answer_set_by == lab["users"]["admin"].id
+    with Session(lab["engine"]) as db:
+        logged = list(db.scalars(select(AuditLog).where(AuditLog.action == "activity.reference_run")))
+        assert [(item.actor_id, item.details["force"]) for item in logged] == [(lab["users"]["admin"].id, True)]
+    run_queued(queued_reference_runs)
+    assert row(lab).reference_status == "done", row(lab).reference_results
+
+
+@pytest.mark.parametrize("status", ["pending", "running"])
+def test_force_does_not_stack_on_a_queued_or_running_answer(lab, queued_reference_runs, status):
+    set_answer(lab, small_answer(lab))
+    queued_reference_runs.clear()
+    with Session(lab["engine"]) as db:
+        db.scalar(select(LessonActivity)).reference_status = status
+        db.commit()
+
+    assert run_now(lab, force=True).json()["reference_status"] == status
+
+    assert queued_reference_runs == []
+
+
+@pytest.mark.parametrize("who,expected", [("learner", 403), ("outsider", 403), ("b", 403), (None, 401)])
+def test_only_course_managers_force_a_run(lab, queued_reference_runs, who, expected):
+    done_answer(lab, queued_reference_runs)
+    before = row(lab).reference_results
+
+    response = run_now(lab, who, force=True)
+
+    assert response.status_code == expected, response.text
+    assert queued_reference_runs == []
+    assert (row(lab).reference_status, row(lab).reference_results) == ("done", before)
 
 
 @pytest.mark.parametrize("status", ["pending", "running"])
@@ -335,6 +383,7 @@ def test_the_run_button_does_nothing_when_no_criterion_needs_the_answer(lab, que
     assert lab["login"]("a").post(base(lab)).status_code == 201
 
     assert run_now(lab).status_code == 200
+    assert run_now(lab, force=True).status_code == 200
 
     assert queued_reference_runs == [] and row(lab).answer_set_by is None
 

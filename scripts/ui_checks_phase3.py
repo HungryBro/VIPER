@@ -118,7 +118,8 @@ export async function createLessonActivity(lessonId) {
     answerWorkflow: { version: 1, nodes: [start], edges: [] }, inputRefs: [], nodeStates: { 'input-1': 'editable' }, criteria: [], hasAnswer: false };
   return JSON.parse(JSON.stringify(activityStore[lessonId]));
 }
-export async function runReference(lessonId) {
+export async function runReference(lessonId, options) {
+  window.__runForce = options?.force;
   window.__runs = (window.__runs || 0) + 1;
   Object.assign(activityStore[lessonId], { referenceIdle: false, referenceStatus: 'pending' });
   return JSON.parse(JSON.stringify(activityStore[lessonId]));
@@ -495,6 +496,14 @@ with sync_playwright() as p:
     ok("T8 บอกว่าผู้เรียนเปิดไฟล์ที่เก็บได้", "ผู้เรียนของบทนี้เปิดได้" in pg.inner_text('main'))
     pg.get_by_role("button", name="เก็บ mask", exact=False).click(); pg.wait_for_timeout(300)
     ok("T8 เก็บเป็นไฟล์ของบท", pg.evaluate("window.__kept") == ["l1", "n8", "mask"] and "เก็บเป็นไฟล์ของบทแล้ว" in pg.inner_text('body'))
+    pg.get_by_role("button", name="รันเฉลยใหม่", exact=True).click(); pg.wait_for_timeout(200)
+    dialog = pg.get_by_role("dialog")
+    ok("Q106 กดรันเฉลยใหม่แล้วถามยืนยันก่อน", "งานที่ตรวจแล้วไม่เปลี่ยนจนกว่าจะสั่งตรวจใหม่" in dialog.inner_text() and pg.evaluate("window.__runs || 0") == 0)
+    dialog.get_by_role("button", name="ยกเลิก").click(); pg.wait_for_timeout(200)
+    ok("Q106 ยกเลิกแล้วไม่รัน", pg.get_by_role("dialog").count() == 0 and pg.evaluate("window.__runs || 0") == 0)
+    pg.get_by_role("button", name="รันเฉลยใหม่", exact=True).click()
+    pg.get_by_role("dialog").get_by_role("button", name="รันใหม่", exact=True).click(); pg.wait_for_timeout(300)
+    ok("Q106 ยืนยันแล้วรันแบบ force และปุ่มหายระหว่างรัน", pg.evaluate("[window.__runs, window.__runForce]") == [1, True] and "กำลังรันเฉลย" in pg.inner_text('main') and pg.get_by_role("button", name="รันเฉลยใหม่").count() == 0)
     ok("T8 done no errors", not errs, str(errs[:2]))
 
     pg, errs = page_for(user("user", True))
@@ -682,10 +691,14 @@ with sync_playwright() as p:
     ran = []
     def run_api(route, request):
         ran.append(request.method)
+        run_urls.append(request.url)
         route.fulfill(json={**manager, "reference_needed": True, "reference_idle": False})
-    pg.route("**/api/lessons/1/activity/reference/run", run_api)
+    run_urls = []
+    pg.route("**/api/lessons/1/activity/reference/run*", run_api)
     got = pg.evaluate("import('/src/lib/learningApi.ts').then((api) => api.runReference('1'))")
     ok("T8 learningApi ส่งคำขอรันเฉลย", ran == ["POST"] and got["referenceNeeded"] is True and got["referenceIdle"] is False, str(ran))
+    pg.evaluate("import('/src/lib/learningApi.ts').then((api) => api.runReference('1', { force: true }))")
+    ok("Q106 learningApi ส่ง force=true เฉพาะเมื่อสั่ง", [url.rsplit('/', 1)[1] for url in run_urls] == ["run", "run?force=true"], str(run_urls))
 
     import os as _o, sys as _s
     _o.environ["DATABASE_URL"] = "sqlite://"; _o.environ["AUTO_CREATE_TABLES"] = "false"
