@@ -33,7 +33,8 @@
     "node_tests": {
       "files": [
         "tests/yoloModel.test.cjs",
-        "tests/safeNext.test.cjs"
+        "tests/safeNext.test.cjs",
+        "tests/weights.test.cjs"
       ],
       "min_passed": 9
     }

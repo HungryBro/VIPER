@@ -100,3 +100,99 @@
   align-items: flex-end;
   gap: 8px 16px;
 }
+
+/* น้ำหนักคะแนนสองชั้น (Q138–Q142) ; สีช่องเข้มพอให้ตัวอักษรขาวอ่านได้ทั้งสองธีม */
+.viper-platform .weight-split {
+  padding-bottom: 12px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+.viper-platform .weight-split h3 {
+  margin: 12px 0 8px;
+  font-size: 1rem;
+}
+.viper-platform .weight-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.viper-platform .weight-top input {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+}
+.viper-platform .weight-bar {
+  display: flex;
+  height: 44px;
+}
+/* flex-basis และความกว้างเส้นคั่นต้องตรงกับค่าคงที่ใน WeightSplit.tsx */
+.viper-platform .weight-segment {
+  flex: 0 1 24px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 4px;
+  color: #fff;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.viper-platform .weight-segment span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 4px;
+}
+.viper-platform .weight-divider {
+  flex: 0 0 16px;
+  display: flex;
+  justify-content: center;
+  cursor: col-resize;
+  touch-action: none;
+}
+.viper-platform .weight-divider::before {
+  content: '';
+  width: 4px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.viper-platform .weight-legend {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+.viper-platform .weight-legend li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.viper-platform .weight-legend input {
+  width: 4.5rem;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+}
+.viper-platform .weight-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.viper-platform .weight-off {
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.75rem;
+}
+.viper-platform :is(.weight-segment, .weight-swatch)[data-color='0'] { background: #2563eb; }
+.viper-platform :is(.weight-segment, .weight-swatch)[data-color='1'] { background: #b45309; }
+.viper-platform :is(.weight-segment, .weight-swatch)[data-color='2'] { background: #0f766e; }
+.viper-platform :is(.weight-segment, .weight-swatch)[data-color='3'] { background: #7c3aed; }
+.viper-platform :is(.weight-segment, .weight-swatch)[data-color='4'] { background: #be123c; }
+.viper-platform :is(.weight-segment, .weight-swatch)[data-color='5'] { background: #4d7c0f; }

@@ -440,10 +440,10 @@ with sync_playwright() as p:
     ok("T6c เปลี่ยนความเข้มงวดแล้ว PUT ส่ง criteria เท่านั้น", list(sent.keys()) == ["criteria"] and sent["criteria"][0]["strictness"] == "strict" and sent["criteria"][0]["zeroAt"] is None, str(sent)[:300])
 
     save = pg.get_by_role("button", name="บันทึก")
-    editor.get_by_role("slider", name="น้ำหนักของเกณฑ์ข้อที่ 1").fill("70"); pg.wait_for_timeout(150)
-    ok("T6c น้ำหนักไม่ครบ 100 บันทึกไม่ได้", save.is_disabled() and "ต้องรวมกันได้ 100 (ตอนนี้รวม 70)" in editor.inner_text())
-    editor.get_by_role("slider", name="น้ำหนักของเกณฑ์ข้อที่ 2").fill("30"); pg.wait_for_timeout(150)
-    ok("T6c น้ำหนักครบ 100 บันทึกได้", not save.is_disabled())
+    top = editor.get_by_role("slider", name="แบ่งคะแนนระหว่างโครงสร้างกับผลลัพธ์")
+    ok("T6c ไม่มี slider น้ำหนักรายเกณฑ์", editor.get_by_role("slider", name="น้ำหนักของเกณฑ์ข้อที่").count() == 0 and "น้ำหนักรวม" not in editor.inner_text())
+    top.fill("30"); pg.wait_for_timeout(150)
+    ok("T6c น้ำหนักรวม 100 เสมอ บันทึกได้", not save.is_disabled() and "โครงสร้าง 30%" in editor.inner_text() and "ผลลัพธ์ 70%" in editor.inner_text())
 
     ok("T6c ขั้นสูงปิดไว้เป็นค่าเริ่มต้น", first.locator("details").get_attribute("open") is None)
     first.locator("summary").click()
@@ -460,13 +460,65 @@ with sync_playwright() as p:
     add.get_by_label("ชนิดผล").select_option("count")
     add.get_by_label("โหนด").select_option("flannmatcher")
     add.get_by_role("button", name="เพิ่ม", exact=True).click()
-    ok("T6c เพิ่มเกณฑ์จำนวน น้ำหนัก 0", "จำนวนคู่ที่จับได้ใกล้เคียงเฉลย" in editor.inner_text() and "น้ำหนัก 0%" in editor.inner_text())
+    ok("T6c เพิ่มเกณฑ์จำนวน น้ำหนัก 0", "จำนวนคู่ที่จับได้ใกล้เคียงเฉลย" in editor.inner_text() and editor.locator('.weight-legend input').last.input_value() == "0" and "% · 0 คะแนน" in editor.inner_text() and "ไม่นับ" in editor.inner_text())
     editor.get_by_role("button", name="ลบเกณฑ์ข้อที่ 3").click()
     editor.get_by_role("button", name="ลบเกณฑ์ข้อที่ 2").click()
     ok("T6c เหลือเกณฑ์เดียว: ไม่มี slider และน้ำหนักเป็น 100", editor.get_by_role("slider").count() == 0)
     save.click(); pg.wait_for_timeout(300)
     ok("T6c เกณฑ์เดียวส่ง weight 100", [c["weight"] for c in pg.evaluate("window.__lastPutChanges.criteria")] == [100])
     ok("T6c criteria no errors", not errs, str(errs[:2]))
+
+    # Q138–Q142: slider สองชั้น ลากเส้นคั่น กดลูกศร พิมพ์ตัวเลข แล้วโหลดใหม่ได้ค่าเดิม
+    pg, errs = page_for(user("user", True))
+    # เกณฑ์ผลลัพธ์ 3 ข้อ ; เก็บค่าที่บันทึกไว้ใน sessionStorage ให้อยู่ข้าม reload
+    pg.add_init_script("""(() => {
+      const make = (id, kind, nodeType, weight) => ({ id, kind, metric: kind === 'structure' ? 'structure' : 'count_pct', nodeType, source: 'answer', targetAssetId: null, targetValue: null, strictness: 'normal', zeroAt: null, fullAt: null, weight });
+      window.__activityPatch = { criteria: JSON.parse(sessionStorage.getItem('criteria') || 'null')
+        || [make('c-structure', 'structure', null, 20), make('a', 'count', 'sift', 40), make('b', 'count', 'orb', 24), make('d', 'count', 'bfmatcher', 16)] };
+    })()""")
+    pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
+    editor = pg.get_by_role("region", name="เกณฑ์การตรวจ")
+    save = pg.get_by_role("button", name="บันทึก")
+    rows = lambda: [" ".join(t.split()) for t in editor.locator('.weight-legend li').all_inner_texts()]
+    shares = lambda: [int(i.input_value()) for i in editor.locator('.weight-legend input').all()]
+    points = lambda: [int(r.split("· ")[1].split()[0]) for r in rows()]
+    ok("Q139 โหลดแล้วแสดงตรงกับค่าที่เก็บ และยังไม่ถือว่าแก้", (shares(), points()) == ([50, 30, 20], [40, 24, 16]) and save.is_disabled(), f"{shares()} {rows()}")
+    first = editor.get_by_role("slider", name="เส้นคั่นระหว่าง").first
+    first.focus(); pg.keyboard.press("ArrowRight"); pg.keyboard.press("Shift+ArrowRight"); pg.wait_for_timeout(150)
+    ok("Q140 ลูกศรเลื่อนทีละ 1 และ Shift ทีละ 10", shares() == [61, 19, 20] and first.get_attribute("aria-valuenow") == "61" and "61%" in first.get_attribute("aria-valuetext"), str(shares()))
+    second = editor.get_by_role("slider", name="เส้นคั่นระหว่าง").nth(1)
+    box = second.bounding_box()
+    pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2); pg.mouse.down()
+    pg.mouse.move(box["x"] + box["width"] / 2 + 3000, box["y"] + 10, steps=4); pg.mouse.up(); pg.wait_for_timeout(150)
+    ok("Q141 ลากเส้นคั่นจนช่องเหลือ 0: ยังเห็นช่อง และป้ายไม่นับ", shares() == [61, 39, 0] and "ไม่นับ" in rows()[2] and editor.locator('.weight-segment').nth(2).bounding_box()["width"] >= 20, f"{shares()} {rows()}")
+    box = second.bounding_box(); before = editor.locator('.weight-bar').bounding_box()
+    # ลากกลับมาให้ช่องซ้ายสองช่องรวม 80%
+    free = before["width"] - 3 * 24 - 2 * 16
+    pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + 10); pg.mouse.down()
+    pg.mouse.move(before["x"] + 2 * 24 + 1.5 * 16 + free * 0.8, box["y"] + 10, steps=4); pg.mouse.up(); pg.wait_for_timeout(150)
+    ok("Q138 ลากเส้นคั่นไปตำแหน่ง 80%", shares() == [61, 19, 20], str(shares()))
+    save.click(); pg.wait_for_timeout(300)
+    sent = pg.evaluate("window.__lastPutChanges.criteria")
+    ok("Q138 PUT ส่ง weight รายเกณฑ์ รวม 100", [c["weight"] for c in sent] == [20, 49, 15, 16], str([c["weight"] for c in sent]))
+    pg.evaluate("sessionStorage.setItem('criteria', JSON.stringify(window.__lastPutChanges.criteria))")
+    pg.reload(); pg.wait_for_timeout(900)
+    ok("Q139 โหลดใหม่ได้ค่าที่บันทึก", points() == [49, 15, 16] and shares() == [61, 19, 20] and save.is_disabled(), f"{shares()} {rows()}")
+    editor.get_by_label("สัดส่วนของ SIFT (%)").fill("50"); pg.wait_for_timeout(150)
+    ok("Q140 พิมพ์ตัวเลขแล้วช่องอื่นแบ่งตามสัดส่วน รวม 100", shares()[0] == 50 and sum(shares()) == 100 and sum(points()) == 80, f"{shares()} {points()}")
+    editor.get_by_role("button", name="ลบเกณฑ์ข้อที่ 2").click(); pg.wait_for_timeout(150)
+    ok("Q142 ลบเกณฑ์ผลลัพธ์: ที่เหลือรับส่วนของมันตามสัดส่วน", sum(points()) == 80 and len(points()) == 2, str(points()))
+    editor.get_by_role("button", name="ลบเกณฑ์ข้อที่ 1").click(); pg.wait_for_timeout(150)
+    ok("Q142 ไม่มีเกณฑ์โครงสร้าง: ไม่มี slider ชั้นบน ผลลัพธ์ 100", editor.get_by_role("slider", name="แบ่งคะแนน").count() == 0 and sum(points()) == 100, str(points()))
+    editor.get_by_role("button", name="ลบเกณฑ์ข้อที่ 2").click(); pg.wait_for_timeout(150)
+    ok("Q142 เกณฑ์ผลลัพธ์เดียว: ไม่มีแถบชั้นล่าง", editor.locator('.weight-bar').count() == 0)
+    editor.get_by_role("button", name="เพิ่มเกณฑ์").click()
+    add = editor.get_by_role("group", name="เพิ่มเกณฑ์", exact=True)
+    add.get_by_label("ชนิดผล").select_option("structure")
+    add.get_by_role("button", name="เพิ่ม", exact=True).click()
+    editor.get_by_role("button", name="ลบเกณฑ์ข้อที่ 1").click(); pg.wait_for_timeout(150)
+    top = editor.get_by_role("slider", name="แบ่งคะแนน")
+    ok("Q142 ไม่มีเกณฑ์ผลลัพธ์: slider ล็อกที่โครงสร้าง 100%", top.is_disabled() and top.input_value() == "100")
+    ok("Q138–Q142 no errors", not errs, str(errs[:2]))
 
     pg, errs = page_for(user("user", True))
     pg.add_init_script("window.__activityPatch = {warnings: ['เกณฑ์ c-align: เฉลยไม่มีโหนด homography-align แล้ว']};")

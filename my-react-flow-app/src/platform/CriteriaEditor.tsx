@@ -19,12 +19,16 @@ import {
   STRICTNESS_LABELS,
   STRICTNESS_RATIO,
   weightSum,
-  withWeights,
   type CriterionForm,
 } from './criteria';
 import type { CriterionKind, CriterionSource, LessonAsset } from './types';
 import { errorText, useLoaded } from './useLoaded';
 import { Button } from './ui';
+import WeightSplit from './WeightSplit';
+import { ratiosOf, remember, removeCriterion, type WeightMemo } from './weights';
+
+// slider น้ำหนักรายเกณฑ์เดิม แทนด้วย WeightSplit (Q138)
+const SHOW_PER_CRITERION_WEIGHTS: boolean = false;
 
 type AddMode = 'answer' | 'target_file' | 'number';
 // รับเป็นฟังก์ชันได้: ระหว่างรออัปโหลด ผู้สอนอาจแก้เกณฑ์ข้ออื่นไปแล้ว
@@ -235,6 +239,17 @@ export default function CriteriaEditor({
   const images = [...(loaded.data ?? []), ...uploaded].filter((asset) => asset.kind === 'image');
   const error = changed ? criteriaError(criteria) : null;
   const modes: AddMode[] = hasAnswer ? ['answer'] : ['target_file', 'number'];
+  const [memo, setMemo] = useState<WeightMemo | null>(null);
+  const ratios = ratiosOf(criteria, memo);
+  const reweigh = (next: CriterionForm[], nextRatios: number[]) => {
+    setMemo(remember(next, nextRatios));
+    onChange(next);
+  };
+  // จำสัดส่วนก่อนเพิ่ม เกณฑ์ใหม่จึงเป็นช่องท้ายที่ 0 แม้ส่วนผลลัพธ์จะเป็น 0 อยู่
+  const add = (change: CriteriaChange) => {
+    setMemo(remember(criteria, ratios));
+    onChange(change);
+  };
 
   const update = (next: CriterionForm) => onChange(criteria.map((item) => (item.id === next.id ? next : item)));
   const upload = async (file: File) => {
@@ -252,6 +267,7 @@ export default function CriteriaEditor({
           {hasAnswer ? 'ยังไม่มีเกณฑ์' : 'ยังไม่มีเกณฑ์ เลือกว่าจะเทียบกับภาพผลลัพธ์ที่อัปโหลด หรือกำหนดค่าขั้นต่ำ'}
         </p>
       )}
+      <WeightSplit criteria={criteria} ratios={ratios} onChange={reweigh} />
       <ul className="criteria-list">
         {criteria.map((item, index) => {
           const sentence = criterionSentence(item);
@@ -270,7 +286,7 @@ export default function CriteriaEditor({
                   type="button"
                   className="icon-btn"
                   aria-label={`ลบเกณฑ์ข้อที่ ${index + 1}`}
-                  onClick={() => onChange(withWeights(criteria.filter((other) => other.id !== item.id)))}
+                  onClick={() => reweigh(...removeCriterion(criteria, item.id, ratios))}
                 >
                   <Trash2 size={14} />
                 </button>
@@ -296,7 +312,7 @@ export default function CriteriaEditor({
                   {item.strictness === 'custom' && <span className="muted small">กำหนดเอง</span>}
                 </div>
               )}
-              {criteria.length > 1 && (
+              {SHOW_PER_CRITERION_WEIGHTS && criteria.length > 1 && (
                 <label className="field">
                   <span>น้ำหนัก {item.weight}%</span>
                   <input
@@ -315,10 +331,10 @@ export default function CriteriaEditor({
           );
         })}
       </ul>
-      {criteria.length > 1 && <p className="muted small">น้ำหนักรวม {weightSum(criteria)}%</p>}
+      {SHOW_PER_CRITERION_WEIGHTS && criteria.length > 1 && <p className="muted small">น้ำหนักรวม {weightSum(criteria)}%</p>}
       {error && <div className="validation-message" role="alert">{error}</div>}
       {adding ? (
-        <AddCriterion mode={adding} criteria={criteria} onAdd={onChange} onUpload={upload} onClose={() => setAdding(null)} />
+        <AddCriterion mode={adding} criteria={criteria} onAdd={add} onUpload={upload} onClose={() => setAdding(null)} />
       ) : (
         <div className="criterion-actions">
           {modes.map((mode) => (

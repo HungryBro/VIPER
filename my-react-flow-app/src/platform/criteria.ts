@@ -207,7 +207,7 @@ export function presetPoints(item: CriterionForm): [number, number] | null {
 }
 
 export function withWeights(items: CriterionForm[]): CriterionForm[] {
-  // เกณฑ์เดียวไม่มี slider จึงต้องเป็น 100 เสมอ
+  // เกณฑ์เดียวต้องเป็น 100 เสมอ
   return items.length === 1 && items[0].weight !== 100 ? [{ ...items[0], weight: 100 }] : items;
 }
 
