@@ -164,11 +164,12 @@ def test_nothing_runs_until_a_criterion_compares_with_the_answer(lab, queued_ref
     assert queued_reference_runs == []
 
     url = asset(lab, sample("1.png"))
-    # Only a YOLO Detect: no criterion is made from it.
+    # Only a YOLO Detect: no result criterion is made from it, only structure (Q133).
     body = set_answer(lab, graph([node("img", "image-input", url=url), node("det", "yolo-detect")],
                                  [edge("img", "det")]))
 
-    assert (body["criteria"], body["reference_needed"], queued_reference_runs) == ([], False, [])
+    assert [(item["kind"], item["weight"]) for item in body["criteria"]] == [("structure", 100)]
+    assert (body["reference_needed"], queued_reference_runs) == (False, [])
     reference_runner.run_reference(row(lab).id)
     assert row(lab).reference_status == "pending"
 

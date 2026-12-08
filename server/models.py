@@ -344,6 +344,7 @@ class LessonAnswerVersion(Base):
     version = Column(Integer, nullable=False)  # activity.version right after this answer was saved
     answer_workflow = Column(JSON_DOCUMENT, nullable=False)
     asset_ids = Column(JSON_DOCUMENT, nullable=False)  # the lesson files this answer points at
+    criteria = Column(NULLABLE_JSON, nullable=True)  # as they last were while this answer was in use
     created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 

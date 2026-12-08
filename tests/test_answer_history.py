@@ -135,6 +135,52 @@ def test_learners_do_not_see_older_answers(lab, two_answers):
                                       "restored_from", two_answers["a_url"]) if word in text], path
 
 
+def set_criteria(lab, **changes) -> list[dict]:
+    criteria = lab["login"]("a").get(base(lab)).json()["criteria"]
+    compared = next(c for c in criteria if c["kind"] != "structure")
+    compared.update(changes)
+    saved = lab["login"]("a").put(base(lab), json={"criteria": criteria})
+    assert saved.status_code == 200, saved.text
+    return saved.json()["criteria"]
+
+
+def sift_of(url) -> dict:
+    return graph([node("img", "image-input", url=url), node("feat", "sift")], [edge("img", "feat")])
+
+
+def test_going_back_brings_the_criteria_of_that_answer(lab, queued_reference_runs):
+    a = asset(lab, sample("1.png"), "a.png")
+    set_answer(lab, answer_of(a))
+    mine = set_criteria(lab, strictness="strict")  # edited after the answer was saved
+    other = set_answer(lab, sift_of(a))["criteria"]
+    assert [c["kind"] for c in other] == ["structure", "count"]
+
+    assert restore(lab, 1).json()["criteria"] == mine
+
+
+def test_going_back_hides_the_target_again_and_keeps_current_criteria_if_it_is_gone(lab, queued_reference_runs):
+    a = asset(lab, sample("1.png"), "a.png")
+    target = asset_id(asset(lab, sample("2.png"), "target.png"))
+    set_answer(lab, answer_of(a))
+    set_criteria(lab, source="target_file", target_asset_id=target)
+    set_answer(lab, sift_of(a))  # the mask criterion goes, and its target is no longer one
+    shown = lab["login"]("a").patch(f"/api/lesson-assets/{target}", json={"hidden_from_learners": False})
+    assert shown.status_code == 200, shown.text
+
+    assert restore(lab, 1).json()["criteria"][0]["target_asset_id"] == target
+    # Data leak check: a grading target is never open to learners.
+    assert target not in listed(lab, "learner")
+    assert lab["login"]("learner").get(f"/api/lesson-assets/{target}/file").status_code == 404
+
+    set_answer(lab, sift_of(a))
+    assert lab["login"]("a").delete(f"/api/lesson-assets/{target}").status_code == 204
+    response = restore(lab, 4)  # v4: the restored otsu answer, whose criteria name the deleted file
+
+    assert response.status_code == 200, response.text
+    assert [(c["kind"], c["target_asset_id"]) for c in response.json()["criteria"]] == [
+        ("structure", None), ("mask", None)]
+
+
 @pytest.mark.parametrize("who,expected", [("learner", 403), ("outsider", 403), ("b", 403), (None, 401)])
 def test_only_course_managers_reach_the_history(lab, two_answers, who, expected):
     assert history(lab, who).status_code == expected

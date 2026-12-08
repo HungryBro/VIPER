@@ -10,6 +10,7 @@ import json
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -104,6 +105,7 @@ STRICTNESS_RATIO = {
 SECOND_ROUND_KINDS = {"bbox"}  # spec "ลำดับการทำ": never created from an answer yet
 # answer_workflow of a Lab that has no answer: one empty input, and this mark.
 NO_ANSWER = "no_answer"
+NO_RESULT_WARNING = "เฉลยนี้ไม่มีโหนดผลลัพธ์ที่ระบบตั้งเกณฑ์ให้ได้ ตอนนี้ตรวจจากโครงสร้างอย่างเดียว กรุณาเพิ่มเกณฑ์เอง"
 EPOCH_ALLOWANCE = 1.15
 # What /api/detection/train/start uses when a YOLO Train node carries no epochs of its own.
 SERVER_DEFAULT_EPOCHS = 10
@@ -315,20 +317,39 @@ def _share(total: int, count: int) -> list[int]:
 
 
 def _criteria_from_answer(answer: dict, existing: list[dict], structure_weight: int = 0) -> list[dict]:
-    """existing plus one criterion for each result it lacks; existing ones are untouched.
+    """The criteria of this answer: existing ones it can still be scored by, plus one for each
+    result they lack (Q133).
 
+    A result criterion whose slot the answer no longer has is dropped, and its weight is shared
+    among the result criteria that stay or are added (to structure when there is none). The others
+    keep their id, weight and strictness. Nothing dropped: new ones weigh 0 and no set weight moves.
     Starting from nothing, the new result criteria share what structure_weight leaves of 100.
-    Added to existing ones they weigh 0, so the total stays 100 and no set weight moves.
     One criterion per kind: the first final node of that kind names node_type. "higher" is one
     per node type instead, as mAP, accuracy, F1, PSNR and SSIM are different quantities.
     """
     def slot(kind: str, node_type: str | None) -> tuple:
         return kind, node_type if kind == "higher" else None
 
-    kinds = {item["kind"] for item in existing}
-    taken = {slot(item["kind"], item["node_type"]) for item in existing}
+    types = {node["type"] for node in answer["nodes"]}
+    finals = _final_results(answer)
+    # Every scored node, not only the final ones: a criterion the instructor put on a step stays.
+    ordered = [node["type"] for node in [*finals, *answer["nodes"]] if node["type"] in NODE_RESULT_KIND]
+    present = {slot(NODE_RESULT_KIND[node_type], node_type) for node_type in ordered}
+    kept, freed = [], 0
+    for item in existing:
+        if item["kind"] != "structure":
+            if slot(item["kind"], item["node_type"]) not in present:
+                freed += item["weight"]
+                continue
+            if item["node_type"] not in types:  # the same kind of result from another node
+                other = next(node_type for node_type in ordered if NODE_RESULT_KIND[node_type] == item["kind"])
+                item = {**item, "node_type": other}
+        kept.append(dict(item))
+
+    kinds = {item["kind"] for item in kept}
+    taken = {slot(item["kind"], item["node_type"]) for item in kept}
     new: dict[tuple, dict] = {}
-    for node in _final_results(answer):
+    for node in finals:
         kind = NODE_RESULT_KIND[node["type"]]
         key = slot(kind, node["type"])
         if key not in taken and key not in new:
@@ -336,15 +357,21 @@ def _criteria_from_answer(answer: dict, existing: list[dict], structure_weight: 
             new[key] = {"kind": kind, "metric": metric, "node_type": node["type"], "weight": 0}
     added = list(new.values())
     if not existing:
-        if not added:
-            return []  # nothing to score (such as only YOLO Detect): the instructor adds criteria
-        for item, weight in zip(added, _share(100 - structure_weight, len(added))):
+        # Nothing to score (such as only YOLO Detect): structure takes all, and _warnings says so.
+        structure_weight = structure_weight if added else 100
+        for item, weight in zip(added, _share(100 - structure_weight, len(added)) if added else []):
             item["weight"] = weight
     if "structure" not in kinds:
         added.append({"kind": "structure", "metric": "structure", "node_type": None,
                       "weight": 0 if existing else structure_weight})
-    used = {item["id"] for item in existing}
-    result = list(existing)
+    if freed:
+        everything = [*kept, *added]
+        receivers = [item for item in everything if item["kind"] not in ("structure", *SECOND_ROUND_KINDS)]
+        receivers = receivers or [item for item in everything if item["kind"] == "structure"]
+        for item, extra in zip(receivers, _share(freed, len(receivers))):
+            item["weight"] += extra
+    used = {item["id"] for item in kept}
+    result = kept
     for item in added:
         base = f"c-{item['kind']}"
         item_id, number = base, 2
@@ -457,6 +484,13 @@ def _warnings(activity: LessonActivity) -> list[str]:
     types = {node["type"] for node in activity.answer_workflow["nodes"]}
     lost = {item["id"] for item in _lost_node_criteria(activity)}
     messages = []
+    criteria = _criteria(activity)
+    if criteria and not _final_results(activity.answer_workflow) and not any(
+        item["weight"] > 0 and item["kind"] not in ("structure", *SECOND_ROUND_KINDS) for item in criteria
+    ):
+        # The editor shows a warning under the criterion it names: structure, which now takes the weight.
+        shown_at = next((item for item in criteria if item["kind"] == "structure"), criteria[0])
+        messages.append(f"เกณฑ์ {shown_at['id']}: {NO_RESULT_WARNING}")
     for item in _criteria(activity):
         if item["source"] != "answer" or item["node_type"] is None:
             continue
@@ -687,7 +721,7 @@ def set_answer(
 
 def _use_as_answer(
     db: Session, lesson: Lesson, course: Course, template: Template, answer: dict, user: User, request: Request,
-    **audit,
+    criteria: list[dict] | None = None, **audit,
 ) -> LessonActivity:
     """Make answer (a copy of template) the Lab's answer. Saving and going back to an older one share this."""
     from .lesson_assets import answer_asset_ids  # late: it imports this router
@@ -702,8 +736,12 @@ def _use_as_answer(
         criteria = _criteria_from_answer(answer, [])
         db.add(activity)
     else:
+        history = _answer_history(db, activity)
+        if history:  # the outgoing answer keeps the criteria as the instructor last had them (Q134)
+            history[0].criteria = _criteria(activity)
         # Read before the answer changes: an older activity converts from the answer it had.
-        criteria = _criteria_from_answer(answer, _criteria(activity))
+        if criteria is None:
+            criteria = _criteria_from_answer(answer, _criteria(activity))
         # A setting carries over only to the same node: same id and same type. Template ids
         # such as "n3-sift" can name another kind of node in another template, and a
         # "locked" carried across would show learners a node the instructor never opened.
@@ -727,7 +765,7 @@ def _use_as_answer(
     if changed:
         db.add(LessonAnswerVersion(
             activity_id=activity.id, version=activity.version, answer_workflow=answer,
-            asset_ids=sorted(answer_asset_ids(answer)), created_by=user.id,
+            asset_ids=sorted(answer_asset_ids(answer)), criteria=criteria, created_by=user.id,
         ))
     _touch(course)
     _audit(db, user, request, "activity.answer_update", activity,
@@ -772,6 +810,7 @@ def answer_file_groups(db: Session, activity: LessonActivity, assets: list[Lesso
     for newer, row in zip(rows, rows[1:]):
         # A criteria edit moves the version too: a kept file belongs to the answer saved at or before it.
         ids = set(row.asset_ids) | {asset_id for asset_id, version in runs if row.version <= version < newer.version}
+        ids |= {item["target_asset_id"] for item in row.criteria or []}
         older.append((row, (ids & live) - current))
     stale = set().union(*(ids for _, ids in older))
     if rows:
@@ -850,7 +889,17 @@ def restore_answer_version(
     template.workflow = answer
     template.updated_at = utc_now()
     db.flush()
-    return _manager_view(_use_as_answer(db, lesson, course, template, answer, user, request, restored_from=version))
+    audit = {"restored_from": version}
+    try:
+        criteria = [item.model_dump() for item in ActivityUpdate(criteria=row.criteria).criteria]
+        for asset in _target_assets(db, lesson.id, criteria):
+            asset.hidden_from_learners = True  # it may have been shown while it was nobody's target
+    except (ValidationError, HTTPException):
+        criteria = None  # no longer valid (such as a deleted target file): Q133 on the current ones
+        audit["criteria_source"] = "current"
+    return _manager_view(
+        _use_as_answer(db, lesson, course, template, answer, user, request, criteria=criteria, **audit)
+    )
 
 
 def _target_assets(db: Session, lesson_id: int, criteria: list[dict]) -> list[LessonAsset]:

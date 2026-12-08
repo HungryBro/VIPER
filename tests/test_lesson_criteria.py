@@ -187,21 +187,57 @@ def test_two_final_results_share_the_weight_and_unscored_nodes_are_skipped(env):
         ("structure", "structure", None, 0)]
 
 
-def test_a_new_answer_never_overwrites_criteria_and_warns_about_missing_nodes(env):
+def test_a_new_answer_drops_the_criteria_it_cannot_be_scored_by(env):
     with_answer(env, pipeline())
     mine = [criterion(id="mine", kind="align", metric="corner_px", node_type="homography-align",
                       strictness="strict", weight=100)]
     assert update(env, criteria=mine).status_code == 200
-    kept = row(env).criteria[0]
 
     replaced = with_answer(env, {"version": 1, "nodes": [node("img", "image-input"), node("ots", "otsu")],
                                  "edges": [edge("img", "ots")]})
 
-    assert replaced["criteria"][0] == kept
-    assert brief(replaced["criteria"][1:]) == [("mask", "iou", "otsu", 0), ("structure", "structure", None, 0)]
-    assert sum(item["weight"] for item in replaced["criteria"]) == 100
-    assert replaced["warnings"] == [
-        "เกณฑ์ mine: เฉลยไม่มีโหนด homography-align แล้ว งานที่มีโหนดชนิดนี้จะตรวจไม่สำเร็จ"]
+    assert brief(replaced["criteria"]) == [("mask", "iou", "otsu", 100), ("structure", "structure", None, 0)]
+    assert replaced["warnings"] == []
+
+
+def otsu_only() -> dict:
+    return {"version": 1, "nodes": [node("img", "image-input"), node("ots", "otsu")], "edges": [edge("img", "ots")]}
+
+
+def test_otsu_criteria_make_way_for_the_alignment(env):
+    assert brief(with_answer(env, otsu_only())["criteria"])[0] == ("mask", "iou", "otsu", 100)
+
+    replaced = with_answer(env, pipeline())
+
+    assert brief(replaced["criteria"]) == [("structure", "structure", None, 0),
+                                           ("align", "corner_px", "homography-align", 100)]
+
+
+def test_a_criterion_the_answer_still_has_keeps_its_values_and_shares_the_freed_weight(env):
+    with_answer(env, pipeline(node("ots", "otsu"), extra_edges=[edge("img", "ots")]))
+    mine = [criterion(id="mine", kind="align", metric="corner_px", node_type="homography-align",
+                      strictness="custom", zero_at=30.0, full_at=3.0, weight=20),
+            criterion(id="step", weight=15),  # sift: not a final result, still in the answer
+            criterion(id="gone", kind="mask", metric="iou", node_type="otsu", weight=55),
+            criterion(id="shape", kind="structure", metric="structure", node_type=None, weight=10)]
+    assert update(env, criteria=mine).status_code == 200
+    before = {item["id"]: item for item in row(env).criteria}
+
+    after = {item["id"]: item for item in with_answer(env, pipeline())["criteria"]}
+
+    assert after == {"mine": {**before["mine"], "weight": 48}, "step": {**before["step"], "weight": 42},
+                     "shape": before["shape"]}
+
+
+def test_an_answer_with_nothing_to_score_is_graded_on_structure_and_says_so(env):
+    detect = {"version": 1, "nodes": [node("img", "image-input"), node("det", "yolo-detect")],
+              "edges": [edge("img", "det")]}
+    for before in (None, otsu_only()):  # a first answer, and one that replaces a scored answer
+        if before:
+            with_answer(env, before)
+        answered = with_answer(env, detect)
+        assert brief(answered["criteria"]) == [("structure", "structure", None, 100)]
+        assert f"เกณฑ์ c-structure: {activities.NO_RESULT_WARNING}" in answered["warnings"]
 
 
 def yolo_pipeline() -> dict:
@@ -507,6 +543,8 @@ def test_a_weighted_criterion_whose_node_left_the_answer_blocks_publishing(env, 
     assert blockers(env) == [[], []]
 
     with_answer(env, pipeline())  # the answer has not been run
+    # A new answer drops or moves such a criterion itself (Q133): an instructor can still send one.
+    assert update(env, criteria=[lost, kept]).status_code == 200
 
     assert row(env).reference_status != "done"
     assert blockers(env) == [[courses.ZERO_REFERENCE_BLOCKER]] * 2

@@ -294,7 +294,8 @@ export function LessonAssetsSection({ lessonId, hasLab, onUploadingChange }: { l
       {restoring !== null && (
         <Modal title={`ใช้เฉลยรุ่น v${restoring}`} onClose={() => setRestoring(null)}>
           <div className="modal-body">
-            <p>เฉลย v{restoring} จะกลับมาเป็นเฉลยปัจจุบัน โดยนับเป็นรุ่นใหม่ เกณฑ์การตรวจชุดปัจจุบันคงไว้</p>
+            <p>เฉลย v{restoring} จะกลับมาเป็นเฉลยปัจจุบันพร้อมเกณฑ์การตรวจของรุ่นนั้น โดยนับเป็นรุ่นใหม่</p>
+            <p className="muted small">ถ้าเกณฑ์ของรุ่นนั้นใช้ไม่ได้แล้ว (เช่น ไฟล์เป้าหมายถูกลบ) จะใช้เกณฑ์ปัจจุบันที่ปรับตามเฉลยแทน</p>
             <p className="muted small">เฉลยใน Lab ที่บันทึกไว้แต่ยังไม่ได้ใช้จะถูกแทน ถ้าเกณฑ์เทียบกับเฉลย ระบบจะรันเฉลยใหม่ ระหว่างนั้นผู้เรียนส่งงานของบทนี้ไม่ได้</p>
           </div>
           <div className="modal-actions">
