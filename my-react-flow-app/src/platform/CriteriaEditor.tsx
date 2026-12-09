@@ -1,7 +1,7 @@
 // รายการเกณฑ์การตรวจในหน้าออกแบบ Lab (T6c, แบบ A) ; แก้เฉพาะค่าในฟอร์ม บันทึกด้วยปุ่มของหน้า
 // ยกเว้นการอัปโหลดไฟล์เป้าหมายซึ่งขึ้น server ทันที (แบบซ่อนจากผู้เรียน)
 import { useRef, useState } from 'react';
-import { AlertTriangle, Plus, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, Info, Plus, Trash2, Upload } from 'lucide-react';
 
 import { listLessonAssets, uploadLessonAsset } from '../lib/learningApi';
 import {
@@ -16,6 +16,8 @@ import {
   nodeLabel,
   nodesOfKind,
   nodesWithoutCriterion,
+  percentGroup,
+  percentPair,
   presetPoints,
   SOURCE_LABELS,
   sourcesFor,
@@ -26,9 +28,9 @@ import {
   type AnswerNode,
   type CriterionForm,
 } from './criteria';
-import type { CriterionKind, CriterionSource, LessonAsset } from './types';
+import type { CriterionKind, CriterionSource, LessonAsset, PercentTable } from './types';
 import { errorText, useLoaded } from './useLoaded';
-import { Button } from './ui';
+import { Button, Modal } from './ui';
 import WeightSplit from './WeightSplit';
 import { isResult, ratiosOf, remember, removeCriterion, type WeightMemo } from './weights';
 
@@ -45,6 +47,65 @@ const STRICTNESS_SENTENCES = {
   normal: 'ต้องใกล้เฉลยระดับปานกลาง',
   strict: 'ต้องใกล้เฉลยมาก',
 };
+
+// ข้อความในหน้าต่างปุ่ม (i): % ห่างคิดยังไง (Q164) และเหตุผลของค่าแต่ละกลุ่ม (Q165) ; ตัวเลขมาจาก server
+const OFF_SENTENCES: Partial<Record<CriterionKind, string>> = {
+  count: '% ห่าง = จำนวนของผู้เรียนต่างจากเฉลยกี่ % ของจำนวนในเฉลย นับทั้งมากกว่าและน้อยกว่า',
+  higher: '% ห่าง = ค่าของผู้เรียนต่ำกว่าเฉลยกี่ % ของค่าในเฉลย ถ้าสูงกว่าเฉลยได้เต็ม',
+  lower: '% ห่าง = ค่าของผู้เรียนสูงกว่าเฉลยกี่ % ของค่าในเฉลย ถ้าต่ำกว่าเฉลยได้เต็ม',
+  mask: '% ห่าง = 100 − IoU×100 ของ mask ผู้เรียนเทียบกับ mask ของเฉลย',
+  align: '% ห่าง = ระยะคลาดเฉลี่ยของมุมภาพ คิดเป็น % ของด้านยาวของภาพ',
+};
+const GROUP_REASONS: Record<string, string> = {
+  base: 'รันซ้ำด้วยภาพและค่าเดิมได้ผลเท่าเดิมทุกครั้ง ถ้าค่าต่างจากเฉลยแปลว่าผู้เรียนเลือกค่าต่างจากเฉลยจริง',
+  random: 'FLANN ค้นหาคู่จุดแบบประมาณด้วยต้นไม้สุ่ม จำนวนคู่ที่ได้จึงเปลี่ยนเล็กน้อยทุกครั้งที่รัน แม้ใช้ค่าเดียวกับเฉลย',
+  training: 'การเทรนสุ่มน้ำหนักเริ่มต้นและลำดับข้อมูล ทำเหมือนเฉลยทุกอย่างก็ยังได้ผลต่างกันได้ ถ้าได้สูงกว่าเฉลยถือว่าได้เต็ม',
+  mask: 'ขอบของ mask ขยับไปไม่กี่พิกเซล IoU ก็ลดลงมาก โดยเฉพาะวัตถุเล็ก Snake ยังขึ้นกับจุดเริ่มต้นด้วย',
+  align: 'คิดเป็น % ของด้านยาวของภาพ ค่าจึงเล็ก เช่น ภาพกว้าง 640px ที่ 1% คือคลาดได้ประมาณ 6px',
+};
+
+function ToleranceInfo({
+  item,
+  table,
+  group,
+  nodeName,
+  onClose,
+}: {
+  item: CriterionForm;
+  table: PercentTable;
+  group: string;
+  nodeName: string;
+  onClose: () => void;
+}) {
+  const [full, zero] = percentPair(item, table, group);
+  return (
+    <Modal title={`ความคลาดเคลื่อนของ ${nodeName}`} onClose={onClose}>
+      <div className="modal-body">
+        <p>{OFF_SENTENCES[item.kind]}</p>
+        <table className="tolerance-table">
+          <thead>
+            <tr><th scope="col">ระดับ</th><th scope="col">ได้เต็มถ้าห่างไม่เกิน</th><th scope="col">ได้ 0 ถ้าห่างตั้งแต่</th></tr>
+          </thead>
+          <tbody>
+            {[...STRICTNESS_LABELS].reverse().map(([level, label]) => (
+              <tr key={level} aria-current={item.strictness === level ? 'true' : undefined}>
+                <th scope="row">{label}{item.strictness === level && ' (ใช้อยู่)'}</th>
+                <td>{table.bands[group][level][0]}%</td>
+                <td>{table.bands[group][level][1]}%</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {(item.fullPct.trim() || item.zeroPct.trim()) && <p>ข้อนี้กำหนดเอง: ได้เต็มถ้าห่างไม่เกิน {full}% และได้ 0 ถ้าห่างตั้งแต่ {zero}%</p>}
+        <p>{GROUP_REASONS[group]}</p>
+        <p className="muted small">ตัวเลขในตารางเป็นค่าเริ่มต้น ยังต้องลองกับงานตัวอย่างจริง</p>
+      </div>
+    </Modal>
+  );
+}
+
+// ข้อที่ตั้งตัวเลขเอง ปุ่มความเข้มงวดชุดกลางไม่เปลี่ยน (Q155)
+const isCustom = (item: CriterionForm) => item.strictness === 'custom' || Boolean(item.fullPct.trim() || item.zeroPct.trim());
 
 type AddMode = 'answer' | 'target_file' | 'number';
 // รับเป็นฟังก์ชันได้: ระหว่างรออัปโหลด ผู้สอนอาจแก้เกณฑ์ข้ออื่นไปแล้ว
@@ -169,13 +230,19 @@ function Advanced({
   item,
   hasAnswer,
   images,
+  percent,
+  nodeName,
   onChange,
 }: {
   item: CriterionForm;
   hasAnswer: boolean;
   images: LessonAsset[];
+  percent: PercentTable;
+  nodeName: string;
   onChange: (next: CriterionForm) => void;
 }) {
+  const [info, setInfo] = useState(false);
+  const group = percentGroup(item, percent);
   const points = presetPoints(item);
   // แก้ช่องใดช่องหนึ่ง = กำหนดเอง โดยอีกช่องเริ่มจากค่าของระดับที่ใช้อยู่
   const setPoint = (key: 'zeroAt' | 'fullAt', value: string) => {
@@ -192,8 +259,26 @@ function Advanced({
   const sources = sourcesFor(item.kind).filter((source) => source !== 'answer' || hasAnswer || item.source === 'answer');
 
   return (
+    <>
     <details className="criterion-advanced">
-      <summary>ขั้นสูง</summary>
+      <summary>
+        ขั้นสูง
+        {group && (
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={`เหตุผลของค่าความคลาดเคลื่อน ${nodeName}`}
+            onClick={(event) => {
+              // ปุ่มอยู่ใน summary: ไม่ให้ส่วนขั้นสูงเปิดปิดตาม
+              event.preventDefault();
+              event.stopPropagation();
+              setInfo(true);
+            }}
+          >
+            <Info size={15} />
+          </button>
+        )}
+      </summary>
       <fieldset className="criterion-advanced-body" disabled={!SHOW_REFERENCE_SOURCE && item.source !== 'answer'}>
         {SHOW_REFERENCE_SOURCE && (
         <label className="field">
@@ -227,6 +312,23 @@ function Advanced({
             <input type="number" value={item.targetValue} onChange={(event) => onChange({ ...item, targetValue: event.target.value })} />
           </label>
         )}
+        {group ? (
+          ([['fullPct', 'ได้เต็มถ้าห่างไม่เกิน (%)', 0], ['zeroPct', 'ได้ 0 ถ้าห่างตั้งแต่ (%)', 1]] as const).map(([key, label, index]) => (
+            <label key={key} className="field">
+              {label}
+              <input
+                type="number"
+                step="any"
+                min={0}
+                max={100}
+                placeholder={String(percent.bands[group][item.strictness][index])}
+                value={item[key]}
+                onChange={(event) => onChange({ ...item, [key]: event.target.value })}
+              />
+            </label>
+          ))
+        ) : (
+        <>
         <label className="field">
           {count ? 'ช่วงต่างที่ได้ 0% (±%, ว่าง = 2 เท่าของช่วง 100%)' : ratio ? 'ได้ 0% ที่ (เท่าของค่าอ้างอิง)' : 'ค่าที่ได้ 0%'}
           <input
@@ -247,8 +349,12 @@ function Advanced({
             onChange={(event) => setPoint('fullAt', event.target.value)}
           />
         </label>
+        </>
+        )}
       </fieldset>
     </details>
+    {info && group && <ToleranceInfo item={item} table={percent} group={group} nodeName={nodeName} onClose={() => setInfo(false)} />}
+    </>
   );
 }
 
@@ -259,9 +365,11 @@ export default function CriteriaEditor({
   changed,
   warnings,
   nodes,
+  percent,
   onChange,
 }: {
   lessonId: string;
+  percent: PercentTable;
   nodes: AnswerNode[];
   criteria: CriterionForm[];
   hasAnswer: boolean;
@@ -273,11 +381,11 @@ export default function CriteriaEditor({
   const [uploaded, setUploaded] = useState<LessonAsset[]>([]);
   const [adding, setAdding] = useState<AddMode | null>(null);
   const images = [...(loaded.data ?? []), ...uploaded].filter((asset) => asset.kind === 'image');
-  const error = changed ? criteriaError(criteria) : null;
+  const error = changed ? criteriaError(criteria, percent) : null;
   const modes: AddMode[] = hasAnswer ? ['answer'] : SHOW_NON_ANSWER_MODES ? ['target_file', 'number'] : [];
   const free = nodesWithoutCriterion(nodes, criteria);
   const compared = criteria.filter((item) => isResult(item) && item.source === 'answer');
-  const levelled = compared.filter((item) => item.strictness !== 'custom');
+  const levelled = compared.filter((item) => !isCustom(item));
   const level = levelled.length && levelled.every((item) => item.strictness === levelled[0].strictness)
     ? (levelled[0].strictness as keyof typeof STRICTNESS_SENTENCES) : null;
   const [memo, setMemo] = useState<WeightMemo | null>(null);
@@ -357,7 +465,7 @@ export default function CriteriaEditor({
                   {warning.slice(own.length).trim()}
                 </div>
               ))}
-              {!SHOW_PER_CRITERION_STRICTNESS && item.strictness === 'custom' && <span className="muted small">กำหนดเอง</span>}
+              {!SHOW_PER_CRITERION_STRICTNESS && isCustom(item) && <span className="muted small">กำหนดเอง</span>}
               {SHOW_PER_CRITERION_STRICTNESS && item.kind !== 'structure' && (
                 <div className="criterion-strictness" role="group" aria-label={`ความเข้มงวดของเกณฑ์ข้อที่ ${index + 1}`}>
                   {STRICTNESS_LABELS.map(([value, label]) => (
@@ -387,7 +495,9 @@ export default function CriteriaEditor({
                   />
                 </label>
               )}
-              {item.kind !== 'structure' && <Advanced item={item} hasAnswer={hasAnswer} images={images} onChange={update} />}
+              {item.kind !== 'structure' && (
+                <Advanced item={item} hasAnswer={hasAnswer} images={images} percent={percent} nodeName={criterionNodeName(item, nodes) ?? ''} onChange={update} />
+              )}
             </li>
           );
         })}

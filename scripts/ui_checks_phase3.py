@@ -94,6 +94,16 @@ const activityStore = {
     effectiveTolerances: Object.fromEntries(answerNodes.map((n) => [n.id, n.type === 'flannmatcher' ? 25 : 10])),
     scoreBands: null, maxScore: null, effectiveScoreBands: [[85, 10], [70, 8], [50, 5]], effectiveMaxScore: 10,
     timeoutMinutes: null, epochLimit: null, referenceStatus: 'pending', warnings: [], hasAnswer: true,
+    percentBands: {
+      base: { strict: [5, 10], normal: [10, 20], lenient: [20, 40] },
+      random: { strict: [15, 30], normal: [25, 50], lenient: [40, 80] },
+      training: { strict: [10, 20], normal: [15, 30], lenient: [25, 50] },
+      mask: { strict: [10, 30], normal: [15, 40], lenient: [25, 50] },
+      align: { strict: [0.5, 1.5], normal: [1, 3], lenient: [2, 6] },
+    },
+    percentGroups: { sift: 'base', orb: 'base', surf: 'base', bfmatcher: 'base', psnr: 'base', ssim: 'base', brisque: 'base',
+      flannmatcher: 'random', 'yolo-train': 'training', 'classification-evaluation': 'training', 'detection-evaluation': 'training',
+      otsu: 'mask', snake: 'mask', 'homography-align': 'align', 'affine-align': 'align' },
     criteria: [
       { id: 'c-align', kind: 'align', metric: 'corner_px', nodeType: 'homography-align', source: 'answer', targetAssetId: null, targetValue: null, strictness: 'normal', zeroAt: null, fullAt: null, weight: 100 },
       { id: 'c-structure', kind: 'structure', metric: 'structure', nodeType: null, source: 'answer', targetAssetId: null, targetValue: null, strictness: 'normal', zeroAt: null, fullAt: null, weight: 0 },
@@ -457,13 +467,16 @@ with sync_playwright() as p:
 
     ok("T6c ขั้นสูงปิดไว้เป็นค่าเริ่มต้น", first.locator("details").get_attribute("open") is None)
     first.locator("summary").click()
-    full = first.get_by_label("ค่าที่ได้ 100%")
-    ok("T6c ขั้นสูงเติมค่าของระดับที่ใช้อยู่ (strict corner_px 10 → 2)", first.get_by_label("ค่าที่ได้ 0%").input_value() == "10" and full.input_value() == "2")
+    full = first.get_by_label("ได้เต็มถ้าห่างไม่เกิน (%)")
+    zero = first.get_by_label("ได้ 0 ถ้าห่างตั้งแต่ (%)")
+    ok("T6c ขั้นสูงบอกค่าของระดับที่ใช้อยู่เป็นตัวจาง (strict align 0.5 / 1.5)", (full.get_attribute("placeholder"), zero.get_attribute("placeholder"), full.input_value(), zero.input_value()) == ("0.5", "1.5", "", ""))
     full.fill("3"); pg.wait_for_timeout(150)
+    ok("Q166 ได้เต็มต้องน้อยกว่าได้ 0 ไม่งั้นบันทึกไม่ได้", save.is_disabled() and "ต้องเป็น 0 ≤ ได้เต็ม (3%) < ได้ 0 (1.5%) ≤ 100" in editor.inner_text())
+    full.fill("1"); pg.wait_for_timeout(150)
     ok("T6c แก้ตัวเลขแล้วเป็นกำหนดเอง", "กำหนดเอง" in first.inner_text() and levels.get_by_role("button", name="เข้มงวด", exact=True).get_attribute("aria-pressed") == "false")
     save.click(); pg.wait_for_timeout(300)
     got = pg.evaluate("window.__lastPutChanges.criteria[0]")
-    ok("T6c PUT กำหนดเองส่ง zero_at/full_at", (got["strictness"], got["zeroAt"], got["fullAt"]) == ("custom", 10, 3), str(got))
+    ok("T6c PUT กำหนดเองส่งเฉพาะช่อง % ที่ใส่", (got["strictness"], got["zeroAt"], got["fullAt"], got["fullPct"], got.get("zeroPct")) == ("strict", None, None, 1, None), str(got))
 
     editor.get_by_role("button", name="เพิ่มเกณฑ์").click()
     add = editor.get_by_role("group", name="เพิ่มเกณฑ์", exact=True)
@@ -647,11 +660,11 @@ with sync_playwright() as p:
     ok("Q155 กดแล้วเปลี่ยนคำอธิบาย", pressed() == ["true", "false", "false"] and "ใกล้เฉลยพอประมาณก็ได้คะแนน" in editor.inner_text())
     card = editor.get_by_role("listitem", name="เกณฑ์ข้อที่ 1")
     card.locator("summary").click()
-    card.get_by_label("ช่วงต่างที่ยังได้ 100% (±%)").fill("7")
+    card.get_by_label("ได้เต็มถ้าห่างไม่เกิน (%)").fill("7")
     levels.get_by_role("button", name="เข้มงวด").click()
     pg.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(300)
     sent = pg.evaluate("window.__lastPutChanges.criteria")
-    ok("Q155 เกณฑ์กำหนดเองและเกณฑ์อ่านอย่างเดียวไม่ตามปุ่มกลาง", [c["strictness"] for c in sent] == ["custom", "strict", "normal", "strict", "normal"], str([c["strictness"] for c in sent]))
+    ok("Q155 เกณฑ์กำหนดเองและเกณฑ์อ่านอย่างเดียวไม่ตามปุ่มกลาง", [c["strictness"] for c in sent] == ["lenient", "strict", "normal", "strict", "normal"] and sent[0]["fullPct"] == 7, str([c["strictness"] for c in sent]))
     third = editor.get_by_role("listitem", name="เกณฑ์ข้อที่ 3")
     third.locator("summary").click()
     ok("Q154 เกณฑ์ตัวเลขเดิมอ่านได้อย่างเดียว ไม่มีแหล่งอ้างอิง", "จำนวนคู่ที่จับได้อย่างน้อย 30" in third.inner_text() and third.get_by_label("ค่าอ้างอิง", exact=True).is_disabled() and "แหล่งอ้างอิง" not in editor.inner_text())
@@ -673,11 +686,47 @@ with sync_playwright() as p:
     pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
     editor = pg.get_by_role("region", name="เกณฑ์การตรวจ")
     editor.locator("summary").click()
-    hints = lambda: [editor.get_by_label(f"ได้ {pct}% ที่ (เท่าของค่าอ้างอิง)").get_attribute("placeholder") for pct in (0, 100)]
+    hints = lambda: [editor.get_by_label(label).get_attribute("placeholder") for label in ("ได้เต็มถ้าห่างไม่เกิน (%)", "ได้ 0 ถ้าห่างตั้งแต่ (%)")]
     normal = hints()
     editor.get_by_role("button", name="เข้มงวด", exact=True).click()
-    ok("Q163 placeholder ช่อง 0% และ 100% ตามระดับ", (normal, hints()) == (["0.8", "0.9"], ["0.9", "0.95"]), f"{normal} {hints()}")
+    ok("Q163 placeholder สองช่องตามระดับ (กลุ่มเทรน)", (normal, hints()) == (["15", "30"], ["10", "20"]), f"{normal} {hints()}")
     ok("Q163 no errors", not errs, str(errs[:2]))
+
+    # Q165: ค่าจางของแต่ละกลุ่ม และปุ่ม (i) เปิดคำอธิบายของกลุ่มนั้นโดยไม่เปิดปิดส่วนขั้นสูง
+    pg, errs = page_for(user("user", True))
+    pg.add_init_script("""const make = (id, kind, metric, nodeType) => ({ id, kind, metric, nodeType, source: 'answer', targetAssetId: null, targetValue: null, strictness: 'normal', zeroAt: null, fullAt: null, weight: id === 's' ? 100 : 0 });
+      window.__activityPatch = { criteria: [make('s', 'count', 'count_pct', 'sift'), make('f', 'count', 'count_pct', 'flannmatcher'), make('y', 'higher', 'ratio', 'yolo-train'), make('m', 'mask', 'iou', 'otsu'), make('a', 'align', 'corner_px', 'homography-align')] };""")
+    pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
+    editor = pg.get_by_role("region", name="เกณฑ์การตรวจ")
+    cards = [editor.get_by_role("listitem", name=f"เกณฑ์ข้อที่ {n}") for n in range(1, 6)]
+    faded = []
+    for card in cards:
+        card.locator("summary").click(position={"x": 5, "y": 5})
+        faded.append([card.locator(".criterion-advanced input").nth(i).get_attribute("placeholder") for i in range(2)])
+    ok("Q165 ค่าจางตามกลุ่มของโหนด", faded == [["10", "20"], ["25", "50"], ["15", "30"], ["15", "40"], ["1", "3"]], str(faded))
+    reasons = ["รันซ้ำด้วยภาพและค่าเดิม", "ต้นไม้สุ่ม", "การเทรนสุ่มน้ำหนัก", "ขอบของ mask", "ด้านยาวของภาพ ค่าจึงเล็ก"]
+    shown = []
+    for card, reason in zip(cards, reasons):
+        details = card.locator("details")
+        button = card.get_by_role("button", name="เหตุผลของค่าความคลาดเคลื่อน")
+        before = details.get_attribute("open")
+        button.click()
+        dialog = pg.get_by_role("dialog")
+        shown.append(reason in dialog.inner_text() and "(ใช้อยู่)" in dialog.locator("tr[aria-current]").inner_text() and details.get_attribute("open") == before)
+        dialog.get_by_role("button", name="ปิดหน้าต่าง").click()
+    ok("Q165 ปุ่ม i เปิดคำอธิบายตรงกลุ่ม ส่วนขั้นสูงไม่เปลี่ยน", shown == [True] * 5, str(shown))
+    cards[1].locator("summary").click(position={"x": 5, "y": 5})  # ปิด
+    button = cards[1].get_by_role("button", name="เหตุผลของค่าความคลาดเคลื่อน FLANN Matcher")
+    keys = []
+    for key in ("Enter", "Space"):
+        button.focus(); pg.keyboard.press(key); pg.wait_for_timeout(150)
+        dialog = pg.get_by_role("dialog")
+        keys.append(dialog.count() == 1 and cards[1].locator("details").get_attribute("open") is None)
+        rows = dialog.locator("tbody tr").all_inner_texts()
+        pg.keyboard.press("Escape"); pg.wait_for_timeout(150)
+    ok("Q165 กดปุ่ม i ด้วยคีย์บอร์ดได้", keys == [True, True], str(keys))
+    ok("Q165 ตารางเรียง เข้มงวด ปกติ ผ่อนปรน", [r.split() for r in rows] == [["เข้มงวด", "15%", "30%"], ["ปกติ", "(ใช้อยู่)", "25%", "50%"], ["ผ่อนปรน", "40%", "80%"]], str(rows))
+    ok("Q165 no errors", not errs, str(errs[:2]))
 
     # T6c: ป้ายและปุ่มซ่อนไฟล์ในรายการไฟล์ของบท
     pg, errs = page_for(user("user", True))
@@ -821,6 +870,7 @@ with sync_playwright() as p:
                "instructions_md": "", "instructions_html": "", "hints": [], "weights": {"structure": 40, "result": 60}, "tolerances": {},
                "effective_tolerances": {}, "score_bands": None, "max_score": None, "effective_score_bands": [], "effective_max_score": 10,
                "timeout_minutes": None, "epoch_limit": None, "reference_status": "pending", "warnings": [], "criteria": [raw],
+               "percent_bands": {"mask": {"normal": [15, 40]}}, "percent_groups": {"otsu": "mask"},
                "has_answer": False, "created_at": "", "updated_at": ""}
     puts = []
     def activity_api(route, request):
@@ -885,6 +935,9 @@ with sync_playwright() as p:
       const m = await import('/src/platform/criteria.ts');
       return { kinds: m.NODE_RESULT_KIND, points: m.STRICTNESS_POINTS, ratio: m.STRICTNESS_RATIO };
     }""")
+    from server.schemas import PCT_BANDS, PCT_GROUP
+    fixture = pg.evaluate("""async () => { const api = await import('/src/lib/learningApi.ts'); return api.getLessonActivity('1'); }""")
+    ok("Q165 learningApi อ่านตาราง % ของ server", fixture["percentGroups"] == {"otsu": "mask"} and fixture["percentBands"] == {"mask": {"normal": [15, 40]}}, str(fixture.get("percentBands")))
     ok("T6c NODE_RESULT_KIND ตรงกับ server", web["kinds"] == NODE_RESULT_KIND)
     ok("T6c ค่าความเข้มงวดตรงกับ server", web["points"] == json.loads(json.dumps(act.STRICTNESS_POINTS)) and web["ratio"] == act.STRICTNESS_RATIO)
     pg.close()

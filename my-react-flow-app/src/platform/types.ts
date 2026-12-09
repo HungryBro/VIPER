@@ -111,6 +111,8 @@ export type LessonActivityDetail = {
   warnings: string[];
   criteria: Criterion[];
   nodeOrder?: string[]; // ลำดับโหนดของเฉลยจาก server ใช้ตั้งเลข #1, #2 (Q152)
+  percentBands?: PercentTable['bands']; // ตาราง % ห่างจากเฉลยของ server (Q165) มีเฉพาะผู้สอน
+  percentGroups?: PercentTable['groups'];
   hasAnswer: boolean;
   createdAt: string;
   updatedAt: string;
@@ -133,7 +135,13 @@ export type Criterion = {
   strictness: CriterionStrictness;
   zeroAt: number | null;
   fullAt: number | null;
+  fullPct?: number | null; // % ห่างจากเฉลยที่กำหนดเอง (Q166) ; ไม่มี = ตามระดับ
+  zeroPct?: number | null;
   weight: number;
+};
+export type PercentTable = {
+  bands: Record<string, Record<string, [number, number]>>; // กลุ่ม → ระดับ → [ได้เต็มไม่เกิน, ได้ 0 ตั้งแต่]
+  groups: Record<string, string>; // ชนิดโหนด → กลุ่ม
 };
 // ที่ผู้เรียนได้รับ (LearnerCriterion): ห้ามเพิ่มค่าเป้าหมายหรือตัวเลขเกณฑ์
 // nodeType มีเฉพาะชนิดโหนดที่ผู้เรียนเห็นหรือเพิ่มเองได้ ไม่งั้นเป็น null

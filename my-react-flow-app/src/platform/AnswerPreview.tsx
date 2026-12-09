@@ -135,6 +135,8 @@ export default function AnswerPreview({
         nodeTypes={NODE_TYPES}
         nodesDraggable={false}
         nodesConnectable={false}
+        // ค่าเริ่มต้นของ React Flow ดักปุ่ม Space ทั้งหน้า ทำให้ปุ่มอื่นกดด้วย Space ไม่ได้ ; พรีวิวลากเลื่อนได้อยู่แล้ว
+        panActivationKeyCode={null}
         fitView
         fitViewOptions={{ padding: 0.25 }}
         minZoom={0.3}

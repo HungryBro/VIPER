@@ -93,6 +93,25 @@
 .viper-platform .criterion-advanced[open] summary::before {
   content: '▾';
 }
+.viper-platform .criterion-advanced summary .icon-btn {
+  min-width: 32px;
+  min-height: 32px;
+}
+.viper-platform .tolerance-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+}
+.viper-platform .tolerance-table th,
+.viper-platform .tolerance-table td {
+  padding: 8px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  text-align: left;
+}
+.viper-platform .tolerance-table tr[aria-current] {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-weight: 700;
+}
 .viper-platform .criterion-advanced-body,
 .viper-platform .criterion-add {
   display: flex;

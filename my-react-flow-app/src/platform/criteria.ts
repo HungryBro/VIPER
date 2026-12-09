@@ -6,6 +6,7 @@ import type {
   CriterionMetric,
   CriterionSource,
   CriterionStrictness,
+  PercentTable,
 } from './types';
 
 // ต้องตรงกับ NODE_RESULT_KIND ใน server/schemas.py (ui_checks_phase3.py เทียบให้)
@@ -20,6 +21,7 @@ export const NODE_RESULT_KIND: Record<string, CriterionKind> = {
 };
 
 // ต้องตรงกับ STRICTNESS_* ใน server/routers/lesson_activities.py ; ใช้เติมช่องขั้นสูงเท่านั้น server เป็นผู้คิดคะแนน
+// Q165: เทียบกับเฉลยใช้ตาราง % ที่ server ส่งมา (PercentTable) ; ค่าชุดนี้เหลือใช้กับไฟล์เป้าหมาย ตัวเลข และภาพ
 export const STRICTNESS_POINTS: Partial<Record<CriterionMetric, Record<string, [number, number]>>> = {
   psnr: { lenient: [15, 30], normal: [20, 40], strict: [25, 45] },
   corner_px: { lenient: [40, 10], normal: [20, 5], strict: [10, 2] },
@@ -196,6 +198,8 @@ export type CriterionForm = {
   strictness: CriterionStrictness;
   zeroAt: string;
   fullAt: string;
+  fullPct: string;
+  zeroPct: string;
   weight: number;
 };
 
@@ -208,6 +212,8 @@ export function toCriterionForm(item: Criterion): CriterionForm {
     targetValue: text(item.targetValue),
     zeroAt: text(item.zeroAt),
     fullAt: text(item.fullAt),
+    fullPct: text(item.fullPct ?? null),
+    zeroPct: text(item.zeroPct ?? null),
   };
 }
 
@@ -233,6 +239,8 @@ export function fromCriterionForm(item: CriterionForm): Criterion {
     strictness: item.strictness,
     zeroAt: custom ? zeroAtOf(item) : null,
     fullAt: custom ? numberOrNull(item.fullAt) : null,
+    ...(item.fullPct.trim() ? { fullPct: Number(item.fullPct) } : {}),
+    ...(item.zeroPct.trim() ? { zeroPct: Number(item.zeroPct) } : {}),
     weight: item.weight,
   };
 }
@@ -268,18 +276,35 @@ export function newCriterion(
       id, kind, metric: metricFor(kind, source), nodeType, source,
       ...(values.nodeId ? { nodeId: values.nodeId } : {}),
       targetAssetId: values.targetAssetId ?? '', targetValue: values.targetValue ?? '',
-      strictness: 'normal', zeroAt: '', fullAt: '', weight: 0,
+      strictness: 'normal', zeroAt: '', fullAt: '', fullPct: '', zeroPct: '', weight: 0,
     },
   ]);
 }
 
 export const weightSum = (items: CriterionForm[]) => items.reduce((total, item) => total + item.weight, 0);
 
+/** กลุ่มของข้อที่ตรวจด้วย % ห่างจากเฉลย (Q164) ; undefined = ใช้ค่าแบบเดิม (ไฟล์เป้าหมาย ตัวเลข ภาพ โครงสร้าง) */
+export const percentGroup = (item: CriterionForm, table: PercentTable): string | undefined =>
+  (item.source === 'answer' && item.strictness !== 'custom' ? table.groups[item.nodeType ?? ''] : undefined);
+
+/** [ได้เต็มถ้าห่างไม่เกิน, ได้ 0 ถ้าห่างตั้งแต่] ที่ข้อนี้ใช้จริง: ช่องที่เว้นว่างใช้ค่าตามระดับ (Q166) */
+export function percentPair(item: CriterionForm, table: PercentTable, group: string): [number, number] {
+  const [full, zero] = table.bands[group][item.strictness];
+  return [item.fullPct.trim() ? Number(item.fullPct) : full, item.zeroPct.trim() ? Number(item.zeroPct) : zero];
+}
+
 /** ข้อความที่ทำให้บันทึกเกณฑ์ไม่ได้ หรือ null */
-export function criteriaError(items: CriterionForm[]): string | null {
+export function criteriaError(items: CriterionForm[], table: PercentTable): string | null {
   if (!items.length) return 'ต้องมีเกณฑ์อย่างน้อย 1 ข้อ';
   if (weightSum(items) !== 100) return `น้ำหนักของเกณฑ์ต้องรวมกันได้ 100 (ตอนนี้รวม ${weightSum(items)})`;
-  for (const form of items) {
+  for (const [index, form] of items.entries()) {
+    const group = percentGroup(form, table);
+    if (group) {
+      const [full, zero] = percentPair(form, table, group);
+      if (!(full >= 0 && full < zero && zero <= 100)) {
+        return `เกณฑ์ข้อที่ ${index + 1}: ต้องเป็น 0 ≤ ได้เต็ม (${full}%) < ได้ 0 (${zero}%) ≤ 100`;
+      }
+    }
     const item = fromCriterionForm(form);
     if (item.source === 'target_file' && item.targetAssetId === null) return 'เลือกไฟล์เป้าหมายให้ครบ';
     if (item.source === 'number' && !Number.isFinite(item.targetValue)) return 'ใส่ค่าตัวเลขของเกณฑ์ให้ครบ';

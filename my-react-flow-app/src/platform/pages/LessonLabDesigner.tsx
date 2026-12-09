@@ -472,7 +472,8 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
   const scoreBandError = form ? validateScoreBands(form.scoreBandRows) : null;
   const timeoutInvalid = Boolean(form?.timeoutMinutes.trim() && (Number(form.timeoutMinutes) < 1 || Number(form.timeoutMinutes) > 30));
   const criteriaChanged = Boolean(form && baseline && JSON.stringify(form.criteria) !== JSON.stringify(baseline.criteria));
-  const criteriaInvalid = Boolean(form && criteriaChanged && criteriaError(form.criteria));
+  const percent = { bands: activity?.percentBands ?? {}, groups: activity?.percentGroups ?? {} };
+  const criteriaInvalid = Boolean(form && criteriaChanged && criteriaError(form.criteria, percent));
   const canSave = Boolean(form && baseline && !sameForm(form, baseline) && weightsSum === 100 && !criteriaInvalid && !scoreBandError && !timeoutInvalid && !saving);
   // Lab ไม่มีเฉลย: server สร้าง Template จากโหนด input ว่างให้เอง ซึ่งยังไม่ใช่เฉลยที่ควรเสนอให้ใช้
   const noAnswer = activity?.hasAnswer === false;
@@ -703,6 +704,7 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
             changed={criteriaChanged}
             warnings={activity.warnings}
             nodes={nodeNames}
+            percent={percent}
             onChange={(next) => setForm((previous) => (previous ? { ...previous, criteria: typeof next === 'function' ? next(previous.criteria) : next } : previous))}
           />
 

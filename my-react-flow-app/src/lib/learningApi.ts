@@ -560,6 +560,8 @@ type RawActivityManagerView = {
   warnings: string[];
   criteria: RawCriterion[];
   node_order?: string[];
+  percent_bands?: LessonActivityDetail['percentBands'];
+  percent_groups?: LessonActivityDetail['percentGroups'];
   has_answer: boolean;
   created_at: string;
   updated_at: string;
@@ -577,6 +579,8 @@ type RawCriterion = {
   strictness: Criterion['strictness'];
   zero_at: number | null;
   full_at: number | null;
+  full_pct?: number | null;
+  zero_pct?: number | null;
   weight: number;
 };
 
@@ -593,6 +597,8 @@ function toCriterion(raw: RawCriterion): Criterion {
     strictness: raw.strictness,
     zeroAt: raw.zero_at,
     fullAt: raw.full_at,
+    ...(raw.full_pct != null ? { fullPct: raw.full_pct } : {}),
+    ...(raw.zero_pct != null ? { zeroPct: raw.zero_pct } : {}),
     weight: raw.weight,
   };
 }
@@ -610,6 +616,8 @@ function fromCriterion(item: Criterion): RawCriterion {
     strictness: item.strictness,
     zero_at: item.zeroAt,
     full_at: item.fullAt,
+    ...(item.fullPct != null ? { full_pct: item.fullPct } : {}),
+    ...(item.zeroPct != null ? { zero_pct: item.zeroPct } : {}),
     weight: item.weight,
   };
 }
@@ -646,6 +654,8 @@ function toActivityDetail(raw: RawActivityManagerView): LessonActivityDetail {
     warnings: raw.warnings,
     criteria: raw.criteria.map(toCriterion),
     nodeOrder: raw.node_order,
+    percentBands: raw.percent_bands,
+    percentGroups: raw.percent_groups,
     hasAnswer: raw.has_answer,
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
