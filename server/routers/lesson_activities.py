@@ -33,6 +33,8 @@ from ..node_catalog import LESSON_NODE_TYPES, TRAINING_NODE_TYPES
 from ..schemas import (
     KIND_METRICS,
     NODE_RESULT_KIND,
+    PCT_BANDS,
+    PCT_GROUP,
     ActivityAnswerUpdate,
     ActivityDeleted,
     ActivityHint,
@@ -52,6 +54,7 @@ from ..schemas import (
     LessonAssetPublic,
     ReferenceFileKeep,
     ReferenceOutput,
+    percent_form,
 )
 from .courses import (
     _active_enrollment,
@@ -89,6 +92,8 @@ TRAINING_TOLERANCE = 15
 MATCHER_TOLERANCE = {"flannmatcher": 25}
 
 # Strictness presets of a criterion (spec table "ความเข้มงวด"); grading (T9) reads them.
+# Q165: against the answer, schemas.PCT_BANDS replaced these. What is left uses them: a target file, a typed
+# number and the image kind. The "corner_px" row is no longer read.
 # Trial values: they need testing on sample work before real marks depend on them.
 # (value that scores 0%, value that scores 100%)
 STRICTNESS_POINTS = {
@@ -676,8 +681,10 @@ def _manager_view(activity: LessonActivity) -> ActivityManagerView:
         reference_error=(activity.reference_results or {}).get("error") if activity.reference_status == "failed" else None,
         reference_outputs=_reference_outputs(activity),
         warnings=_warnings(activity),
-        criteria=_criteria(activity),
+        criteria=[percent_form(item) for item in _criteria(activity)],
         node_order=node_order(activity.answer_workflow),
+        percent_bands=PCT_BANDS,
+        percent_groups=PCT_GROUP,
         has_answer=_has_answer(activity),
         created_at=activity.created_at,
         updated_at=activity.updated_at,

@@ -524,6 +524,66 @@ NODE_RESULT_KIND: dict[str, str] = {
     "yolo-detect": "bbox",
     **dict.fromkeys(("homography-align", "affine-align"), "align"),
 }
+# Q164–Q165: against the answer a result is scored by how many percent it is off. This table is the only
+# one; the web gets it from ActivityManagerView. group -> level -> (full marks up to, 0 from).
+# Trial values: they need testing on sample work before real marks depend on them.
+PCT_BANDS: dict[str, dict[str, tuple[float, float]]] = {
+    "base": {"strict": (5, 10), "normal": (10, 20), "lenient": (20, 40)},
+    "random": {"strict": (15, 30), "normal": (25, 50), "lenient": (40, 80)},
+    "training": {"strict": (10, 20), "normal": (15, 30), "lenient": (25, 50)},
+    "mask": {"strict": (10, 30), "normal": (15, 40), "lenient": (25, 50)},
+    "align": {"strict": (0.5, 1.5), "normal": (1, 3), "lenient": (2, 6)},
+}
+PCT_GROUP: dict[str, str] = {
+    **dict.fromkeys(("sift", "orb", "surf", "bfmatcher", "psnr", "ssim", "brisque"), "base"),
+    "flannmatcher": "random",
+    **dict.fromkeys(("yolo-train", "classification-evaluation", "detection-evaluation"), "training"),
+    **dict.fromkeys(("otsu", "snake"), "mask"),
+    **dict.fromkeys(("homography-align", "affine-align"), "align"),
+}
+
+
+def _from_old_numbers(item: dict) -> tuple[float | None, float | None]:
+    """Q167: an older custom pair as (full_pct, zero_pct); nothing when it cannot be said in percent."""
+    full, zero, metric = item.get("full_at"), item.get("zero_at"), item["metric"]
+    if full is None:
+        return None, None
+    if metric == "count_pct":
+        zero = 2 * full if zero is None else zero
+    elif metric == "ratio" and zero is not None:
+        full, zero = abs(1 - full) * 100, abs(1 - zero) * 100
+    elif metric == "iou" and zero is not None:
+        full, zero = (1 - full) * 100, (1 - zero) * 100
+    else:  # corner_px: pixels say nothing without the picture's size
+        return None, None
+    full, zero = (round(min(100.0, max(0.0, value)), 4) for value in (full, zero))
+    return (full, zero) if full < zero else (None, None)
+
+
+def percent_form(item: dict) -> dict:
+    """A criterion as it is read (Q167; the stored one is not changed). One scored in percent has a
+    level and may have full_pct/zero_pct of its own; a pair that does not fit gives way to the level."""
+    group = PCT_GROUP.get(item.get("node_type") or "")
+    if group is None or item.get("source") != "answer":
+        return item
+    level, full, zero = item["strictness"], item.get("full_pct"), item.get("zero_pct")
+    if level == "custom":
+        level, (full, zero) = "normal", _from_old_numbers(item)
+    read = {key: value for key, value in item.items() if key not in ("full_pct", "zero_pct")}
+    read.update(strictness=level, zero_at=None, full_at=None)
+    low, high = PCT_BANDS[group][level]
+    if (low if full is None else full) < (high if zero is None else zero):
+        read.update({key: value for key, value in (("full_pct", full), ("zero_pct", zero)) if value is not None})
+    return read
+
+
+def percent_band(item: dict) -> tuple[float, float]:
+    """(full marks up to, 0 from) in percent off, of a criterion whose node type is in PCT_GROUP."""
+    read = percent_form({**item, "source": "answer"})
+    full, zero = PCT_BANDS[PCT_GROUP[read["node_type"]]][read["strictness"]]
+    return read.get("full_pct", full), read.get("zero_pct", zero)
+
+
 _SOURCE_KINDS = {
     "target_file": {"image", "mask", "bbox", "align"},
     "number": {"count", "higher", "lower"},
@@ -547,8 +607,11 @@ class Criterion(BaseModel):
     target_asset_id: int | None = Field(default=None, ge=1, le=2**31 - 1, strict=True)
     target_value: FiniteFloat | None = None
     strictness: Literal["lenient", "normal", "strict", "custom"] = "normal"
-    zero_at: FiniteFloat | None = None
+    zero_at: FiniteFloat | None = None  # strictness = custom: only target_file, number and older criteria
     full_at: FiniteFloat | None = None
+    # Q166: percent off the answer, each one replacing the level's. Left out when None.
+    full_pct: Percent | None = Field(default=None, exclude_if=lambda value: value is None)
+    zero_pct: Percent | None = Field(default=None, exclude_if=lambda value: value is None)
     weight: int = Field(ge=0, le=100, strict=True)
 
     @model_validator(mode="after")
@@ -577,6 +640,15 @@ class Criterion(BaseModel):
             self.target_value = None
         if self.strictness != "custom":
             self.zero_at = self.full_at = None
+        group = PCT_GROUP.get(self.node_type or "")
+        if group is None or self.source != "answer" or self.strictness == "custom":
+            self.full_pct = self.zero_pct = None
+        elif self.full_pct is not None or self.zero_pct is not None:
+            full, zero = PCT_BANDS[group][self.strictness]
+            full = full if self.full_pct is None else self.full_pct
+            zero = zero if self.zero_pct is None else self.zero_pct
+            if full >= zero:
+                raise ValueError(f"% ที่ได้เต็ม ({full:g}) ต้องน้อยกว่า % ที่ได้ 0 ({zero:g})")
         return self
 
 
@@ -724,6 +796,8 @@ class ActivityManagerView(BaseModel):
     warnings: list[str]
     criteria: list[Criterion]
     node_order: list[str]  # Q152: the answer's node ids in the order their names are numbered
+    percent_bands: dict[str, dict[str, tuple[float, float]]]  # Q165: PCT_BANDS, managers only
+    percent_groups: dict[str, str]  # node type -> group of PCT_BANDS
     has_answer: bool
     created_at: datetime
     updated_at: datetime

@@ -24,6 +24,7 @@ from .routers.lesson_activities import (
     _tolerance,
     node_order,
 )
+from .schemas import percent_band
 from .workflow_runner import NodeOutput
 
 # Q82: a preset ratio scores 0% twice as far from 1.0 as it scores 100% (higher 0.9 -> 0.8,
@@ -80,6 +81,12 @@ def _points(criterion: dict) -> tuple[float, float]:
     if criterion["strictness"] == "custom":
         return criterion["zero_at"], criterion["full_at"]
     return STRICTNESS_POINTS[criterion["metric"]][criterion["strictness"]]
+
+
+def _off_pct(criterion: dict, off: float) -> float:
+    """Q164, Q168: full marks up to full% off the answer, 0 from zero% off, a straight line between."""
+    full, zero = percent_band(criterion)
+    return _ramp(off, zero, full)
 
 
 def _json_number(value: float):
@@ -203,35 +210,42 @@ def _count(metrics: dict, node_type: str) -> float:
 
 
 def _count_pct(criterion: dict, value: float, target: float, one_sided: bool) -> tuple[float, Optional[str]]:
-    """Q79: full_at/zero_at are differences in percent. Q80: against a number only a shortfall counts."""
+    """Q164: against the answer, more and fewer both count. Q79, Q80: against a number full_at/zero_at are
+    differences in percent and only a shortfall counts."""
     if one_sided and (value >= target or target <= 0):
         return (100.0 if value >= target else 0.0), None
     if target == 0:
         return (100.0 if value == 0 else 0.0), ZERO_COUNT
-    difference = (target - value if one_sided else abs(value - target)) / abs(target) * 100
+    if not one_sided:
+        return _off_pct(criterion, abs(value - target) / abs(target) * 100), None
+    difference = (target - value) / abs(target) * 100
     if criterion["strictness"] == "custom":
         full, zero = criterion["full_at"], criterion.get("zero_at")
     else:
         level = criterion["strictness"]
         full = _tolerance(criterion["node_type"]) if level == "normal" else STRICTNESS_COUNT_PCT[level]
-        zero = None
-        if one_sided:  # Q80: 100% only from the number itself, 0% at twice the tolerance below it
-            full, zero = 0, 2 * full
+        full, zero = 0, 2 * full  # Q80: 100% only from the number itself, 0% at twice the tolerance below it
     return _ramp(difference, 2 * full if zero is None else zero, full), None
 
 
 def _ratio_pct(criterion: dict, value: float, target: float, one_sided: bool) -> tuple[float, Optional[str]]:
-    """Q81: full_at/zero_at are times the reference. Better than the reference is never marked down."""
+    """Better than the reference is never marked down. Q164: against the answer, percent short of it.
+    Q81: against a number full_at/zero_at are times the number."""
     higher = criterion["kind"] == "higher"
     if math.isinf(value) or math.isinf(target):  # PSNR of identical pictures
         good = value >= target if higher else value <= target
         return (100.0 if good else 0.0), None
+    if not one_sided:
+        # A percent of a reference <= 0 means nothing: the same numbers as absolute differences.
+        short = max(0.0, target - value if higher else value - target)
+        off = short / (target if target > 0 else 1) * 100
+        return _off_pct(criterion, off), None if target > 0 else ZERO_REFERENCE
     if criterion["strictness"] == "custom":
         zero, full = criterion["zero_at"], criterion["full_at"]
     else:
         factor = STRICTNESS_RATIO[criterion["kind"]][criterion["strictness"]]
         zero = 1 + RATIO_ZERO_SPAN * (factor - 1)
-        full = 1.0 if one_sided else factor
+        full = 1.0
     if target > 0:
         return _ramp(value, target * zero, target * full), None
     # A factor of a reference <= 0 means nothing: the same gaps as absolute differences.
@@ -284,9 +298,8 @@ def reference_problem(criterion: dict, answer_workflow, reference) -> Optional[s
         return None
     if criterion["metric"] == "count_pct":
         effect = "เฉพาะงานที่ได้ 0 เท่านั้นที่ได้คะแนนเต็มข้อนี้"
-    else:  # asked of the scorer itself: a custom strictness need not give full marks
-        pct = _ratio_pct(criterion, 0.0, 0.0, False)[0]
-        effect = f"งานที่ได้ 0 ก็ได้{'คะแนนเต็ม' if pct == 100 else f' {pct:g}% ของ'}ข้อนี้"
+    else:  # 0 is 0% off an answer of 0, which always has full marks (Q164)
+        effect = "งานที่ได้ 0 ก็ได้คะแนนเต็มข้อนี้"
     return f"ค่าอ้างอิงของเกณฑ์นี้เป็น 0 {effect} {_FIX_REFERENCE}"
 
 
@@ -320,7 +333,7 @@ def _scorer(criterion: dict, answer_workflow, reference, open_target) -> Callabl
                 got, warning = _same_size(got, wanted, cv2.INTER_NEAREST, RESIZED_MASK)
                 union = int(np.logical_or(got, wanted).sum())
                 raw = float(np.logical_and(got, wanted).sum() / union) if union else 1.0
-                pct = _ramp(raw, *_points(criterion))
+                pct = _off_pct(criterion, 100 - raw * 100) if source == "answer" else _ramp(raw, *_points(criterion))
             return pct, _json_number(raw), warning
 
         return compare
@@ -337,7 +350,7 @@ def _scorer(criterion: dict, answer_workflow, reference, open_target) -> Callabl
             if got is None:
                 raise _Unscored(BAD_MATRIX)
             raw = float(np.linalg.norm(got - wanted, axis=1).mean())
-            return _ramp(raw, *_points(criterion)), _json_number(raw), None
+            return _off_pct(criterion, raw / max(width, height) * 100), _json_number(raw), None
 
         return distance
 

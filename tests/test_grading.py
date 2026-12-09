@@ -11,6 +11,7 @@ import pytest
 from server import grading, utils_io
 from server.grading import GradingError, grade, structure_pct
 from server.routers.submissions import _learner_criterion
+from server.schemas import percent_band, percent_form
 from server.workflow_runner import NodeOutput
 
 H = [[1.0, 0.0, 5.0], [0.0, 1.0, -3.0], [0.0, 0.0, 1.0]]
@@ -153,14 +154,14 @@ def test_psnr_and_iou_follow_the_two_points_and_resizing_warns(storage):
 
 
 def test_corner_distance():
-    reference = kept("homography-align", {"homography_matrix": H, "source_width": 30, "source_height": 20})
-    moved = [[1.0, 0.0, 15.0], [0.0, 1.0, -3.0], [0.0, 0.0, 1.0]]  # 10 px: a third of 20 -> 5 left
+    reference = kept("homography-align", {"homography_matrix": H, "source_width": 500, "source_height": 20})
+    moved = [[1.0, 0.0, 15.0], [0.0, 1.0, -3.0], [0.0, 0.0, 1.0]]  # 10 px: 2% of 500, half way from 1% to 3%
     scored = only(run(
         [criterion("align", "corner_px", "homography-align")],
         [NodeOutput("homography-align", metrics={"homography_matrix": moved})], reference=reference,
     ))
     assert scored["raw"] == pytest.approx(10)
-    assert scored["pct"] == pytest.approx(200 / 3, abs=1e-4)
+    assert scored["pct"] == pytest.approx(50, abs=1e-4)
 
 
 @pytest.mark.parametrize("matrix", [
@@ -393,3 +394,79 @@ def test_structure_weighs_in_only_when_it_has_weight():
             output, answer=answer, reference=kept("sift", {"num_keypoints": 10}, node_id="n1"),
         )
         assert (result["structure_pct"], result["result_pct"], result["total_pct"]) == (shown, 100, 100)
+
+
+# ---- percent off the answer, by group (Q164–Q168) ----
+
+
+@pytest.mark.parametrize("node_type,values,marks", [
+    ("sift", (90, 110, 85, 115, 80), [100, 100, 50, 50, 0]),  # base 10/20, more and fewer alike
+    ("flannmatcher", (75, 62.5, 50), [100, 50, 0]),  # random 25/50
+])
+def test_a_count_is_marked_by_how_far_off_it_is(node_type, values, marks):
+    assert [count_run(value, node_type=node_type) for value in values] == marks
+
+
+@pytest.mark.parametrize("node_type,kind,values,marks", [
+    ("yolo-train", "higher", (140, 85, 77.5, 70), [100, 100, 50, 0]),  # training 15/30, above is full
+    ("ssim", "higher", (101, 90, 85, 80), [100, 100, 50, 0]),  # base 10/20
+    ("brisque", "lower", (40, 110, 115, 120), [100, 100, 50, 0]),
+])
+def test_a_value_is_only_marked_down_on_the_worse_side(node_type, kind, values, marks):
+    assert [ratio_run(value, 100.0, node_type=node_type, kind=kind)["pct"] for value in values] == marks
+
+
+def test_a_mask_is_100_less_its_iou_off(storage):
+    picture(storage, "wanted.png", np.full((2, 200), 255, np.uint8))
+    marks = []
+    for columns in (170, 145, 120):  # 15%, 27.5% and 40% off: mask 15/40
+        got = np.zeros((2, 200), np.uint8)
+        got[:, :columns] = 255
+        marks.append(only(run(
+            [criterion("mask", "iou", "otsu")], [NodeOutput("otsu", mask_path=picture(storage, "got.png", got))],
+            reference=kept("otsu", files={"mask": "wanted.png"}),
+        ))["pct"])
+    assert marks == [100, 50, 0]
+
+
+def test_corners_are_percent_of_the_longer_side():
+    reference = kept("affine-align", {"affine_matrix": H[:2], "source_width": 400, "source_height": 600})
+    marks = []
+    for shift in (6.0, 12.0, 18.0):  # 1%, 2% and 3% of 600: align 1/3
+        moved = [[H[0][0], H[0][1], H[0][2] + shift], H[1]]
+        marks.append(only(run(
+            [criterion("align", "corner_px", "affine-align")],
+            [NodeOutput("affine-align", metrics={"affine_matrix": moved})], reference=reference,
+        ))["pct"])
+    assert marks == pytest.approx([100, 50, 0], abs=1e-4)
+
+
+def test_the_level_picks_the_pair_and_each_number_of_its_own_replaces_one():
+    assert [count_run(85, strictness=level) for level in ("strict", "normal", "lenient")] == [0, 50, 100]
+    assert count_run(75, full_pct=0.0, zero_pct=50.0) == 50
+    assert count_run(85, full_pct=15.0) == 100  # zero stays the level's 20
+    assert count_run(70, zero_pct=50.0) == 50  # full stays the level's 10
+
+
+@pytest.mark.parametrize("metric,node_type,old,read", [
+    ("count_pct", "sift", (None, 5.0), (5, 10)),  # (zero_at, full_at) -> (full, zero) percent
+    ("count_pct", "sift", (160.0, 80.0), (80, 100)),
+    ("ratio", "ssim", (0.7, 0.9), (10, 30)),
+    ("ratio", "brisque", (1.2, 1.1), (10, 20)),
+    ("iou", "otsu", (0.5, 0.85), (15, 50)),
+    ("corner_px", "homography-align", (30.0, 3.0), (1, 3)),  # pixels cannot be converted: normal
+    ("ratio", "ssim", (1.0, 1.5), (10, 20)),  # asks for more than the answer: normal
+])
+def test_an_older_custom_pair_is_read_as_percent(metric, node_type, old, read):
+    item = {**criterion("count", metric, node_type, strictness="custom"), "zero_at": old[0], "full_at": old[1]}
+    stored = dict(item)
+
+    assert percent_band(item) == pytest.approx(read)
+    form = percent_form(item)
+    assert (form["strictness"], form["zero_at"], form["full_at"], item) == ("normal", None, None, stored)
+
+
+def test_a_target_or_a_number_is_read_as_before():
+    item = criterion("count", "count_pct", "sift", source="number", target_value=10.0, strictness="custom",
+                     zero_at=40.0, full_at=0.0)
+    assert percent_form(item) is item

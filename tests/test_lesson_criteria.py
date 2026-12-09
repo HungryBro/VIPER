@@ -77,6 +77,24 @@ def test_a_learner_sees_only_id_kind_metric_and_weight_of_a_criterion(env):
         assert secret not in response.text, secret
 
 
+def test_a_learner_gets_neither_the_percent_table_nor_a_criterions_own_percents(env):
+    with_answer(env, pipeline())
+    sent = [criterion(id="a", kind="align", metric="corner_px", node_type="homography-align",
+                      full_pct=7.125, zero_pct=13.875)]
+    assert update(env, criteria=sent).status_code == 200
+    manager = view(env).json()
+    assert manager["percent_groups"]["flannmatcher"] == "random"
+    assert manager["percent_bands"]["training"]["normal"] == [15, 30]
+    assert (manager["criteria"][0]["full_pct"], manager["criteria"][0]["zero_pct"]) == (7.125, 13.875)
+
+    response = view(env, "learner")
+
+    assert response.status_code == 200
+    for secret in ("full_pct", "zero_pct", "percent_bands", "percent_groups", "7.125", "13.875",
+                   '"random"', '"training"', "13.8"):
+        assert secret not in response.text, secret
+
+
 def test_a_criterion_names_a_node_type_only_when_the_learner_already_knows_it(env, monkeypatch):
     monkeypatch.setattr(activities, "LESSON_LIBRARY_RESTRICTED", True)
     with_answer(env, pipeline())
@@ -229,7 +247,8 @@ def test_a_criterion_the_answer_still_has_keeps_its_values_and_shares_the_freed_
     assert update(env, criteria=mine).status_code == 200
     before = {item["id"]: item for item in row(env).criteria}
 
-    after = {item["id"]: item for item in with_answer(env, pipeline())["criteria"]}
+    with_answer(env, pipeline())
+    after = {item["id"]: item for item in row(env).criteria}  # as stored: the view reads old numbers as percent
 
     added = after.pop("c-count")  # flann had no criterion of its own: it gets one, weighing nothing
     assert (added["node_id"], added["weight"]) == ("match", 0)
@@ -319,7 +338,7 @@ def test_an_older_activity_reads_its_weights_and_tolerances_as_criteria(env):
 
     assert brief(body["criteria"]) == [("count", "count_pct", "sift", 70), ("structure", "structure", None, 30)]
     count = body["criteria"][0]
-    assert (count["strictness"], count["full_at"], count["zero_at"]) == ("custom", 8.0, 16.0)
+    assert (count["strictness"], count["full_pct"], count["zero_pct"]) == ("normal", 8.0, 16.0)  # Q167
     assert [item["weight"] for item in view(env, "learner").json()["criteria"]] == [70, 30]
     stored = row(env)  # reading writes nothing, and the old columns stay
     assert (stored.criteria, stored.weights, stored.tolerances) == (
@@ -364,6 +383,11 @@ def test_changing_any_value_of_a_criterion_raises_the_version(env):
     [criterion(strictness="custom", zero_at=1.0, full_at=1.0)],
     [criterion(kind="align", metric="psnr", node_type="affine-align")],
     [criterion(kind="structure", metric="structure")],
+    [criterion(full_pct=10.0, zero_pct=10.0)],
+    [criterion(full_pct=20.0)],  # the level's zero is 20
+    [criterion(zero_pct=5.0)],  # the level's full is 10
+    [criterion(zero_pct=100.5)],
+    [criterion(full_pct=-1.0)],
     None,
 ])
 def test_wrong_criteria_are_422_and_change_nothing(env, criteria):
@@ -479,8 +503,8 @@ def test_the_zero_reference_warning_gives_the_real_mark_of_a_custom_strictness()
     warning, mark = zero_case("higher", "ratio", "yolo-train", {"map": 0}, strictness="custom",
                               zero_at=1.0, full_at=1.5)
 
-    assert mark({"map": 0}) == 0
-    assert "งานที่ได้ 0 ก็ได้ 0% ของข้อนี้" in warning
+    assert mark({"map": 0}) == 100  # Q167: a pair asking for more than the answer reads as normal
+    assert "งานที่ได้ 0 ก็ได้คะแนนเต็มข้อนี้" in warning
 
 
 def test_the_missing_reference_warning_matches_what_grading_does():

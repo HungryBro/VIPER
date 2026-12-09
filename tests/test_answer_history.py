@@ -220,3 +220,19 @@ def test_only_course_managers_reach_the_history(lab, two_answers, who, expected)
     assert history(lab, who).status_code == expected
     assert restore(lab, 1, who).status_code == expected
     assert row(lab).version == 2
+
+
+def test_going_back_to_older_custom_numbers_reads_them_as_percent(lab, two_answers):
+    old = {"id": "m", "kind": "mask", "metric": "iou", "node_type": "otsu", "source": "answer",
+           "strictness": "custom", "zero_at": 0.5, "full_at": 0.9, "weight": 100}
+    with Session(lab["engine"]) as db:
+        db.scalar(select(LessonAnswerVersion).where(LessonAnswerVersion.version == 1)).criteria = [old]
+        db.commit()
+
+    restored = restore(lab, 1)
+
+    assert restored.status_code == 200, restored.text
+    read = restored.json()["criteria"][0]
+    assert (read["strictness"], read["full_pct"], read["zero_pct"]) == ("normal", 10, 50)
+    stored = row(lab).criteria[0]
+    assert (stored["strictness"], stored["zero_at"], stored["full_at"]) == ("custom", 0.5, 0.9)
