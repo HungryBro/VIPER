@@ -32,6 +32,9 @@ export const STRICTNESS_RATIO: Record<string, Record<string, number>> = {
   lower: { lenient: 1.2, normal: 1.1, strict: 1.05 },
 };
 
+// ต้องตรงกับ RATIO_ZERO_SPAN ใน server/grading.py: ระดับสำเร็จรูปได้ 0% ที่ห่างจาก 1.0 เป็นกี่เท่าของจุด 100%
+export const RATIO_ZERO_SPAN = 2;
+
 export const STRICTNESS_LABELS: Array<[Exclude<CriterionStrictness, 'custom'>, string]> = [
   ['lenient', 'ผ่อนปรน'],
   ['normal', 'ปกติ'],

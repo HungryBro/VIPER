@@ -667,6 +667,18 @@ with sync_playwright() as p:
     ok("Q157 เกณฑ์ใหม่มี nodeId", (last["nodeId"], last["nodeType"], last["weight"]) == ("n3", "sift", 0), str(last))
     ok("Q152–Q157 no errors", not errs, str(errs[:2]))
 
+    # Q163: ช่องขั้นสูงของเกณฑ์ ratio บอกค่าของระดับที่ใช้อยู่ทั้งสองช่อง
+    pg, errs = page_for(user("user", True))
+    pg.add_init_script("window.__activityPatch = { criteria: [{ id: 'v', kind: 'higher', metric: 'ratio', nodeType: 'yolo-train', source: 'answer', targetAssetId: null, targetValue: null, strictness: 'normal', zeroAt: null, fullAt: null, weight: 100 }] };")
+    pg.goto(BASE+"/teach/c3/lessons/l1/lab"); pg.wait_for_timeout(700)
+    editor = pg.get_by_role("region", name="เกณฑ์การตรวจ")
+    editor.locator("summary").click()
+    hints = lambda: [editor.get_by_label(f"ได้ {pct}% ที่ (เท่าของค่าอ้างอิง)").get_attribute("placeholder") for pct in (0, 100)]
+    normal = hints()
+    editor.get_by_role("button", name="เข้มงวด", exact=True).click()
+    ok("Q163 placeholder ช่อง 0% และ 100% ตามระดับ", (normal, hints()) == (["0.8", "0.9"], ["0.9", "0.95"]), f"{normal} {hints()}")
+    ok("Q163 no errors", not errs, str(errs[:2]))
+
     # T6c: ป้ายและปุ่มซ่อนไฟล์ในรายการไฟล์ของบท
     pg, errs = page_for(user("user", True))
     pg.add_init_script("window.__targetId = '2'; window.__assets = ['1','2'].map((id) => ({ id, kind: 'image', name: 'f' + id + '.png', size: 100, contentType: 'image/png', url: null, fileUrl: '/api/lesson-assets/' + id + '/file', source: 'upload', hiddenFromLearners: id === '2', createdAt: '2026-11-01T00:00:00Z' }));")

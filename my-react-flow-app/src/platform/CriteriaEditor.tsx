@@ -20,6 +20,7 @@ import {
   SOURCE_LABELS,
   sourcesFor,
   STRICTNESS_LABELS,
+  RATIO_ZERO_SPAN,
   STRICTNESS_RATIO,
   weightSum,
   type AnswerNode,
@@ -186,6 +187,7 @@ function Advanced({
   const shown = (key: 'zeroAt' | 'fullAt', index: 0 | 1) =>
     item.strictness === 'custom' ? item[key] : points ? String(points[index]) : '';
   const ratio = item.metric === 'ratio';
+  const factor = ratio && item.strictness !== 'custom' ? STRICTNESS_RATIO[item.kind]?.[item.strictness] : undefined;
   const count = item.metric === 'count_pct';
   const sources = sourcesFor(item.kind).filter((source) => source !== 'answer' || hasAnswer || item.source === 'answer');
 
@@ -227,14 +229,20 @@ function Advanced({
         )}
         <label className="field">
           {count ? 'ช่วงต่างที่ได้ 0% (±%, ว่าง = 2 เท่าของช่วง 100%)' : ratio ? 'ได้ 0% ที่ (เท่าของค่าอ้างอิง)' : 'ค่าที่ได้ 0%'}
-          <input type="number" step="any" value={shown('zeroAt', 0)} onChange={(event) => setPoint('zeroAt', event.target.value)} />
+          <input
+            type="number"
+            step="any"
+            placeholder={factor === undefined ? undefined : String(Number((1 + RATIO_ZERO_SPAN * (factor - 1)).toFixed(4)))}
+            value={shown('zeroAt', 0)}
+            onChange={(event) => setPoint('zeroAt', event.target.value)}
+          />
         </label>
         <label className="field">
           {count ? 'ช่วงต่างที่ยังได้ 100% (±%)' : ratio ? 'ได้ 100% ที่ (เท่าของค่าอ้างอิง)' : 'ค่าที่ได้ 100%'}
           <input
             type="number"
             step="any"
-            placeholder={ratio && item.strictness !== 'custom' ? String(STRICTNESS_RATIO[item.kind]?.[item.strictness] ?? '') : undefined}
+            placeholder={factor === undefined ? undefined : String(factor)}
             value={shown('fullAt', 1)}
             onChange={(event) => setPoint('fullAt', event.target.value)}
           />
