@@ -8,7 +8,7 @@ import 'reactflow/dist/style.css';
 
 import { defaultEdgeOptions } from '../lib/flowConfig';
 import { nodeSpec } from '../lib/nodeCatalog';
-import { compactPositions } from './compactPositions';
+import { compactPositions, layeredPositions, PREVIEW_LAYOUT } from './compactPositions';
 import type { AnswerNode } from './criteria';
 import type { NodeState } from './types';
 import { Badge, type BadgeTone } from './ui';
@@ -87,11 +87,13 @@ export default function AnswerPreview({
   /** ชื่อโหนดแบบเดียวกับเกณฑ์ (Q152) ; ไม่ส่ง = ใช้ label ของโหนด */
   names?: AnswerNode[];
 }) {
-  // ย่อเฉพาะที่แสดง ตำแหน่งที่บันทึกในเฉลยไม่เปลี่ยน (Q160)
+  // จัดเฉพาะที่แสดง ตำแหน่งที่บันทึกในเฉลยไม่เปลี่ยน (Q160)
   const positions = useMemo(
-    // เฉลยเก่าบางชุดไม่มี position ต่อโหนด (ข้อมูลก่อนมี canvas จริง) จัดเรียงเป็นตารางกันพรีวิวล่ม
-    () => compactPositions(rawNodes.map((node, index) => node.position ?? { x: (index % 3) * 220, y: Math.floor(index / 3) * 140 })),
-    [rawNodes],
+    () => (PREVIEW_LAYOUT === 'layered'
+      ? layeredPositions(rawNodes, rawEdges)
+      // เฉลยเก่าบางชุดไม่มี position ต่อโหนด (ข้อมูลก่อนมี canvas จริง) จัดเรียงเป็นตารางกันพรีวิวล่ม
+      : compactPositions(rawNodes.map((node, index) => node.position ?? { x: (index % 3) * 220, y: Math.floor(index / 3) * 140 }))),
+    [rawNodes, rawEdges],
   );
   const nodes = useMemo<Node<PreviewNodeData>[]>(
     () =>
