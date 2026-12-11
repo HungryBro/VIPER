@@ -43,7 +43,7 @@ VALUE_KEYS = {
 MATRIX_KEYS = {"homography-align": "homography_matrix", "affine-align": "affine_matrix"}
 
 NOT_SUPPORTED = "ยังไม่รองรับ"
-NODE_FAILED = "รันไม่สำเร็จ"  # all a learner is told of a cause the runner did not word itself
+NODE_FAILED = "รันไม่สำเร็จ ตรวจการต่อสายและค่าของโหนด แล้วส่งใหม่"  # all a learner is told of a cause the runner did not word itself
 NO_PICTURE = "ไม่มีภาพผลลัพธ์ที่อ่านได้"
 NO_MASK = "ไม่มี mask ที่อ่านได้"
 BAD_MATRIX = "matrix จัดตำแหน่งใช้ไม่ได้"
