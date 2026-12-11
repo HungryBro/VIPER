@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from ..auth import optional_active_user, require_active_user, utc_now
 from ..database import get_db
@@ -845,6 +846,8 @@ def _use_as_answer(
                 if ran:
                     activity.reference_results = {**stored, "fingerprint": answer_fingerprint(activity)}
                 _touch(course)
+            else:  # only the copy stamp moves: without this, onupdate would move the Lab's own time
+                flag_modified(activity, "updated_at")
             db.commit()
             db.refresh(activity)
             return activity

@@ -1,5 +1,6 @@
 """ประวัติเฉลยของบท (Q127-Q132): rows, going back to an older answer, file groups, and what learners see."""
 import os
+from datetime import datetime
 
 os.environ["AUTO_CREATE_TABLES"] = "false"
 
@@ -7,7 +8,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from server.models import AuditLog, LessonAnswerVersion
+from server.models import AuditLog, LessonActivity, LessonAnswerVersion
 from server.routers.lesson_activities import answer_fingerprint
 from test_courses_api import set_course  # noqa: F401
 from test_lesson_assets import env  # noqa: F401  (a fixture)
@@ -183,6 +184,9 @@ def test_going_back_hides_the_target_again_and_keeps_current_criteria_if_it_is_g
 
 
 def test_saving_the_same_answer_again_changes_nothing(lab, queued_reference_runs, two_answers):
+    with Session(lab["engine"]) as db:  # long ago: a save that touches it shows, within the same second too
+        db.scalar(select(LessonActivity)).updated_at = datetime(2020, 1, 1)
+        db.commit()
     before = row(lab)
     queued_reference_runs.clear()
 
