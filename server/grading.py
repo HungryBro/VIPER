@@ -26,7 +26,7 @@ from .routers.lesson_activities import (
     node_order,
 )
 from .schemas import percent_band
-from .workflow_runner import NodeOutput
+from .workflow_runner import NodeFailure, NodeOutput
 
 # Q82: a preset ratio scores 0% twice as far from 1.0 as it scores 100% (higher 0.9 -> 0.8,
 # lower 1.1 -> 1.2). Against a typed number (one-sided, like Q80) 100% is the number itself.
@@ -43,6 +43,7 @@ VALUE_KEYS = {
 MATRIX_KEYS = {"homography-align": "homography_matrix", "affine-align": "affine_matrix"}
 
 NOT_SUPPORTED = "ยังไม่รองรับ"
+NODE_FAILED = "รันไม่สำเร็จ"  # all a learner is told of a cause the runner did not word itself
 NO_PICTURE = "ไม่มีภาพผลลัพธ์ที่อ่านได้"
 NO_MASK = "ไม่มี mask ที่อ่านได้"
 BAD_MATRIX = "matrix จัดตำแหน่งใช้ไม่ได้"
@@ -384,32 +385,39 @@ def _scorer(criterion: dict, answer_workflow, reference, open_target) -> Callabl
     return measure
 
 
-def _learner_outputs(criterion: dict, answer_workflow, learner_workflow: dict, outputs) -> list[NodeOutput]:
-    """The learner's results a criterion may score: every node of its type, the best one counting;
-    with node_id (Q149) only that node's counterpart: the same id, else the k-th of the type to the
-    answer's k-th, among those no id pairs off."""
+def _learner_nodes(criterion: dict, answer_workflow, learner_workflow: dict) -> list[str]:
+    """ids of the learner's nodes a criterion may score: every node of its type; with node_id
+    (Q149) only that node's counterpart: the same id, else the k-th of the type to the answer's
+    k-th, among those no id pairs off."""
     node_type, node_id = criterion["node_type"], criterion.get("node_id")
-    of_type = [output for output in outputs.values() if output.node_type == node_type]
-    if not node_id:
-        return of_type
 
     def ids(workflow) -> list[str]:
         types = {node["id"]: node["type"] for node in (workflow or {}).get("nodes") or []}
         return [key for key in node_order(workflow or {}) if types[key] == node_type]
 
-    wanted, mine = ids(answer_workflow), ids(learner_workflow)
+    mine = ids(learner_workflow)
+    if not node_id:
+        return mine
+    wanted = ids(answer_workflow)
     if node_id not in wanted:
-        return of_type  # the answer lost the node: _reference_node says so
+        return mine  # the answer lost the node: _reference_node says so
     if node_id not in mine:
         left = [key for key in wanted if key not in mine]
         spare = [key for key in mine if key not in wanted]
         index = left.index(node_id)
-        node_id = spare[index] if index < len(spare) else None
-    return [outputs[node_id]] if node_id in outputs else []
+        return spare[index:index + 1]
+    return [node_id]
+
+
+def _learner_outputs(criterion: dict, nodes: list[str], outputs) -> list[NodeOutput]:
+    """The results of those nodes, the best one counting; without node_id every result of the type."""
+    if not criterion.get("node_id"):
+        return [output for output in outputs.values() if output.node_type == criterion["node_type"]]
+    return [outputs[key] for key in nodes if key in outputs]
 
 
 def _grade_one(
-    criterion: dict, structure, answer_workflow, learner_workflow, outputs, reference, open_target,
+    criterion: dict, structure, answer_workflow, learner_workflow, outputs, failures, reference, open_target,
 ) -> dict:
     result = {key: criterion[key] for key in ("id", "kind", "metric", "weight")}
     result.update(pct=0.0, raw=None, reason=None, warning=None)
@@ -422,9 +430,15 @@ def _grade_one(
     if criterion["kind"] == "bbox":
         result["reason"] = NOT_SUPPORTED
         return result
-    found = _learner_outputs(criterion, answer_workflow, learner_workflow, outputs)
+    nodes = _learner_nodes(criterion, answer_workflow, learner_workflow)
+    found = _learner_outputs(criterion, nodes, outputs)
     if not found:
-        result["reason"] = f"ไม่พบโหนด {criterion['node_type']} ในงาน"
+        lost = next((failures[key] for key in nodes if key in failures), None)
+        if lost is None:
+            result["reason"] = f"ไม่พบโหนด {criterion['node_type']} ในงาน"
+        else:  # Q177: "reason" is the instructor's; the learner gets the second one
+            result["reason"] = f"โหนด {lost.name}: {lost.cause}"
+            result["learner_reason"] = f"โหนด {lost.name}: {lost.cause if lost.safe else NODE_FAILED}"
         return result
     best, reason = None, None
     try:
@@ -464,13 +478,14 @@ def grade(
     outputs: dict[str, NodeOutput],
     reference: Optional[dict],
     open_target: Callable[[int], str],
+    failures: Optional[dict[str, NodeFailure]] = None,
 ) -> dict:
     """criteria as lesson_activities._criteria gives them; reference is activity.reference_results;
     open_target(asset_id) gives the path of a target file. Raises GradingError."""
     has_answer = bool((answer_workflow or {}).get("nodes")) and not answer_workflow.get(NO_ANSWER)
     structure = structure_pct(answer_workflow, learner_workflow) if has_answer else None
     results = [
-        _grade_one(item, structure, answer_workflow, learner_workflow, outputs, reference, open_target)
+        _grade_one(item, structure, answer_workflow, learner_workflow, outputs, failures or {}, reference, open_target)
         for item in criteria
     ]
     shape = [item for item in results if item["kind"] == "structure"]

@@ -10,6 +10,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import grading, grading_runner
+from .. import workflow_runner as runner
 from ..auth import require_active_user, utc_now
 from ..database import get_db
 from ..models import Course, LessonActivity, Submission, User
@@ -51,6 +52,7 @@ _LEARNER_WARNINGS = (grading.RESIZED_PICTURE, grading.RESIZED_MASK)
 # grading.py names the node type it looked for, which may be a hidden node of the answer.
 MISSING_NODE = "ไม่พบโหนดผลลัพธ์ที่เกณฑ์นี้ตรวจ"
 REFERENCE_NOT_READY = "ระบบยังเตรียมผลของเฉลยไม่เสร็จ"
+NO_TRAINED_MODEL = "ยังไม่มีโมเดลที่เทรนสำเร็จ กรุณาเทรนก่อนส่ง"
 CRITERIA_FAILURE_FOR_LEARNER = "ผู้สอนต้องแก้เกณฑ์ของบทนี้ก่อน ส่งใหม่ตอนนี้จะตรวจไม่สำเร็จเหมือนเดิม"
 
 
@@ -68,6 +70,16 @@ def _require_reference(activity: LessonActivity) -> None:
         and (activity.reference_results or {}).get("fingerprint") == answer_fingerprint(activity)
     ):
         raise _conflict(REFERENCE_NOT_READY)
+
+
+def _require_trained_models(db: Session, lesson_id: int, user: User, workflow: dict) -> None:
+    """Q178: every YOLO Train node handed in has a model that grading will be able to use."""
+    for node in workflow["nodes"]:
+        if node["type"] == "yolo-train":
+            try:
+                runner.trained_model(db, lesson_id, user, node)
+            except runner.NodeError:
+                raise _conflict(NO_TRAINED_MODEL) from None
 
 
 def _next_seq(db: Session) -> int:
@@ -96,8 +108,10 @@ def _max_score(activity: LessonActivity, row: Submission) -> int:
     return (row.feedback or {}).get("max_score") or _effective_bands(activity.score_bands, activity.max_score)[1]
 
 
-def _learner_criterion(item: dict) -> SubmissionCriterionResult:
+def _learner_criterion(item: dict, *, manager: bool = False) -> SubmissionCriterionResult:
     reason, warning = item.get("reason"), item.get("warning")
+    if not manager:
+        reason = item.get("learner_reason") or reason
     return SubmissionCriterionResult(
         id=item["id"], kind=item["kind"], weight=item["weight"], pct=item["pct"],
         raw=item.get("raw"),  # always measured on the learner's own result (grading.py)
@@ -125,7 +139,7 @@ def _learner_view(db: Session, row: Submission, *, manager: bool = False) -> Sub
         max_score=_max_score(activity, row), overridden=row.override_score is not None,
         best_score=_best_score(db, row.activity_id, row.user_id),
         criteria=[
-            _learner_criterion(item) for item in (row.feedback or {}).get("criteria", [])
+            _learner_criterion(item, manager=manager) for item in (row.feedback or {}).get("criteria", [])
             if manager or item["weight"]
         ],
         failure_reason=row.failure_reason if manager else _learner_failure(row.failure_reason),
@@ -182,6 +196,7 @@ def create_submission(
         raise _conflict("ยังไม่มีงานที่บันทึกไว้ให้ส่ง")
     # Whatever the browser saved: hidden nodes of the answer go, locked ones are the answer's.
     workflow = _public_workflow(_reconcile_draft(activity, draft.workflow, None))
+    _require_trained_models(db, lesson.id, user, workflow)
     row = Submission(
         lesson_id=lesson.id, activity_id=activity.id, activity_version=activity.version, user_id=user.id,
         workflow=workflow, status="queued", queue_seq=_next_seq(db),

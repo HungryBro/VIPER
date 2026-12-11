@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 import test_lesson_assets
 from server import grading, grading_runner, utils_io
 from server import workflow_runner as runner
-from server.models import AuditLog, LessonActivity, LessonDraft, Submission
+from server.models import AuditLog, LessonActivity, LessonDraft, Submission, TrainingJob
 from server.routers import submissions as submission_routes
 from test_courses_api import set_course
 from test_lesson_assets import env  # noqa: F401  (a fixture)
@@ -251,6 +251,7 @@ def test_the_job_id_survives_saving_a_draft_and_nothing_else_of_the_progress(lab
 
 def test_a_locked_train_node_keeps_the_learners_job_and_the_answers_settings(lab, queued_reference_runs):
     train_lab(lab, queued_reference_runs)
+    add_job(lab, job_id="job-1")
     saved = save_draft(lab, [train_with("job-1")])
     assert saved["nodes"][0]["data"]["payload"] == {"params": {"epochs": 2}, "training_progress": {"job_id": "job-1"}}
 
@@ -263,13 +264,10 @@ def test_someone_elses_job_id_fails_with_no_model(lab, queued_reference_runs, in
     train_lab(lab, queued_reference_runs)
     add_job(lab, job_id="theirs", who="a")
     save_draft(lab, [train_with("theirs")])
-    submission_id = submit(lab).json()["id"]
 
-    grade_all()
+    response = submit(lab)  # Q178: refused when handed in, no longer by grading
 
-    body = view(lab, submission_id).json()
-    assert (body["status"], body["failure_reason"]) == ("failed", runner.NO_MODEL)
-    assert body["structure_pct"] == 100 and body["score"] is None
+    assert (response.status_code, response.json()["detail"]) == (409, submission_routes.NO_TRAINED_MODEL)
 
 
 def test_the_learners_own_job_is_used(lab, queued_reference_runs, inline):
@@ -507,8 +505,8 @@ def test_a_node_that_fails_is_named_and_a_broken_reference_is_the_criterions_fau
     save_draft(lab, [node("mine", "sift")])  # sift with no picture
     broken = submit(lab).json()["id"]
     grade_all()
-    reason = view(lab, broken).json()["failure_reason"]
-    assert reason.startswith("โหนด sift (mine) รันไม่สำเร็จ: "), reason
+    body = view(lab, broken).json()  # Q177: the work is graded; that node alone gives nothing
+    assert (body["status"], body["failure_reason"], body["total_pct"]) == ("done", None, 0), body
 
     good = hand_in(lab)
     with Session(lab["engine"]) as db:
@@ -665,3 +663,116 @@ def test_a_process_over_its_time_is_terminated():
 
 def test_a_process_that_dies_is_the_systems_fault():
     assert grading_runner._run_process(_die, (), 60) == ("failed", grading_runner.SYSTEM_FAILURE)
+
+
+# ---- a node that fails (Q177) ----
+
+OTSU_AND_SIFT = [
+    {"id": "m", "kind": "mask", "metric": "iou", "node_type": "otsu", "weight": 50},
+    {"id": "k", "kind": "count", "metric": "count_pct", "node_type": "sift", "weight": 50},
+]
+
+
+def two_result_lab(lab, queued) -> None:
+    answer = small_answer(lab)
+    answer["nodes"].append(node("points", "sift"))
+    answer["edges"].append(edge("img", "points"))
+    setup(lab, queued, answer=answer, criteria=OTSU_AND_SIFT)
+
+
+def graded(lab, nodes, edges=()) -> dict:
+    save_draft(lab, nodes, edges)
+    response = submit(lab)
+    assert response.status_code == 201, response.text
+    grade_all()
+    return view(lab, response.json()["id"]).json()
+
+
+def test_a_node_left_unconnected_does_not_fail_the_work(lab, queued_reference_runs, inline):
+    two_result_lab(lab, queued_reference_runs)
+
+    body = graded(
+        lab, [node("mine", "otsu"), node("good", "sift"), node("spare", "sift")],
+        [edge("img", "mine"), edge("img", "good")],
+    )
+
+    assert body["status"] == "done", body
+    assert [(item["pct"], item["reason"]) for item in body["criteria"]] == [(100, None), (100, None)]
+
+
+def test_a_criterion_whose_node_failed_is_0_and_says_which_and_why(lab, queued_reference_runs, inline):
+    two_result_lab(lab, queued_reference_runs)
+
+    body = graded(lab, [node("mine", "otsu"), node("spare", "sift")], [edge("img", "mine")])
+
+    assert (body["status"], body["total_pct"]) == ("done", 50), body
+    mask, count = body["criteria"]
+    assert (mask["pct"], count["pct"]) == (100, 0)
+    assert count["reason"] == "โหนด sift (spare): ยังไม่ได้ต่อ input"
+
+
+def test_a_learner_is_told_no_server_path_or_hidden_node_of_a_failed_node(
+    lab, queued_reference_runs, inline, monkeypatch
+):
+    answer = small_answer(lab)
+    answer["nodes"][1]["data"]["label"] = "SECRET-HIDDEN"
+    answer["nodes"].append(node("points", "sift"))
+    answer["edges"].append(edge("img", "points"))
+    setup(lab, queued_reference_runs, answer=answer, criteria=OTSU_AND_SIFT)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError(f"cannot read {utils_io.PROJECT_ROOT}/secret/x.bin or /usr/local/lib/secret.so")
+
+    monkeypatch.setattr(runner.sift_adapter, "run", broken)
+    # the registry keeps the adapter module, so patching its run() is enough
+    save_draft(lab, [node("own", "sift")], [edge("img", "own")])
+    submission_id = submit(lab).json()["id"]
+    grade_all()
+
+    one = view(lab, submission_id)
+    mine = lab["login"]("learner").get(f"/api/lessons/{lab['lesson']}/submissions/mine")
+    assert one.json()["status"] == "done", one.json()
+    mask, count = one.json()["criteria"]
+    assert mask["reason"] == submission_routes.MISSING_NODE
+    assert count["reason"] == f"โหนด sift (own): {grading.NODE_FAILED}"
+    for response in (one, mine):
+        for secret in ("SECRET-HIDDEN", "secret", "x.bin", "/usr/", "otsu", "(bin)"):
+            assert secret not in response.text, secret
+    told = view(lab, submission_id, "a").json()["criteria"][1]["reason"]
+    assert told.startswith("โหนด sift (own): cannot read "), told
+    assert str(utils_io.PROJECT_ROOT) not in told
+
+
+# ---- no trained model (Q178) ----
+
+@pytest.mark.parametrize("job", ["none", "someone else's", "another lesson's", "not finished"])
+def test_work_without_a_trained_model_is_not_taken(lab, queued_reference_runs, queued_gradings, job):
+    train_lab(lab, queued_reference_runs)
+    if job == "someone else's":
+        add_job(lab, who="a")
+    elif job == "another lesson's":
+        add_job(lab, lesson=lab["login"]("a").post(f"/api/courses/{lab['course']}/lessons").json()["id"])
+    elif job == "not finished":
+        add_job(lab, status="running")
+    save_draft(lab, [train_with("job-1")])
+
+    response = submit(lab)
+
+    assert (response.status_code, response.json()["detail"]) == (409, submission_routes.NO_TRAINED_MODEL)
+    with Session(lab["engine"]) as db:
+        assert db.scalar(select(Submission)) is None
+    assert queued_gradings == []
+
+
+def test_work_whose_model_is_gone_by_grading_time_still_gets_graded(lab, queued_reference_runs, inline):
+    train_lab(lab, queued_reference_runs)
+    add_job(lab, job_id="mine")
+    save_draft(lab, [train_with("mine")])
+    response = submit(lab)
+    assert response.status_code == 201, response.text
+    with Session(lab["engine"]) as db:
+        db.scalar(select(TrainingJob)).status = "fault"
+        db.commit()
+    grade_all()
+
+    assert view(lab, response.json()["id"]).json()["status"] == "done"

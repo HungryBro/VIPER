@@ -56,9 +56,22 @@ class WorkflowTimeout(WorkflowError):
     pass
 
 
-class InputRefused(ValueError):
+class NodeError(ValueError):
+    """Why a node cannot run, in this runner's own words: safe to show a learner."""
+
+
+class InputRefused(NodeError):
     def __init__(self):
         super().__init__(INPUT_REFUSED)
+
+
+@dataclass
+class NodeFailure:
+    """A node a tolerant run could not run (Q177); the nodes that needed it carry the same one."""
+
+    name: str
+    cause: str
+    safe: bool  # a NodeError: any other cause is a library's, and may say anything
 
 
 @dataclass
@@ -118,34 +131,42 @@ def _training_map(run_dir, root: Optional[str] = None) -> dict:
     return {"map": value} if math.isfinite(value) else {}
 
 
+def trained_model(db: Session, lesson_id: int, owner: Optional[User], node: dict) -> tuple[str, TrainingJob]:
+    """(weights, job) of the finished training job a YOLO Train node names, only when that job
+    is the owner's, of this lesson. NodeError(NO_MODEL) otherwise. Grading and handing in
+    (Q178) ask the same."""
+    progress = _payload(node).get("training_progress")
+    job_id = progress.get("job_id") if isinstance(progress, dict) else None
+    job = (
+        db.scalar(select(TrainingJob).where(TrainingJob.job_id == job_id))
+        if isinstance(job_id, str) else None
+    )
+    if (
+        job is None
+        or owner is None
+        or job.user_id != owner.id
+        or job.lesson_id != lesson_id
+        or job.status != "success"
+        or not isinstance(job.result, dict)
+    ):
+        raise NodeError(NO_MODEL)
+    model = job.result.get("best_model_path")
+    if not (
+        isinstance(model, str)
+        and _is_inside(model, str(yolo_adapter.allowed_model_roots()[1]))
+        and os.path.isfile(model)
+    ):
+        raise NodeError(NO_MODEL)
+    return model, job
+
+
 def training_job_resolver(db: Session, lesson_id: int, owner: Optional[User]):
     """resolve_model for a workflow of `owner` in a lesson: the model of the finished training
     job its YOLO Train node names, only when that job is the owner's, of this lesson. The path
     comes from the database; whatever the payload says about the model is ignored."""
 
     def resolve(node: dict, dataset_yaml: Optional[str]) -> tuple[str, dict]:
-        progress = _payload(node).get("training_progress")
-        job_id = progress.get("job_id") if isinstance(progress, dict) else None
-        job = (
-            db.scalar(select(TrainingJob).where(TrainingJob.job_id == job_id))
-            if isinstance(job_id, str) else None
-        )
-        if (
-            job is None
-            or owner is None
-            or job.user_id != owner.id
-            or job.lesson_id != lesson_id
-            or job.status != "success"
-            or not isinstance(job.result, dict)
-        ):
-            raise ValueError(NO_MODEL)
-        model = job.result.get("best_model_path")
-        if not (
-            isinstance(model, str)
-            and _is_inside(model, str(yolo_adapter.allowed_model_roots()[1]))
-            and os.path.isfile(model)
-        ):
-            raise ValueError(NO_MODEL)
+        model, job = trained_model(db, lesson_id, owner, node)
         return model, _training_map(job.result.get("run_dir"))
 
     return resolve
@@ -178,7 +199,7 @@ class _Run:
         for handle in (first, second):
             edge = next((e for e in self.incoming(node_id) if e.get("targetHandle") == handle), None)
             if edge is None:
-                raise ValueError(f"ต้องต่อ input ให้ครบทั้ง {first} และ {second}")
+                raise NodeError(f"ต้องต่อ input ให้ครบทั้ง {first} และ {second}")
             found.append(self.nodes[edge["source"]])
         return tuple(found)
 
@@ -188,13 +209,13 @@ class _Run:
     def parent_of_type(self, node_id: str, kind: str, message: str) -> dict:
         found = next((parent for parent in self.parents(node_id) if parent["type"] == kind), None)
         if found is None:
-            raise ValueError(message)
+            raise NodeError(message)
         return found
 
     def input_image(self, node_id: str) -> str:
         incoming = self.incoming(node_id)
         if not incoming:
-            raise ValueError("ยังไม่ได้ต่อ input")
+            raise NodeError("ยังไม่ได้ต่อ input")
         _require_image_source(self.nodes[incoming[0]["source"]])
         return self.first_image(node_id)
 
@@ -204,7 +225,7 @@ class _Run:
             output = self.results.get(edge["source"])
             if output and output.image_path:
                 return output.image_path
-        raise ValueError("ไม่มีภาพจากโหนดก่อนหน้า")
+        raise NodeError("ไม่มีภาพจากโหนดก่อนหน้า")
 
 
 def _payload(node: dict) -> dict:
@@ -225,7 +246,7 @@ def _params(node: dict) -> dict:
 
 def _require_image_source(parent: dict) -> None:
     if parent["type"] in NO_IMAGE_TYPES:
-        raise ValueError(f"input ต้องเป็นภาพ ไม่ใช่ผลของโหนด {_node_name(parent)}")
+        raise NodeError(f"input ต้องเป็นภาพ ไม่ใช่ผลของโหนด {_node_name(parent)}")
 
 
 def _image_input(run: _Run, node: dict) -> NodeOutput:
@@ -233,7 +254,7 @@ def _image_input(run: _Run, node: dict) -> NodeOutput:
     result = payload.get("result") if isinstance(payload.get("result"), dict) else {}
     reference = result.get("image") or payload.get("path") or payload.get("url")
     if not reference:
-        raise ValueError("ยังไม่ได้เลือกภาพ")
+        raise NodeError("ยังไม่ได้เลือกภาพ")
     preview = result.get("preview") or payload.get("result_image_url") or payload.get("url") or reference
     path = run.resolve_input(reference)
     preview_path = run.resolve_input(preview)
@@ -246,7 +267,7 @@ def _image_input(run: _Run, node: dict) -> NodeOutput:
 def _read_image(path: str):
     image = cv2.imread(path, cv2.IMREAD_UNCHANGED)
     if image is None:
-        raise ValueError("อ่านไฟล์ภาพไม่ได้")
+        raise NodeError("อ่านไฟล์ภาพไม่ได้")
     return image
 
 
@@ -289,13 +310,13 @@ def flann_request_fields(params: dict) -> dict:
 def _matcher(run: _Run, node: dict) -> NodeOutput:
     first, second = run.by_handle(node["id"], "file1", "file2")
     if first["type"] not in FEATURE_TYPES or second["type"] not in FEATURE_TYPES:
-        raise ValueError("input ต้องมาจากโหนด SIFT, SURF หรือ ORB")
+        raise NodeError("input ต้องมาจากโหนด SIFT, SURF หรือ ORB")
     if first["type"] != second["type"]:
-        raise ValueError("input ทั้งสองต้องเป็น feature ชนิดเดียวกัน")
+        raise NodeError("input ทั้งสองต้องเป็น feature ชนิดเดียวกัน")
     if first["type"] == "orb":
         wta = [_saved_params(parent).get("WTA_K") for parent in (first, second)]
         if len({float(2 if value is None else value) for value in wta}) > 1:
-            raise ValueError("ORB ทั้งสองฝั่งต้องใช้ WTA_K เท่ากัน")
+            raise NodeError("ORB ทั้งสองฝั่งต้องใช้ WTA_K เท่ากัน")
     json_a, json_b = (run.results[parent["id"]].json_path for parent in (first, second))
     params = _params(node)
     if node["type"] == "flannmatcher":
@@ -335,7 +356,7 @@ def _alignment(run: _Run, node: dict) -> NodeOutput:
     incoming = run.incoming(node["id"])
     parent = run.nodes[incoming[0]["source"]] if incoming else None
     if parent is None or parent["type"] not in MATCHER_TYPES:
-        raise ValueError("input ต้องมาจากโหนด BFMatcher หรือ FLANN Matcher")
+        raise NodeError("input ต้องมาจากโหนด BFMatcher หรือ FLANN Matcher")
     match_json = run.results[parent["id"]].json_path
     if node["type"] == "affine-align":
         req = alignment.AffineReq(**{**affine_request_fields(_params(node)), "match_json": match_json})
@@ -391,7 +412,7 @@ def _image_pair(run: _Run, node: dict) -> tuple[str, str]:
         _require_image_source(parent)
         path = run.results[parent["id"]].preview_path
         if not path:
-            raise ValueError("ไม่มีภาพจากโหนดก่อนหน้า")
+            raise NodeError("ไม่มีภาพจากโหนดก่อนหน้า")
         paths.append(path)
     return paths[0], paths[1]
 
@@ -413,7 +434,7 @@ def _ssim(run: _Run, node: dict) -> NodeOutput:
 
 
 def _surf(run: _Run, node: dict) -> NodeOutput:
-    raise ValueError(SURF_UNAVAILABLE)
+    raise NodeError(SURF_UNAVAILABLE)
 
 
 # ---- YOLO and evaluation (T7b) ----
@@ -421,7 +442,7 @@ def _surf(run: _Run, node: dict) -> NodeOutput:
 def _multi_image_input(run: _Run, node: dict) -> NodeOutput:
     images = _payload(node).get("dataset_images")
     if not isinstance(images, list) or not images:
-        raise ValueError("ยังไม่ได้เลือกภาพ")
+        raise NodeError("ยังไม่ได้เลือกภาพ")
     found = []
     for item in images:
         reference = (item.get("path") or item.get("url")) if isinstance(item, dict) else None
@@ -469,9 +490,9 @@ def _yolo_dataset(run: _Run, node: dict) -> NodeOutput:
 
 def _yolo_train(run: _Run, node: dict) -> NodeOutput:
     if run.resolve_model is None:
-        raise ValueError(NO_MODEL)
+        raise NodeError(NO_MODEL)
     dataset = next(
-        (run.results[p["id"]].dataset_yaml for p in run.parents(node["id"]) if p["type"] == "yolo-dataset"), None
+        (run.results[p["id"]].dataset_yaml for p in run.parents(node["id"]) if p["type"] == "yolo-dataset" and p["id"] in run.results), None
     )
     model, metrics = run.resolve_model(node, dataset)
     return NodeOutput(node["type"], model_path=model, metrics=metrics)
@@ -481,17 +502,17 @@ def _allowed_model(resolve_input: Callable[[str], str], value) -> str:
     """A model named in a payload: a model file of the lesson that its owner may open, or one
     bundled under models/. Any other path or alias (which would be downloaded) is refused."""
     if not isinstance(value, str):
-        raise ValueError(MODEL_REFUSED)
+        raise NodeError(MODEL_REFUSED)
     value = value.strip()
     if _asset_id_in(value) is not None:
         path = resolve_input(value)
         if not path.endswith(".pt"):  # uploads never are: only the server stores a model
-            raise ValueError(MODEL_REFUSED)
+            raise NodeError(MODEL_REFUSED)
         return path
     candidate = (yolo_adapter.PROJECT_ROOT / value).resolve()
     bundled = yolo_adapter.allowed_model_roots()[0]
     if not (candidate.suffix == ".pt" and candidate.is_relative_to(bundled) and candidate.is_file()):
-        raise ValueError(MODEL_REFUSED)
+        raise NodeError(MODEL_REFUSED)
     return str(candidate)
 
 
@@ -632,7 +653,7 @@ def _classification_evaluation(run: _Run, node: dict) -> NodeOutput:
     if payload.get("evaluation_input_mode") == "file":
         data = payload.get("evaluation_input")
         if not isinstance(data, dict):
-            raise ValueError("ยังไม่ได้เลือกไฟล์ y_true / y_pred")
+            raise NodeError("ยังไม่ได้เลือกไฟล์ y_true / y_pred")
         req = evaluation.ClassificationEvaluationReq(**data)
         result = evaluate_classification(
             req.y_true, req.y_pred, y_scores=req.y_scores, class_names=req.class_names
@@ -646,7 +667,7 @@ def _classification_evaluation(run: _Run, node: dict) -> NodeOutput:
     names = _class_names(_payload(dataset).get("class_names"))
     labels = _labels_of(_annotations_by_image(dataset), reference)
     if not names or not labels:
-        raise ValueError("ภาพทดสอบต้องเป็นภาพที่ตีกรอบไว้ใน YOLO Dataset Builder ที่ต่ออยู่")
+        raise NodeError("ภาพทดสอบต้องเป็นภาพที่ตีกรอบไว้ใน YOLO Dataset Builder ที่ต่ออยู่")
     req = evaluation.YOLOClassificationEvaluationReq(
         image_path=image, model_path=model, class_names=names, annotations=labels, **_evaluation_settings(node)
     )
@@ -723,13 +744,17 @@ def run_graph(
     resolve_input: Callable[[str], str],
     timeout_s: float,
     resolve_model: Optional[Callable[[dict, Optional[str]], tuple[str, dict]]] = None,
+    failures: Optional[dict[str, NodeFailure]] = None,
 ) -> dict[str, NodeOutput]:
     """Run every node in the order of the edges. Raises WorkflowError (WorkflowTimeout when
     out of time, checked between nodes: a node that is running is not interrupted).
 
     resolve_model(train node, dataset yaml built in this run) -> (weights path, metrics) gives
     the model of each YOLO Train node; without it such a node is an error. Time spent inside
-    it (the answer run trains there) does not count towards timeout_s."""
+    it (the answer run trains there) does not count towards timeout_s.
+
+    failures (an empty dict, only for a learner's work, Q177) makes the run tolerant: a node
+    that fails is recorded there with the nodes that need it, and the others still run."""
     deadline = time.monotonic() + timeout_s
     # A folder of its own: the adapters reuse any result file they find, whoever made it.
     if not _is_inside(out_root, utils_io.PRIVATE_CACHE_DIR):
@@ -774,10 +799,20 @@ def run_graph(
         node = nodes[node_id]
         if node["type"] in SKIPPED_TYPES:
             continue
+        lost = next((failures[parent] for parent in graph[node_id] if parent in failures), None) if failures else None
+        # YOLO Train takes nothing from its parents here: the model is the finished job's.
+        if lost and node["type"] != "yolo-train":
+            failures[node_id] = lost
+            continue
         check_time()
         try:
             output = _ADAPTERS[node["type"]](run, node)
         except Exception as exc:
+            if failures is not None:
+                failures[node_id] = NodeFailure(
+                    _node_name(node), _without_server_paths(str(exc)), isinstance(exc, NodeError)
+                )
+                continue
             error = WorkflowError(f"โหนด {_node_name(node)}: {_without_server_paths(str(exc))}")
             error.node = _node_name(node)  # grading words its own message from this and the cause
             raise error from exc

@@ -9,7 +9,7 @@ import logging
 import multiprocessing
 import shutil
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
 from sqlalchemy import select, update
@@ -236,11 +236,16 @@ def grade_submission(submission_id: int, out_root: str, timeout_s: float) -> dic
                 raise ValueError("target file is gone")
             return utils_io.materialize(asset.storage_key)
 
+    failures: dict[str, runner.NodeFailure] = {}  # Q177: a node of the learner's may fail alone
     outputs = runner.run_graph(
         workflow, out_root=out_root, resolve_input=resolve_input, resolve_model=resolve_model, timeout_s=timeout_s,
+        failures=failures,
     )
+    failures = {key: replace(lost, cause=_one_line(lost.cause)) for key, lost in failures.items()}
     try:
-        result = grading.grade(**settings, learner_workflow=workflow, outputs=outputs, open_target=open_target)
+        result = grading.grade(
+            **settings, learner_workflow=workflow, outputs=outputs, failures=failures, open_target=open_target,
+        )
     except grading.GradingError as exc:
         if rerunning:
             raise RuntimeError("the answer is still being run") from exc

@@ -650,3 +650,62 @@ def test_yolo_settings_are_converted_like_the_web():
     assert runner.csv_numbers("2, 0,x") == [2, 0]
     assert runner.csv_numbers("1,,2") == [1, 0, 2]
     assert runner.csv_numbers([1, "3"]) == [1, 3]
+
+
+# ---- a tolerant run: a learner's work (Q177) ----
+
+def tolerant(lab, workflow, timeout_s=120) -> tuple[dict, dict]:
+    failures: dict = {}
+    with Session(lab["engine"]) as db:
+        results = runner.run_graph(
+            workflow,
+            out_root=runner.new_run_dir(),
+            resolve_input=runner.lesson_input_resolver(db, lab["lesson"], db.get(User, lab["users"]["learner"].id)),
+            timeout_s=timeout_s,
+            failures=failures,
+        )
+    return results, failures
+
+
+def test_a_tolerant_run_skips_what_needs_a_failed_node_and_runs_the_rest(lab):
+    url = asset(lab, sample("1.png"))
+    workflow = graph(
+        [image("img", url), node("loose", "sift"), node("fed", "sift"), node("match", "bfmatcher"),
+         node("align", "homography-align"), node("bin", "otsu")],
+        [edge("img", "fed"), edge("loose", "match", "file1"), edge("fed", "match", "file2"),
+         edge("match", "align"), edge("img", "bin")],
+    )
+
+    results, failures = tolerant(lab, workflow)
+
+    assert set(results) == {"img", "fed", "bin"}
+    assert failures["loose"] == runner.NodeFailure("sift (loose)", "ยังไม่ได้ต่อ input", True)
+    # skipped, not run and failed on their own: they carry the cause they lost
+    assert failures["match"] is failures["loose"] and failures["align"] is failures["loose"]
+    with pytest.raises(runner.WorkflowError, match="ยังไม่ได้ต่อ input"):
+        run(lab, workflow)
+
+
+def test_a_tolerant_run_still_stops_for_time_and_for_a_workflow_it_cannot_run(lab):
+    loop = graph([node("a", "sift"), node("b", "sift")], [edge("a", "b"), edge("b", "a")])
+    with pytest.raises(runner.WorkflowTimeout):
+        tolerant(lab, graph([node("loose", "sift")]), timeout_s=-1)
+    for workflow in (loop, graph([node("x", "unknown-kind")])):
+        with pytest.raises(runner.WorkflowError):
+            tolerant(lab, workflow)
+
+
+def test_a_failed_dataset_does_not_lose_the_learners_trained_model(lab):
+    add_job(lab)
+    failures: dict = {}
+    with Session(lab["engine"]) as db:
+        results = runner.run_graph(
+            graph([node("data", "yolo-dataset"), train_node()], [edge("data", "train")]),
+            out_root=runner.new_run_dir(),
+            resolve_input=lambda value: value,
+            resolve_model=runner.training_job_resolver(db, lab["lesson"], db.get(User, lab["users"]["learner"].id)),
+            timeout_s=60,
+            failures=failures,
+        )
+
+    assert set(failures) == {"data"} and results["train"].model_path
