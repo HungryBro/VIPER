@@ -47,3 +47,10 @@ def queued_gradings(monkeypatch):
     monkeypatch.setattr(grading_runner, "submit", lambda: asked.append(None))
     return asked
 
+
+@pytest.fixture
+def percent(monkeypatch):
+    """Q170: the percent system is off; its tests turn it on."""
+    from server import schemas
+
+    monkeypatch.setattr(schemas, "PERCENT_CRITERIA", True)

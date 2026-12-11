@@ -30,6 +30,7 @@ from ..models import (
     User,
 )
 from ..node_catalog import LESSON_NODE_TYPES, TRAINING_NODE_TYPES
+from .. import schemas
 from ..schemas import (
     KIND_METRICS,
     NODE_RESULT_KIND,
@@ -92,8 +93,8 @@ TRAINING_TOLERANCE = 15
 MATCHER_TOLERANCE = {"flannmatcher": 25}
 
 # Strictness presets of a criterion (spec table "ความเข้มงวด"); grading (T9) reads them.
-# Q165: against the answer, schemas.PCT_BANDS replaced these. What is left uses them: a target file, a typed
-# number and the image kind. The "corner_px" row is no longer read.
+# With schemas.PERCENT_CRITERIA on (off since Q170), PCT_BANDS replaces these against the answer; a target
+# file, a typed number and the image kind keep using them.
 # Trial values: they need testing on sample work before real marks depend on them.
 # (value that scores 0%, value that scores 100%)
 STRICTNESS_POINTS = {
@@ -103,6 +104,8 @@ STRICTNESS_POINTS = {
 }
 # count_pct: allowed difference in percent. Normal is _tolerance(node_type): 10, FLANN 25, training 15.
 STRICTNESS_COUNT_PCT = {"lenient": 20, "strict": 5}
+# Q171: FLANN is normally 25%, so its lenient level cannot be the 20 of the others.
+MATCHER_LENIENT = {"flannmatcher": 40}
 # ratio: factor of the reference value, "at least" for higher-is-better, "at most" for lower.
 STRICTNESS_RATIO = {
     "higher": {"lenient": 0.8, "normal": 0.9, "strict": 0.95},
@@ -681,8 +684,9 @@ def _manager_view(activity: LessonActivity) -> ActivityManagerView:
         reference_error=(activity.reference_results or {}).get("error") if activity.reference_status == "failed" else None,
         reference_outputs=_reference_outputs(activity),
         warnings=_warnings(activity),
-        criteria=[percent_form(item) for item in _criteria(activity)],
+        criteria=[percent_form(item) for item in _criteria(activity)] if schemas.PERCENT_CRITERIA else _criteria(activity),
         node_order=node_order(activity.answer_workflow),
+        percent_criteria=schemas.PERCENT_CRITERIA,
         percent_bands=PCT_BANDS,
         percent_groups=PCT_GROUP,
         has_answer=_has_answer(activity),

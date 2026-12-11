@@ -154,14 +154,14 @@ def test_psnr_and_iou_follow_the_two_points_and_resizing_warns(storage):
 
 
 def test_corner_distance():
-    reference = kept("homography-align", {"homography_matrix": H, "source_width": 500, "source_height": 20})
-    moved = [[1.0, 0.0, 15.0], [0.0, 1.0, -3.0], [0.0, 0.0, 1.0]]  # 10 px: 2% of 500, half way from 1% to 3%
+    reference = kept("homography-align", {"homography_matrix": H, "source_width": 30, "source_height": 20})
+    moved = [[1.0, 0.0, 15.0], [0.0, 1.0, -3.0], [0.0, 0.0, 1.0]]  # 10 px: a third of 20 -> 5 left
     scored = only(run(
         [criterion("align", "corner_px", "homography-align")],
         [NodeOutput("homography-align", metrics={"homography_matrix": moved})], reference=reference,
     ))
     assert scored["raw"] == pytest.approx(10)
-    assert scored["pct"] == pytest.approx(50, abs=1e-4)
+    assert scored["pct"] == pytest.approx(200 / 3, abs=1e-4)
 
 
 @pytest.mark.parametrize("matrix", [
@@ -399,6 +399,7 @@ def test_structure_weighs_in_only_when_it_has_weight():
 # ---- percent off the answer, by group (Q164–Q168) ----
 
 
+@pytest.mark.usefixtures("percent")
 @pytest.mark.parametrize("node_type,values,marks", [
     ("sift", (90, 110, 85, 115, 80), [100, 100, 50, 50, 0]),  # base 10/20, more and fewer alike
     ("flannmatcher", (75, 62.5, 50), [100, 50, 0]),  # random 25/50
@@ -407,6 +408,7 @@ def test_a_count_is_marked_by_how_far_off_it_is(node_type, values, marks):
     assert [count_run(value, node_type=node_type) for value in values] == marks
 
 
+@pytest.mark.usefixtures("percent")
 @pytest.mark.parametrize("node_type,kind,values,marks", [
     ("yolo-train", "higher", (140, 85, 77.5, 70), [100, 100, 50, 0]),  # training 15/30, above is full
     ("ssim", "higher", (101, 90, 85, 80), [100, 100, 50, 0]),  # base 10/20
@@ -416,6 +418,7 @@ def test_a_value_is_only_marked_down_on_the_worse_side(node_type, kind, values, 
     assert [ratio_run(value, 100.0, node_type=node_type, kind=kind)["pct"] for value in values] == marks
 
 
+@pytest.mark.usefixtures("percent")
 def test_a_mask_is_100_less_its_iou_off(storage):
     picture(storage, "wanted.png", np.full((2, 200), 255, np.uint8))
     marks = []
@@ -429,6 +432,7 @@ def test_a_mask_is_100_less_its_iou_off(storage):
     assert marks == [100, 50, 0]
 
 
+@pytest.mark.usefixtures("percent")
 def test_corners_are_percent_of_the_longer_side():
     reference = kept("affine-align", {"affine_matrix": H[:2], "source_width": 400, "source_height": 600})
     marks = []
@@ -441,6 +445,7 @@ def test_corners_are_percent_of_the_longer_side():
     assert marks == pytest.approx([100, 50, 0], abs=1e-4)
 
 
+@pytest.mark.usefixtures("percent")
 def test_the_level_picks_the_pair_and_each_number_of_its_own_replaces_one():
     assert [count_run(85, strictness=level) for level in ("strict", "normal", "lenient")] == [0, 50, 100]
     assert count_run(75, full_pct=0.0, zero_pct=50.0) == 50
@@ -470,3 +475,19 @@ def test_a_target_or_a_number_is_read_as_before():
     item = criterion("count", "count_pct", "sift", source="number", target_value=10.0, strictness="custom",
                      zero_at=40.0, full_at=0.0)
     assert percent_form(item) is item
+
+
+# ---- the percent system off (Q170, Q171) ----
+
+
+def test_lenient_flann_is_40_percent_and_the_others_stay():
+    flann = {"node_type": "flannmatcher", "strictness": "lenient"}
+    assert [count_run(value, **flann) for value in (60, 140, 40, 20)] == [100, 100, 50, 0]
+    assert count_run(75, node_type="flannmatcher") == 100  # normal 25 as before
+    assert count_run(90, node_type="flannmatcher", strictness="strict") == 0
+    assert [count_run(value, strictness="lenient") for value in (80, 70)] == [100, 50]  # bfmatcher: still 20
+    assert count_run(60, source="number", target_value=100.0, **flann) == 50  # one-sided: 0 at 80 below
+
+
+def test_percent_numbers_left_on_a_criterion_change_nothing_while_off():
+    assert count_run(85, full_pct=0.0, zero_pct=100.0) == count_run(85) == 50

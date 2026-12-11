@@ -111,6 +111,7 @@ export type LessonActivityDetail = {
   warnings: string[];
   criteria: Criterion[];
   nodeOrder?: string[]; // ลำดับโหนดของเฉลยจาก server ใช้ตั้งเลข #1, #2 (Q152)
+  percentCriteria?: boolean; // server เปิดระบบ % อยู่หรือไม่ (Q170) มีเฉพาะผู้สอน
   percentBands?: PercentTable['bands']; // ตาราง % ห่างจากเฉลยของ server (Q165) มีเฉพาะผู้สอน
   percentGroups?: PercentTable['groups'];
   hasAnswer: boolean;
@@ -140,6 +141,7 @@ export type Criterion = {
   weight: number;
 };
 export type PercentTable = {
+  on: boolean; // false = หน่วยเดิมของตัววัด (Q170) ; กลุ่มยังใช้กับปุ่ม (i)
   bands: Record<string, Record<string, [number, number]>>; // กลุ่ม → ระดับ → [ได้เต็มไม่เกิน, ได้ 0 ตั้งแต่]
   groups: Record<string, string>; // ชนิดโหนด → กลุ่ม
 };

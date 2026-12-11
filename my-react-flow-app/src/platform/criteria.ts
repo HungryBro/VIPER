@@ -29,6 +29,7 @@ export const STRICTNESS_POINTS: Partial<Record<CriterionMetric, Record<string, [
 };
 const COUNT_PCT: Record<string, number> = { lenient: 20, normal: 10, strict: 5 };
 const COUNT_PCT_NORMAL: Record<string, number> = { flannmatcher: 25, 'yolo-train': 15 };
+const COUNT_PCT_LENIENT: Record<string, number> = { flannmatcher: 40 }; // MATCHER_LENIENT ของ server (Q171)
 export const STRICTNESS_RATIO: Record<string, Record<string, number>> = {
   higher: { lenient: 0.8, normal: 0.9, strict: 0.95 },
   lower: { lenient: 1.2, normal: 1.1, strict: 1.05 },
@@ -249,7 +250,8 @@ export function fromCriterionForm(item: CriterionForm): Criterion {
 export function presetPoints(item: CriterionForm): [number, number] | null {
   const level = item.strictness === 'custom' ? 'normal' : item.strictness;
   if (item.metric === 'count_pct') {
-    const full = level === 'normal' ? (COUNT_PCT_NORMAL[item.nodeType ?? ''] ?? COUNT_PCT.normal) : COUNT_PCT[level];
+    const own = level === 'normal' ? COUNT_PCT_NORMAL : level === 'lenient' ? COUNT_PCT_LENIENT : {};
+    const full = own[item.nodeType ?? ''] ?? COUNT_PCT[level];
     return [full * 2, full];
   }
   return STRICTNESS_POINTS[item.metric]?.[level] ?? null;
@@ -285,7 +287,7 @@ export const weightSum = (items: CriterionForm[]) => items.reduce((total, item) 
 
 /** กลุ่มของข้อที่ตรวจด้วย % ห่างจากเฉลย (Q164) ; undefined = ใช้ค่าแบบเดิม (ไฟล์เป้าหมาย ตัวเลข ภาพ โครงสร้าง) */
 export const percentGroup = (item: CriterionForm, table: PercentTable): string | undefined =>
-  (item.source === 'answer' && item.strictness !== 'custom' ? table.groups[item.nodeType ?? ''] : undefined);
+  (table.on && item.source === 'answer' && item.strictness !== 'custom' ? table.groups[item.nodeType ?? ''] : undefined);
 
 /** [ได้เต็มถ้าห่างไม่เกิน, ได้ 0 ถ้าห่างตั้งแต่] ที่ข้อนี้ใช้จริง: ช่องที่เว้นว่างใช้ค่าตามระดับ (Q166) */
 export function percentPair(item: CriterionForm, table: PercentTable, group: string): [number, number] {

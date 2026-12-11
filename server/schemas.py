@@ -524,6 +524,9 @@ NODE_RESULT_KIND: dict[str, str] = {
     "yolo-detect": "bbox",
     **dict.fromkeys(("homography-align", "affine-align"), "align"),
 }
+# Q170: the user asked to go back to the earlier units and values, so the percent system below is off.
+# True turns it back on. Read it as schemas.PERCENT_CRITERIA, at the time of use.
+PERCENT_CRITERIA = False
 # Q164–Q165: against the answer a result is scored by how many percent it is off. This table is the only
 # one; the web gets it from ActivityManagerView. group -> level -> (full marks up to, 0 from).
 # Trial values: they need testing on sample work before real marks depend on them.
@@ -640,15 +643,16 @@ class Criterion(BaseModel):
             self.target_value = None
         if self.strictness != "custom":
             self.zero_at = self.full_at = None
-        group = PCT_GROUP.get(self.node_type or "")
-        if group is None or self.source != "answer" or self.strictness == "custom":
-            self.full_pct = self.zero_pct = None
-        elif self.full_pct is not None or self.zero_pct is not None:
-            full, zero = PCT_BANDS[group][self.strictness]
-            full = full if self.full_pct is None else self.full_pct
-            zero = zero if self.zero_pct is None else self.zero_pct
-            if full >= zero:
-                raise ValueError(f"% ที่ได้เต็ม ({full:g}) ต้องน้อยกว่า % ที่ได้ 0 ({zero:g})")
+        if PERCENT_CRITERIA:  # off: full_pct/zero_pct typed earlier are stored, unused, never cleared (Q173)
+            group = PCT_GROUP.get(self.node_type or "")
+            if group is None or self.source != "answer" or self.strictness == "custom":
+                self.full_pct = self.zero_pct = None
+            elif self.full_pct is not None or self.zero_pct is not None:
+                full, zero = PCT_BANDS[group][self.strictness]
+                full = full if self.full_pct is None else self.full_pct
+                zero = zero if self.zero_pct is None else self.zero_pct
+                if full >= zero:
+                    raise ValueError(f"% ที่ได้เต็ม ({full:g}) ต้องน้อยกว่า % ที่ได้ 0 ({zero:g})")
         return self
 
 
@@ -796,6 +800,7 @@ class ActivityManagerView(BaseModel):
     warnings: list[str]
     criteria: list[Criterion]
     node_order: list[str]  # Q152: the answer's node ids in the order their names are numbered
+    percent_criteria: bool  # Q170: PERCENT_CRITERIA, managers only
     percent_bands: dict[str, dict[str, tuple[float, float]]]  # Q165: PCT_BANDS, managers only
     percent_groups: dict[str, str]  # node type -> group of PCT_BANDS
     has_answer: bool

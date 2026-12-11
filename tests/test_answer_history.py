@@ -222,6 +222,7 @@ def test_only_course_managers_reach_the_history(lab, two_answers, who, expected)
     assert row(lab).version == 2
 
 
+@pytest.mark.usefixtures("percent")
 def test_going_back_to_older_custom_numbers_reads_them_as_percent(lab, two_answers):
     old = {"id": "m", "kind": "mask", "metric": "iou", "node_type": "otsu", "source": "answer",
            "strictness": "custom", "zero_at": 0.5, "full_at": 0.9, "weight": 100}

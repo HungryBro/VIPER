@@ -560,6 +560,7 @@ type RawActivityManagerView = {
   warnings: string[];
   criteria: RawCriterion[];
   node_order?: string[];
+  percent_criteria?: boolean;
   percent_bands?: LessonActivityDetail['percentBands'];
   percent_groups?: LessonActivityDetail['percentGroups'];
   has_answer: boolean;
@@ -654,6 +655,7 @@ function toActivityDetail(raw: RawActivityManagerView): LessonActivityDetail {
     warnings: raw.warnings,
     criteria: raw.criteria.map(toCriterion),
     nodeOrder: raw.node_order,
+    percentCriteria: raw.percent_criteria,
     percentBands: raw.percent_bands,
     percentGroups: raw.percent_groups,
     hasAnswer: raw.has_answer,
