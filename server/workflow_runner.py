@@ -16,7 +16,7 @@ import math
 import os
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from graphlib import CycleError, TopologicalSorter
 from typing import Callable, Optional
 
@@ -32,6 +32,7 @@ from .algos.feature import orb_adapter, sift_adapter
 from .algos.ObjectAlignment import AffineTransformEstimation, homography_alignment_adapter
 from .algos.quality import brisque_adapter, psnr_adapter, ssim_adapter
 from .models import LessonAsset, TrainingJob, User
+from .node_catalog import MAY_RUN_UNCONNECTED, REQUIRED_HANDLES
 from .routers import alignment, classification, detection, evaluation, matching, quality
 from .routers.lesson_assets import _asset_id_in, can_read_asset
 
@@ -73,6 +74,7 @@ class NodeFailure:
     name: str
     cause: str
     safe: bool  # a NodeError: any other cause is a library's, and may say anything
+    unconnected: bool = False  # Q184: not fully connected, so not run and never scored
 
 
 @dataclass
@@ -736,6 +738,22 @@ def _node_name(node: dict) -> str:
     return f"{label if isinstance(label, str) and label else node['type']} ({node['id']})"
 
 
+def unconnected_reason(node: dict, edges: list) -> Optional[str]:
+    """Q184: why a node is not fully connected (nodeCatalog.ts unconnectedReason), else None."""
+    kind = node["type"]
+    if kind in MAY_RUN_UNCONNECTED or (
+        kind == "classification-evaluation" and _payload(node).get("evaluation_input_mode") == "file"
+    ):
+        return None
+    incoming = [edge for edge in edges if edge["target"] == node["id"]]
+    handles = REQUIRED_HANDLES.get(kind)
+    if handles:
+        if all(any(edge.get("targetHandle") == handle for edge in incoming) for handle in handles):
+            return None
+        return f"ต้องต่อ input ให้ครบทั้ง {' และ '.join(handles)}"
+    return None if incoming else "ยังไม่ได้ต่อ input"
+
+
 def _without_server_paths(message: str) -> str:
     """A learner reads this message: keep the file name, drop where the server keeps it."""
     for root in (utils_io.PRIVATE_CACHE_DIR, utils_io.STORAGE_DIR, utils_io.OUT, utils_io.PROJECT_ROOT):
@@ -761,7 +779,8 @@ def run_graph(
     it (the answer run trains there) does not count towards timeout_s.
 
     failures (an empty dict, only for a learner's work, Q177) makes the run tolerant: a node
-    that fails is recorded there with the nodes that need it, and the others still run. A
+    that fails is recorded there with the nodes that need it, and the others still run; a node
+    not fully connected (Q184) is recorded without being run. A
     MemoryError or OSError is not the node's failure and leaves as it is (Q180)."""
     deadline = time.monotonic() + timeout_s
     # A folder of its own: the adapters reuse any result file they find, whoever made it.
@@ -807,10 +826,15 @@ def run_graph(
         node = nodes[node_id]
         if node["type"] in SKIPPED_TYPES:
             continue
+        loose = unconnected_reason(node, edges) if failures is not None else None
+        if loose:
+            failures[node_id] = NodeFailure(_node_name(node), loose, True, unconnected=True)
+            continue
         lost = next((failures[parent] for parent in graph[node_id] if parent in failures), None) if failures else None
         # YOLO Train takes nothing from its parents here: the model is the finished job's.
         if lost and node["type"] != "yolo-train":
-            failures[node_id] = lost
+            # What needs a node left unconnected is connected itself: it may be scored (as 0).
+            failures[node_id] = replace(lost, unconnected=False) if lost.unconnected else lost
             continue
         check_time()
         try:

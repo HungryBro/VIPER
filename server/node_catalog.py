@@ -20,3 +20,13 @@ LESSON_NODE_TYPES: dict[str, str] = {node_type: group for group, types in _GROUP
 
 # Nodes that train a model: wider result tolerance and an epoch limit in a lesson.
 TRAINING_NODE_TYPES = {"yolo-train"}
+
+# Q184/Q187, as nodeCatalog.ts has them: the handles a node needs an edge on each of, and the
+# nodes that need no edge at all (a classification-evaluation in file mode needs none either).
+REQUIRED_HANDLES: dict[str, tuple[str, ...]] = {
+    "bfmatcher": ("file1", "file2"),
+    "flannmatcher": ("file1", "file2"),
+    "psnr": ("input1", "input2"),
+    "ssim": ("input1", "input2"),
+}
+MAY_RUN_UNCONNECTED = frozenset({"image-input", "multi-image-input", "yolo-train", "save-image", "save-json"})

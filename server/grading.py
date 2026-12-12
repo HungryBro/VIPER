@@ -385,28 +385,32 @@ def _scorer(criterion: dict, answer_workflow, reference, open_target) -> Callabl
     return measure
 
 
-def _learner_nodes(criterion: dict, answer_workflow, learner_workflow: dict) -> list[str]:
-    """ids of the learner's nodes a criterion may score: every node of its type; with node_id
-    (Q149) only that node's counterpart: the same id, else the k-th of the type to the answer's
-    k-th, among those no id pairs off."""
+def _learner_nodes(criterion: dict, answer_workflow, learner_workflow: dict, outputs, failures) -> tuple:
+    """(ids of the learner's nodes a criterion may score, ids of its type left unconnected).
+
+    Every connected node of its type; with node_id (Q149) only that node's counterpart: the same
+    id, else the k-th of the type to the answer's k-th, among those no id pairs off, one that ran
+    first (Q185). A node not fully connected (Q184) is never scored: it is only named in a reason."""
     node_type, node_id = criterion["node_type"], criterion.get("node_id")
 
     def ids(workflow) -> list[str]:
         types = {node["id"]: node["type"] for node in (workflow or {}).get("nodes") or []}
         return [key for key in node_order(workflow or {}) if types[key] == node_type]
 
-    mine = ids(learner_workflow)
+    every = ids(learner_workflow)
+    loose = [key for key in every if key in failures and failures[key].unconnected]
+    mine = [key for key in every if key not in loose]
     if not node_id:
-        return mine
+        return mine, loose
     wanted = ids(answer_workflow)
     if node_id not in wanted:
-        return mine  # the answer lost the node: _reference_node says so
+        return mine, loose  # the answer lost the node: _reference_node says so
     if node_id not in mine:
         left = [key for key in wanted if key not in mine]
-        spare = [key for key in mine if key not in wanted]
+        spare = sorted((key for key in mine if key not in wanted), key=lambda key: key not in outputs)
         index = left.index(node_id)
-        return spare[index:index + 1]
-    return [node_id]
+        return spare[index:index + 1], loose
+    return [node_id], loose
 
 
 def _learner_outputs(criterion: dict, nodes: list[str], outputs) -> list[NodeOutput]:
@@ -430,10 +434,10 @@ def _grade_one(
     if criterion["kind"] == "bbox":
         result["reason"] = NOT_SUPPORTED
         return result
-    nodes = _learner_nodes(criterion, answer_workflow, learner_workflow)
+    nodes, loose = _learner_nodes(criterion, answer_workflow, learner_workflow, outputs, failures)
     found = _learner_outputs(criterion, nodes, outputs)
     if not found:
-        lost = next((failures[key] for key in nodes if key in failures), None)
+        lost = next((failures[key] for key in nodes + loose if key in failures), None)
         if lost is None:
             result["reason"] = f"ไม่พบโหนด {criterion['node_type']} ในงาน"
         else:  # Q177: "reason" is the instructor's; the learner gets the second one

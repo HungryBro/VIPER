@@ -679,9 +679,10 @@ def test_a_tolerant_run_skips_what_needs_a_failed_node_and_runs_the_rest(lab):
     results, failures = tolerant(lab, workflow)
 
     assert set(results) == {"img", "fed", "bin"}
-    assert failures["loose"] == runner.NodeFailure("sift (loose)", "ยังไม่ได้ต่อ input", True)
-    # skipped, not run and failed on their own: they carry the cause they lost
-    assert failures["match"] is failures["loose"] and failures["align"] is failures["loose"]
+    assert failures["loose"] == runner.NodeFailure("sift (loose)", "ยังไม่ได้ต่อ input", True, unconnected=True)
+    # skipped, not run and failed on their own: they carry the cause they lost, and are connected (Q184)
+    lost = runner.NodeFailure("sift (loose)", "ยังไม่ได้ต่อ input", True)
+    assert failures["match"] == lost and failures["align"] == lost
     with pytest.raises(runner.WorkflowError, match="ยังไม่ได้ต่อ input"):
         run(lab, workflow)
 
@@ -709,3 +710,32 @@ def test_a_failed_dataset_does_not_lose_the_learners_trained_model(lab):
         )
 
     assert set(failures) == {"data"} and results["train"].model_path
+
+
+@pytest.mark.parametrize(("kind", "handles", "reason"), [
+    ("bfmatcher", ["file1"], "ต้องต่อ input ให้ครบทั้ง file1 และ file2"),
+    ("flannmatcher", ["file2"], "ต้องต่อ input ให้ครบทั้ง file1 และ file2"),
+    ("psnr", ["input1", "input1"], "ต้องต่อ input ให้ครบทั้ง input1 และ input2"),
+    ("otsu", [], "ยังไม่ได้ต่อ input"),
+    ("detection-evaluation", [], "ยังไม่ได้ต่อ input"),
+    ("classification-evaluation", [], "ยังไม่ได้ต่อ input"),
+])
+def test_a_node_not_fully_connected_is_not_run(kind, handles, reason):
+    item = node("n", kind)
+    edges = [{"source": "s", "target": "n", "targetHandle": handle} for handle in handles]
+    assert runner.unconnected_reason(item, edges) == reason
+
+
+@pytest.mark.parametrize("item", [
+    node("n", "image-input"), node("n", "multi-image-input"), node("n", "yolo-train"),
+    node("n", "save-image"), node("n", "save-json"),
+    node("n", "classification-evaluation", evaluation_input_mode="file"),
+], ids=lambda item: item["type"] + ("-file" if item["data"]["payload"] else ""))
+def test_nodes_that_need_no_edge_are_connected(item):
+    assert runner.unconnected_reason(item, []) is None
+
+
+def test_a_matcher_on_both_handles_and_a_detector_on_one_edge_are_connected():
+    both = [edge("a", "n", "file1"), edge("b", "n", "file2")]
+    assert runner.unconnected_reason(node("n", "flannmatcher"), both) is None
+    assert runner.unconnected_reason(node("n", "yolo-detect"), [edge("train", "n")]) is None

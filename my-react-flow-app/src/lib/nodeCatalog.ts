@@ -161,3 +161,32 @@ export function sidebarGroups(): { name: string; headerColor: string; algorithms
       .map((spec) => ({ type: spec.type, label: spec.label, color: group.color })),
   }));
 }
+
+/** Q184: the handles a node needs an edge on each of (server/node_catalog.py has the same). */
+export const REQUIRED_HANDLES: Record<string, readonly string[]> = {
+  bfmatcher: ['file1', 'file2'],
+  flannmatcher: ['file1', 'file2'],
+  psnr: ['input1', 'input2'],
+  ssim: ['input1', 'input2'],
+};
+
+/** Q184, Q187: nodes that need no edge at all (a Classification Evaluation in file mode needs none either). */
+export const MAY_RUN_UNCONNECTED: readonly string[] = ['image-input', 'multi-image-input', 'yolo-train', 'save-image', 'save-json'];
+
+/** Why a node is not fully connected, else null. The server skips such a node when it grades (workflow_runner.unconnected_reason). */
+export function unconnectedReason(
+  node: { id: string; type?: string; data?: { payload?: Record<string, unknown> } },
+  edges: ReadonlyArray<{ target: string; targetHandle?: string | null }>,
+): string | null {
+  const type = node.type ?? '';
+  if (MAY_RUN_UNCONNECTED.includes(type)) return null;
+  if (type === 'classification-evaluation' && node.data?.payload?.evaluation_input_mode === 'file') return null;
+  const incoming = edges.filter((edge) => edge.target === node.id);
+  const handles = REQUIRED_HANDLES[type];
+  if (handles) {
+    return handles.every((handle) => incoming.some((edge) => edge.targetHandle === handle))
+      ? null
+      : `ต้องต่อ input ให้ครบทั้ง ${handles.join(' และ ')}`;
+  }
+  return incoming.length > 0 ? null : 'ยังไม่ได้ต่อ input';
+}

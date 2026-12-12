@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-from server.node_catalog import LESSON_NODE_TYPES, TRAINING_NODE_TYPES
+from server.node_catalog import LESSON_NODE_TYPES, MAY_RUN_UNCONNECTED, REQUIRED_HANDLES, TRAINING_NODE_TYPES
 
 SOURCE = (Path(__file__).resolve().parents[1] / "my-react-flow-app/src/lib/nodeCatalog.ts").read_text(encoding="utf-8")
 
@@ -44,3 +44,14 @@ def test_nodes_of_disabled_groups_are_not_offered():
 
 def test_training_nodes_are_lesson_nodes():
     assert TRAINING_NODE_TYPES <= set(LESSON_NODE_TYPES)
+
+
+def test_the_connection_rules_are_the_web_apps(): # Q184
+    start = SOURCE.index("export const REQUIRED_HANDLES")
+    text = SOURCE[start:SOURCE.index("};", start)]
+    handles = {kind: tuple(re.findall(r"'([^']+)'", names)) for kind, names in re.findall(r"'?([\w-]+)'?: \[([^\]]*)\]", text)}
+    start = SOURCE.index("export const MAY_RUN_UNCONNECTED")
+    free = set(re.findall(r"'([^']+)'", SOURCE[start:SOURCE.index("];", start)]))
+
+    assert handles == REQUIRED_HANDLES
+    assert free == MAY_RUN_UNCONNECTED

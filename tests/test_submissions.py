@@ -834,3 +834,55 @@ def test_an_archived_course_keeps_its_lab_open_but_takes_no_work(lab, queued_ref
     with Session(lab["engine"]) as db:
         assert db.scalar(select(Submission)) is None
     assert queued_gradings == []
+
+
+# ---- nodes not fully connected, and which node a criterion scores (Q184, Q185) ----
+
+def two_sift_lab(lab, queued, ids=("ref", "target")) -> None:
+    answer = small_answer(lab)
+    for node_id in ids:
+        answer["nodes"].append(node(node_id, "sift"))
+        answer["edges"].append(edge("img", node_id))
+    criteria = [
+        {"id": f"k-{node_id}", "kind": "count", "metric": "count_pct", "node_type": "sift", "node_id": node_id,
+         "weight": 100 // len(ids)}
+        for node_id in ids
+    ]
+    setup(lab, queued, answer=answer, criteria=criteria)
+
+
+def test_a_spare_node_left_unconnected_takes_no_criterion_from_one_that_ran(lab, queued_reference_runs, inline):
+    """Lesson 103: the answer's SIFT nodes are hidden, so the learner's have ids of their own."""
+    two_sift_lab(lab, queued_reference_runs)
+
+    body = graded(
+        lab, [node("extra-unconnected", "sift"), node("mine-1", "sift"), node("mine-2", "sift")],
+        [edge("img", "mine-1"), edge("img", "mine-2")],
+    )
+
+    assert body["status"] == "done", body
+    assert [(item["pct"], item["reason"]) for item in body["criteria"]] == [(100, None), (100, None)]
+
+
+def test_a_node_that_failed_takes_no_criterion_from_one_that_ran(lab, queued_reference_runs, inline):
+    two_sift_lab(lab, queued_reference_runs, ids=("ref",))
+    # ids that put the loose node first and the failed one before the good one (node_order)
+    fed_a_mask = [node("mask", "otsu"), node("bad", "sift"), node("aaa-loose", "sift")]
+
+    alone = graded(lab, fed_a_mask, [edge("img", "mask"), edge("mask", "bad")])
+    assert alone["criteria"][0]["pct"] == 0
+    assert alone["criteria"][0]["reason"] == "โหนด sift (bad): input ต้องเป็นภาพ ไม่ใช่ผลของโหนด otsu (mask)"
+
+    body = graded(lab, [node("zgood", "sift")], [edge("img", "zgood")])  # added to the draft above
+    assert [(item["pct"], item["reason"]) for item in body["criteria"]] == [(100, None)]
+
+
+def test_a_matcher_on_one_handle_is_not_run_and_says_why(lab, queued_reference_runs, inline):
+    setup(lab, queued_reference_runs, criteria=[
+        {"id": "m", "kind": "count", "metric": "count_pct", "node_type": "bfmatcher", "weight": 100},
+    ])
+
+    body = graded(lab, [node("a", "sift"), node("match", "bfmatcher")], [edge("img", "a"), edge("a", "match", "file1")])
+
+    assert (body["status"], body["total_pct"]) == ("done", 0), body
+    assert body["criteria"][0]["reason"] == "โหนด bfmatcher (match): ต้องต่อ input ให้ครบทั้ง file1 และ file2"
