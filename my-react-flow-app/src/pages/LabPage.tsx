@@ -14,7 +14,7 @@ import LabHelpDialog from '../platform/LabHelpDialog';
 import { sanitizeWorkflowDocument, type TemplateDetail } from '../lib/templateApi';
 import { AnswerAccessError, DraftRejectedError, InvalidAnswerRefsError, getLessonActivity, getLessonDraft, getLessonLearnerActivity, saveAnswerTemplate, saveLessonDraft } from '../lib/learningApi';
 import { KEEPALIVE_LIMIT_BYTES, draftBody, sendDraftKeepalive } from '../lib/draftKeepalive';
-import { nodeSpec } from '../lib/nodeCatalog';
+import { nodeSpec, unconnectedReason } from '../lib/nodeCatalog';
 import { defaultParams } from '../lib/nodeDefaults';
 import { labBridge, type AnswerBridgePayload } from '../platform/labBridge';
 import { STORAGE_KEY_APP_TABS, STORAGE_KEY_ACTIVE_TAB } from '../lib/labStorage';
@@ -31,6 +31,8 @@ import { LessonLabReactContext } from '../platform/lessonLabContext';
 import type { ImportTarget, ImportedWorkflow } from '../platform/ImportWorkflowPanel';
 import type { WorkflowTab, NodeStatus } from '../types';
 import type { NextHint } from '../platform/types';
+import { answerNodes } from '../platform/criteria';
+import type { UnconnectedNode } from '../platform/UnconnectedDialog';
 
 const COMPACT_MOBILE_QUERY = '(max-width: 767px), (max-height: 560px) and (pointer: coarse)';
 
@@ -542,9 +544,12 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
   // คืน true เมื่อ server มีงานตรงกับ canvas แล้ว ; force = PUT แม้ดูเหมือนไม่เปลี่ยน (ก่อนส่งงาน T10a)
   // PUT ต่อคิวกัน การส่งงานจึงรอ autosave ที่ค้างอยู่ และ PUT เก่าไม่ทับของใหม่
   const draftQueueRef = useRef<Promise<unknown>>(Promise.resolve());
-  const saveDraftNow = useCallback((tabId: string, lessonId: string, force = false): Promise<boolean> => {
+  // given: the canvas as it is about to be (Q186 ลบโหนดแล้วส่ง: React ยังไม่ได้วาดใหม่)
+  const saveDraftNow = useCallback((
+    tabId: string, lessonId: string, force = false, given?: { nodes: WorkflowTab['nodes']; edges: WorkflowTab['edges'] },
+  ): Promise<boolean> => {
     const isActiveTab = activeTabIdRef.current === tabId;
-    const snapshot = isActiveTab ? canvasRef.current?.getSnapshot() : undefined;
+    const snapshot = given ?? (isActiveTab ? canvasRef.current?.getSnapshot() : undefined);
     const known = tabsRef.current.find((t) => t.id === tabId);
     // อ่านโหนดตอนถูกเรียก ไม่ใช่ตอนถึงคิว: หลังสลับแท็บ canvas เป็นของแท็บอื่นแล้ว
     const nodes = snapshot?.nodes ?? known?.nodes;
@@ -610,6 +615,24 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
   const saveDraftForSubmit = useCallback(() => {
     const state = activeLessonDraftState();
     return state ? saveDraftNow(state.tabId, state.lessonId, true) : Promise.resolve(false);
+  }, [activeLessonDraftState, saveDraftNow]);
+
+  // Q183: โหนดบน canvas ที่ต่อ input ไม่ครบ (server ข้ามโหนดเหล่านี้ตอนตรวจ)
+  const findUnconnected = useCallback((): UnconnectedNode[] => {
+    const snapshot = canvasRef.current?.getSnapshot();
+    if (!snapshot) return [];
+    const byPlace = [...snapshot.nodes].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x);
+    const names = new Map(answerNodes(byPlace, byPlace.map((n) => n.id)).map((n) => [n.id, n.name]));
+    return byPlace
+      .filter((n) => unconnectedReason(n, snapshot.edges) !== null)
+      .map((n) => ({ id: n.id, name: names.get(n.id) ?? n.id, locked: n.deletable === false || n.data?.lesson_state === 'locked' }));
+  }, []);
+
+  // Q186: ลบทางเดียวกับปุ่ม Delete (undo ได้) แล้วบันทึก draft จากผลที่ลบแล้ว
+  const removeAndSaveForSubmit = useCallback((nodeIds: string[]) => {
+    const state = activeLessonDraftState();
+    const kept = canvasRef.current?.deleteNodes(nodeIds);
+    return state && kept ? saveDraftNow(state.tabId, state.lessonId, true, kept) : Promise.resolve(false);
   }, [activeLessonDraftState, saveDraftNow]);
 
   // บันทึก draft อัตโนมัติ (T6a): เมื่อ "โครงสร้าง" ของแท็บ lesson เปลี่ยน (โหนด เส้น params ไฟล์ input ตำแหน่ง)
@@ -953,7 +976,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
             </div>
             {/* แผงโจทย์เป็นคอลัมน์ข้าง canvas (จอแคบเป็นแถบลอยด้านล่าง) ไม่ทับโหนด */}
             {hasLessonPanel && activeLessonContext && (
-              <LessonLabPanel context={activeLessonContext} draftStatus={draftStatus} onHintOpened={handleHintOpened} onResolveStale={resolveStaleDraft} onSaveDraft={saveDraftForSubmit} active={active} />
+              <LessonLabPanel context={activeLessonContext} draftStatus={draftStatus} onHintOpened={handleHintOpened} onResolveStale={resolveStaleDraft} onSaveDraft={saveDraftForSubmit} findUnconnected={findUnconnected} onRemoveAndSave={removeAndSaveForSubmit} active={active} />
             )}
           </ReactFlowProvider>
         </LessonLabReactContext.Provider>

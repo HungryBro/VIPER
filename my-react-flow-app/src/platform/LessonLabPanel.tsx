@@ -9,6 +9,7 @@ import type { NextHint } from './types';
 import { RichContent } from './RichText';
 import { learnerLabels } from './criteria';
 import LessonSubmit from './LessonSubmit';
+import type { UnconnectedNode } from './UnconnectedDialog';
 import { draftStatusText, type DraftStatus } from './draftStatus';
 import './styles/LessonLabPanel.css';
 
@@ -18,6 +19,8 @@ export default function LessonLabPanel({
   onHintOpened,
   onResolveStale,
   onSaveDraft,
+  findUnconnected,
+  onRemoveAndSave,
   active,
 }: {
   context: LessonLabContext;
@@ -26,6 +29,8 @@ export default function LessonLabPanel({
   onResolveStale: (choice: 'continue' | 'restart') => Promise<void>;
   /** บันทึก draft ที่อยู่บน canvas ให้ถึง server ก่อนส่งงาน ; false = บันทึกไม่สำเร็จ */
   onSaveDraft: () => Promise<boolean>;
+  findUnconnected: () => UnconnectedNode[];
+  onRemoveAndSave: (nodeIds: string[]) => Promise<boolean>;
   /** false เมื่อออกจาก /lab (editor ยังอยู่แต่ซ่อน): หยุด poll */
   active: boolean;
 }) {
@@ -145,6 +150,8 @@ export default function LessonLabPanel({
             blocked={panel.staleDraft ? 'เลือกก่อนว่าจะเริ่มใหม่หรือทำต่อจากงานเดิม' : ''}
             criteria={panel.criteria ?? []}
             onSaveDraft={onSaveDraft}
+            findUnconnected={findUnconnected}
+            onRemoveAndSave={onRemoveAndSave}
             active={active}
           />
         </div>

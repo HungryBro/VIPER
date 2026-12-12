@@ -6,6 +6,7 @@ import { Loader2, Send } from 'lucide-react';
 import { listMySubmissions, submitLesson } from '../lib/learningApi';
 import { learnerLabels } from './criteria';
 import SubmissionScores from './SubmissionScores';
+import UnconnectedDialog, { type UnconnectedNode } from './UnconnectedDialog';
 import type { LearnerCriterion, LessonSubmission, MySubmissions } from './types';
 
 export const POLL_MS = 3000;
@@ -26,6 +27,8 @@ export default function LessonSubmit({
   blocked,
   criteria,
   onSaveDraft,
+  findUnconnected,
+  onRemoveAndSave,
   active,
 }: {
   lessonId: string;
@@ -35,8 +38,12 @@ export default function LessonSubmit({
   /** ใช้หา metric ของค่าดิบเท่านั้น */
   criteria: LearnerCriterion[];
   onSaveDraft: () => Promise<boolean>;
+  /** Q183: โหนดที่ต่อ input ไม่ครบ ; Q186: ลบโหนดเหล่านั้นแล้วบันทึก draft */
+  findUnconnected: () => UnconnectedNode[];
+  onRemoveAndSave: (nodeIds: string[]) => Promise<boolean>;
   active: boolean;
 }) {
+  const [loose, setLoose] = useState<UnconnectedNode[]>([]);
   const [data, setData] = useState<MySubmissions | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -69,12 +76,21 @@ export default function LessonSubmit({
     return () => clearInterval(timer);
   }, [active, waiting, reload]);
 
-  const send = async () => {
-    if (!window.confirm('ส่งงานที่อยู่บน canvas ตอนนี้ให้ตรวจ?')) return;
+  const send = () => {
+    const found = findUnconnected();
+    if (found.length > 0) {
+      setLoose(found);
+      return;
+    }
+    if (window.confirm('ส่งงานที่อยู่บน canvas ตอนนี้ให้ตรวจ?')) void handIn(onSaveDraft);
+  };
+
+  const handIn = async (save: () => Promise<boolean>) => {
+    setLoose([]);
     setBusy(true);
     setError('');
     try {
-      if (!(await onSaveDraft())) throw new Error('บันทึกงานไม่สำเร็จ จึงยังไม่ได้ส่ง');
+      if (!(await save())) throw new Error('บันทึกงานไม่สำเร็จ จึงยังไม่ได้ส่ง');
       await submitLesson(lessonId);
       setSelectedId(null);
       reload();
@@ -94,7 +110,7 @@ export default function LessonSubmit({
       <button
         type="button"
         className="lesson-lab-panel-button"
-        onClick={() => void send()}
+        onClick={send}
         disabled={busy || reason !== ''}
         title={reason || undefined}
       >
@@ -102,6 +118,14 @@ export default function LessonSubmit({
         ส่งงาน
       </button>
       {error && <div className="lesson-lab-panel-error" role="alert">{error}</div>}
+      {loose.length > 0 && (
+        <UnconnectedDialog
+          nodes={loose}
+          onRemove={() => void handIn(() => onRemoveAndSave(loose.filter((node) => !node.locked).map((node) => node.id)))}
+          onKeep={() => void handIn(onSaveDraft)}
+          onCancel={() => setLoose([])}
+        />
+      )}
       {loadError && <div className="lesson-lab-panel-error" role="alert">{loadError}</div>}
 
       {shown && (
