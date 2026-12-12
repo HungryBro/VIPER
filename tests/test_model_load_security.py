@@ -101,6 +101,7 @@ def client(monkeypatch, tmp_path):
     upload_dir = tmp_path / "uploads"
     upload_dir.mkdir()
     monkeypatch.setattr("server.main.UPLOAD_DIR", str(upload_dir))
+    monkeypatch.setattr("server.utils_io.UPLOAD_DIR", str(upload_dir))  # Q211: where an uploaded model is looked up
 
     def must_not_load(path):
         raise AssertionError(f"a model outside the allowed folders was loaded: {path}")
@@ -153,7 +154,9 @@ def test_model_path_outside_allowed_folders_is_rejected_with_4xx(client, tmp_pat
         for route, body in detection_requests(str(image), str(dataset), model_path):
             response = client.post(route, json=body)
             assert 400 <= response.status_code < 500, (route, model_path, response.status_code, response.text)
-            assert "models/" in response.json()["detail"], (route, model_path, response.text)
+            # Q211: an uploaded model is now allowed, but only after a safe (weights_only) load refuses this one
+            detail = response.json()["detail"]
+            assert "models/" in detail or detail == yolo_adapter.MODEL_UNSAFE, (route, model_path, response.text)
 
 
 def test_bundled_and_trained_models_are_still_allowed(tmp_path, monkeypatch):

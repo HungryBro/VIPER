@@ -4,6 +4,7 @@ import type { Node, Edge, Connection } from 'reactflow';
 import type { CustomNodeData } from '../types'; 
 import { nodeSpec, type DataKind } from './nodeCatalog';
 import { nodeResult } from './nodeResult';
+import { evaluationModel } from './yoloModel';
 
 export type ValidationResult = {
   isValid: boolean;
@@ -99,6 +100,10 @@ export function validateNodeInput(
       }
       break;
 
+    case 'model-input':
+      if (!node.data?.payload?.model_path) return { isValid: false, message: 'Choose or upload a model first.' };
+      break;
+
     case 'multi-image-input':
       if (!Array.isArray(node.data?.payload?.dataset_images) || node.data.payload.dataset_images.length < 2) {
         return { isValid: false, message: 'Upload at least 2 images for the YOLO dataset.' };
@@ -116,10 +121,9 @@ export function validateNodeInput(
       if (inputMode === 'yolo') {
         const sourceNodes = incomingEdges.map((edge) => nodes.find((candidate) => candidate.id === edge.source));
         const datasetNode = sourceNodes.find((candidate) => candidate?.type === 'yolo-dataset');
-        const trainNode = sourceNodes.find((candidate) => candidate?.type === 'yolo-train');
         const imageNode = sourceNodes.find((candidate) => candidate?.type === 'image-input');
         if (!datasetNode || datasetNode.data?.status !== 'success') return { isValid: false, message: 'Connect a completed YOLO Dataset Builder node.' };
-        if (!trainNode?.data?.payload?.best_model_path) return { isValid: false, message: 'Connect a completed YOLO Train node.' };
+        if (!evaluationModel(sourceNodes)) return { isValid: false, message: 'Connect a completed YOLO Train or a Model Input node.' };
         if (!nodeResult(imageNode)?.image) return { isValid: false, message: 'Connect a Test Image node.' };
       }
       break;
@@ -129,12 +133,11 @@ export function validateNodeInput(
       const sourceNodes = incomingEdges
         .map((edge) => nodes.find((candidate) => candidate.id === edge.source));
       const datasetNode = sourceNodes.find((candidate) => candidate?.type === 'yolo-dataset');
-      const trainNode = sourceNodes.find((candidate) => candidate?.type === 'yolo-train');
       if (!datasetNode?.data?.payload?.dataset_yaml) {
         return { isValid: false, message: 'Connect a completed YOLO Dataset Builder node.' };
       }
-      if (!trainNode?.data?.payload?.best_model_path) {
-        return { isValid: false, message: 'Connect a completed YOLO Train node.' };
+      if (!evaluationModel(sourceNodes)) {
+        return { isValid: false, message: 'Connect a completed YOLO Train or a Model Input node.' };
       }
       break;
     }

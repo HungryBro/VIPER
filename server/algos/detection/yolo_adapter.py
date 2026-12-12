@@ -7,11 +7,14 @@ VIPER can start and be tested on machines that do not have a GPU environment.
 from __future__ import annotations
 
 import json
+import os
+import re
 import uuid
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
+from urllib.parse import urlsplit
 
 import numpy as np
 
@@ -44,6 +47,39 @@ def allowed_model_roots() -> tuple[Path, Path]:
     )
 
 
+# Q211: a model a user uploaded through /api/upload, named by the /static URL it returned.
+_UPLOADED_MODEL = re.compile(r"/static/uploads/[0-9a-f]{32}\.pt")
+MODEL_UNSAFE = "ไฟล์ model นี้เปิดอย่างปลอดภัยไม่ได้ ใช้ได้เฉพาะ checkpoint ของ Ultralytics YOLO"
+
+
+def uploaded_model(value) -> Optional[str]:
+    """The file of a model uploaded through /api/upload that `value` names, else None."""
+    if not isinstance(value, str):
+        return None
+    try:
+        path = urlsplit(value.strip()).path
+    except ValueError:
+        return None
+    if not _UPLOADED_MODEL.fullmatch(path):
+        return None
+    return os.path.realpath(os.path.join(utils_io.UPLOAD_DIR, os.path.basename(path)))
+
+
+def check_safe_checkpoint(path) -> None:
+    """Q211: a model a user supplied is opened with torch.load(weights_only=True) and Ultralytics'
+    list of its own classes first, so a crafted pickle runs no code. ValueError when it cannot be."""
+    from ultralytics.nn.tasks import _SafeLoad, torch_safe_load  # late: heavy
+
+    if not _SafeLoad.SUPPORTED:  # torch_safe_load would then fall back to a full pickle load
+        raise ValueError(MODEL_UNSAFE)
+    try:
+        checkpoint, _ = torch_safe_load(str(path), safe_only=True)
+        if not isinstance(checkpoint, dict) or (checkpoint.get("ema") or checkpoint.get("model")) is None:
+            raise ValueError("not an Ultralytics checkpoint")
+    except Exception as exc:
+        raise ValueError(MODEL_UNSAFE) from exc
+
+
 # One weights file outside the allowed folders that the server has checked itself: a lesson's
 # model file in server/workflow_runner.py. Never set from a request, so the HTTP endpoints
 # keep the folder rule below.
@@ -62,6 +98,18 @@ def allow_model(path: str):
 def _resolve_model(value: str) -> str:
     """Resolve local weights or keep an Ultralytics model alias unchanged."""
     model_value = (value or DEFAULT_MODEL).strip()
+    # Q211/Q212: an uploaded model, or a lesson's model file (require_lesson_asset_access has
+    # checked the caller may read it before any processing handler runs).
+    supplied = uploaded_model(model_value)
+    if supplied is None and utils_io._LESSON_ASSET_FILE_URL.fullmatch(urlsplit(model_value).path):
+        supplied = utils_io.resolve_image_path(urlsplit(model_value).path)
+        if not supplied.endswith(".pt"):
+            raise ValueError("YOLO model must be a .pt file")
+    if supplied is not None:
+        if not os.path.isfile(supplied):
+            raise FileNotFoundError("YOLO model not found")
+        check_safe_checkpoint(supplied)
+        return supplied
     candidate = Path(model_value).expanduser()
     is_path = candidate.is_absolute() or len(candidate.parts) > 1
     if is_path:
@@ -70,14 +118,15 @@ def _resolve_model(value: str) -> str:
         candidate = candidate.resolve()
         # F1: weights load only from the bundled models folder or from this app's own
         # training runs, never from uploads or anywhere else a client can name.
-        if str(candidate) != _checked_model.get() and not any(
-            candidate.is_relative_to(root) for root in allowed_model_roots()
-        ):
+        inside = any(candidate.is_relative_to(root) for root in allowed_model_roots())
+        if str(candidate) != _checked_model.get() and not inside:
             raise ValueError(
                 "YOLO model must be under models/ or a training run in outputs/detection/train"
             )
         if not candidate.is_file():
             raise FileNotFoundError(f"YOLO model not found: {candidate}")
+        if not inside:  # a lesson's model file or an upload: the server did not write it itself
+            check_safe_checkpoint(candidate)
         return str(candidate)
 
     project_model = (PROJECT_ROOT / "models" / "detection" / candidate.name).resolve()

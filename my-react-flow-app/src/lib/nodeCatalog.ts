@@ -74,6 +74,7 @@ export const NODE_CATALOG = [
   // --- Input ---
   { type: 'image-input', label: 'Image Input', group: 'Input', inputs: [], output: 'image', order: 1 },
   { type: 'multi-image-input', label: 'Multi Image Input', group: 'Input', inputs: [], output: 'images', order: 1 },
+  { type: 'model-input', label: 'Model Input', group: 'Input', inputs: [], output: 'model', order: 1 },
 
   // --- Enhancement ---
   { type: 'clahe', label: 'CLAHE', group: 'Enhancement', inputs: ['image'], output: 'image', order: 20 },
@@ -171,7 +172,7 @@ export const REQUIRED_HANDLES: Record<string, readonly string[]> = {
 };
 
 /** Q184, Q187: nodes that need no edge at all (a Classification Evaluation in file mode needs none either). */
-export const MAY_RUN_UNCONNECTED: readonly string[] = ['image-input', 'multi-image-input', 'yolo-train', 'save-image', 'save-json'];
+export const MAY_RUN_UNCONNECTED: readonly string[] = ['image-input', 'multi-image-input', 'model-input', 'yolo-train', 'save-image', 'save-json'];
 
 /** Why a node is not fully connected, else null. The server skips such a node when it grades (workflow_runner.unconnected_reason). */
 export function unconnectedReason(

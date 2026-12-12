@@ -739,3 +739,123 @@ def test_a_matcher_on_both_handles_and_a_detector_on_one_edge_are_connected():
     both = [edge("a", "n", "file1"), edge("b", "n", "file2")]
     assert runner.unconnected_reason(node("n", "flannmatcher"), both) is None
     assert runner.unconnected_reason(node("n", "yolo-detect"), [edge("train", "n")]) is None
+
+
+# ---- Q202–Q216: the Model Input node ----
+
+class _Evil:
+    """A pickle that would create `marker` when unpickled in full."""
+
+    def __init__(self, marker):
+        self.marker = marker
+
+    def __reduce__(self):
+        return os.makedirs, (self.marker,)
+
+
+@pytest.fixture
+def uploads(lab, tmp_path, monkeypatch):
+    folder = os.path.realpath(tmp_path / "outputs" / "uploads")
+    os.makedirs(folder)
+    monkeypatch.setattr(utils_io, "UPLOAD_DIR", folder)
+    return folder
+
+
+def uploaded(folder, data: bytes, name="0" * 32 + ".pt") -> str:
+    Path(folder, name).write_bytes(data)
+    return f"/static/uploads/{name}"
+
+
+def evil_model(path: Path) -> bytes:
+    import torch
+
+    marker = path.parent / "pwned"
+    torch.save({"model": _Evil(str(marker))}, path)
+    return path.read_bytes()
+
+
+def model_input_graph(url, model, consumer="yolo-detect") -> dict:
+    return graph(
+        [image("in", url), node("model", "model-input", model_path=model), node("det", consumer, params={})],
+        [edge("in", "det"), edge("model", "det")],
+    )
+
+
+@pytest.mark.parametrize("source", ["bundled", "upload", "lesson-file"])
+def test_a_model_input_feeds_detect_and_gradcam(lab, uploads, source):
+    url = asset(lab, (SHAPES / "multi_003.jpg").read_bytes())
+    model = {
+        "bundled": lambda: "models/shapes-best.pt",
+        "upload": lambda: uploaded(uploads, BUNDLED.read_bytes()),
+        "lesson-file": lambda: model_asset(lab),
+    }[source]()
+    workflow = model_input_graph(url, model)
+    workflow["nodes"].append(node("cam", "yolo-gradcam", params={}))
+    workflow["edges"] += [edge("in", "cam"), edge("model", "cam")]
+
+    results = run(lab, workflow)
+
+    assert results["det"].metrics["detection_count"] == 3
+    assert results["cam"].metrics["detection_count"] == 3
+    assert results["det"].model_path == results["model"].model_path
+
+
+def test_a_model_input_feeds_detection_evaluation(lab):  # Q205
+    workflow = e2e_template(lab)
+    train = next(item for item in workflow["nodes"] if item["type"] == "yolo-train")
+    train["type"] = "model-input"
+    train["data"]["payload"] = {"model_path": "models/shapes-best.pt"}
+
+    results = run(lab, workflow)
+
+    evaluated = [results[item["id"]] for item in workflow["nodes"] if item["type"].endswith("-evaluation")]
+    assert evaluated and all(output.model_path == str(BUNDLED.resolve()) for output in evaluated)
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["pickle-code", "not-hex", "pth", "missing", "traversal", "training-run", "alias", "hidden-model",
+     "other-lesson", "empty"],
+)
+def test_a_model_input_takes_only_safe_models_the_owner_may_use(lab, uploads, tmp_path, case):  # Q216
+    url = asset(lab, (SHAPES / "multi_003.jpg").read_bytes())
+
+    def other_lesson():
+        other = lab["login"]("a").post(f"/api/courses/{lab['course']}/lessons").json()["id"]
+        lab["login"]("a").patch(f"/api/lessons/{other}", json={"content_md": "content"})
+        key = utils_io.store_bytes(f"lesson_assets/{other}", BUNDLED.read_bytes(), ".pt")
+        with Session(lab["engine"]) as db:
+            row = LessonAsset(lesson_id=other, kind="model", name="best.pt", storage_key=key,
+                              size=1, content_type="application/octet-stream")
+            db.add(row)
+            db.commit()
+            return f"/api/lesson-assets/{row.id}/file"
+
+    value = {
+        "pickle-code": lambda: uploaded(uploads, evil_model(tmp_path / "evil.pt")),
+        "not-hex": lambda: uploaded(uploads, BUNDLED.read_bytes(), "best.pt"),
+        "pth": lambda: uploaded(uploads, BUNDLED.read_bytes(), "0" * 32 + ".pth"),
+        "missing": lambda: "/static/uploads/" + "1" * 32 + ".pt",
+        "traversal": lambda: "/static/uploads/../detection/train/run1/weights/best.pt",
+        "training-run": lambda: training_run()["best_model_path"],
+        "alias": lambda: "yolov8x.pt",
+        "hidden-model": lambda: model_asset(lab, hidden=True),
+        "other-lesson": other_lesson,
+        "empty": lambda: "",
+    }[case]()
+
+    with pytest.raises(
+        runner.WorkflowError, match=f"{runner.MODEL_REFUSED}|{runner.INPUT_REFUSED}|{yolo_adapter.MODEL_UNSAFE}"
+    ):
+        run(lab, model_input_graph(url, value))
+    assert not (tmp_path / "pwned").exists()
+
+
+def test_an_uploaded_model_is_opened_safely_by_the_http_routes_too(uploads, tmp_path):  # Q211/Q212
+    good = uploaded(uploads, BUNDLED.read_bytes())
+    bad = uploaded(uploads, evil_model(tmp_path / "evil.pt"), "f" * 32 + ".pt")
+
+    assert yolo_adapter._resolve_model(good) == os.path.join(uploads, "0" * 32 + ".pt")
+    with pytest.raises(ValueError, match=yolo_adapter.MODEL_UNSAFE):
+        yolo_adapter._resolve_model(bad)
+    assert not (tmp_path / "pwned").exists()

@@ -20,3 +20,10 @@ export function resolveYoloModel(nodeId: string, nodes: Node<CustomNodeData>[], 
   }
   return { path: modelPath(manualPath) || DEFAULT_YOLO_MODEL, source: undefined };
 }
+
+// Q205: an Evaluation's model is the connected YOLO Train's, else a connected Model Input's (workflow_runner._trained_model)
+export function evaluationModel(parents: (Node<CustomNodeData> | undefined)[]): string | undefined {
+  const train = parents.find((node) => node?.type === 'yolo-train');
+  if (train) return modelPath(train.data.payload?.best_model_path);
+  return modelPath(parents.find((node) => node?.type === 'model-input')?.data.payload?.model_path);
+}

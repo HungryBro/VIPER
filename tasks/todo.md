@@ -732,10 +732,24 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
   - fingerprint รวมตำแหน่งโหนดใน answer_workflow: บันทึกเฉลยที่แค่ย้ายโหนดก็รันใหม่
 - ยังไม่ได้ตรวจ: เทรนจริง (เทสต์จำลอง), PostgreSQL จริง (ALTER ตรวจด้วย SQLite), เบราว์เซอร์กับ server จริง, รันเฉลยพร้อมกับงานของผู้ใช้อื่นหลาย thread
 
-### [ ] T8b ผู้เรียนเลือก model จากไฟล์ของบท
+### [x] T8b ผู้เรียนเลือก model จากไฟล์ของบท
 - เกณฑ์รับ
-  - [ ] ถ้า activity ใช้ model จากไฟล์ของบท ผู้เรียนเลือกได้ในโหนด Detect/Grad-CAM/Evaluation (runner รองรับฝั่ง server แล้วใน `_allowed_model` เหลือ UI ของโหนด และ endpoint ประมวลผลของหน้าเว็บที่รับเฉพาะ `models/` กับงานเทรน)
+  - [x] ถ้า activity ใช้ model จากไฟล์ของบท ผู้เรียนเลือกได้ในโหนด Detect/Grad-CAM/Evaluation (ทำผ่านโหนด Model Input ด้านล่าง)
 - ขึ้นกับ: T8 · ขนาด: S
+
+### [x] T8c โหนด Model Input (Q202–Q216)
+- เกณฑ์รับ
+  - [x] โหนด `model-input` หมวด Input ไม่มี input ส่ง output ชนิด model เข้า Detect, Grad-CAM, Detection/Classification Evaluation ทั้งใน Lab ปกติและในบท
+  - [x] แหล่ง model: `models/`, `.pt` ที่อัปโหลดผ่าน `/api/upload` (`/static/uploads/<hex32>.pt`), ไฟล์ `.pt` ของบทที่ผู้ใช้มีสิทธิ์อ่าน ; ไฟล์ที่ผู้ใช้ส่งมาเปิดด้วย `torch_safe_load(safe_only=True)` ก่อนใช้ทุกครั้ง
+  - [x] ผู้สอนอัปโหลด `.pt` เป็นไฟล์ของบทได้ (ตรวจแบบเดียวกันตอนอัปโหลด) ; ไม่แก้ `/api/upload` และ `checked_upload_extension`
+  - [x] เทสต์: pickle ที่มีโค้ดถูกปฏิเสธและโค้ดไม่รัน, path นอก/`..`/alias/`.pth`, asset บทอื่น/ซ่อน, งานเทรนของคนอื่น
+- ข้อตัดสินใจ
+  - ผู้เรียนใช้ model ที่อัปโหลดเองตอนส่งงานได้ (Q213) ผู้สอนคุมผ่านเกณฑ์
+  - ไม่แก้ Official Template (Q215)
+  - ข้อตัดสินใจ (Q217): เจ้าของไฟล์ใน uploads/ เก็บเป็น backlog (uuid 128 บิต เดาไม่ได้)
+- ยังไม่ได้ตรวจ
+  - ไฟล์ใน `uploads/` ไม่มีเจ้าของ: ใครรู้ uuid ก็ใช้ model ของคนอื่นได้ ถ้าต้องกันต้องเพิ่มตารางเจ้าของไฟล์
+  - ยังไม่ได้ลองกับ server จริง/เบราว์เซอร์จริง (ทดสอบด้วย pytest และ ui_checks แบบ mock)
 
 ### [x] T9a ★ คิวตรวจและ submissions
 - เกณฑ์รับ

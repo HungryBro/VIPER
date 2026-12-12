@@ -58,6 +58,19 @@ def answer_asset_ids(answer: dict) -> set[int]:
     return {_asset_id_in(value) for value in _strings_in([answer, boxed])} - {None}
 
 
+def _checked_lesson_model(contents: bytes) -> tuple[str, str, str]:
+    """Q214: a lesson's own YOLO model (.pt), kept only when it opens without running pickled code."""
+    from ..algos.detection import yolo_adapter  # late: ultralytics is heavy
+
+    if not contents.startswith(utils_io._ZIP_MAGIC):  # a current torch checkpoint is a zip
+        raise UploadRejected(yolo_adapter.MODEL_UNSAFE)
+    with tempfile.NamedTemporaryFile(suffix=".pt") as part:
+        part.write(contents)
+        part.flush()
+        yolo_adapter.check_safe_checkpoint(part.name)  # ValueError(MODEL_UNSAFE)
+    return "model", ".pt", "application/octet-stream"
+
+
 def _not_found() -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
 
@@ -158,11 +171,14 @@ def upload_lesson_asset(
     _require_lesson_manager(db, lesson_id, user)
     contents = _read_upload(file)
     try:
-        kind, ext, content_type = checked_lesson_asset(file.filename, contents)
-    except UploadRejected as exc:
+        if os.path.splitext(file.filename or "")[1].lower() == ".pt":
+            kind, ext, content_type = _checked_lesson_model(contents)
+        else:
+            kind, ext, content_type = checked_lesson_asset(file.filename, contents)
+    except (UploadRejected, ValueError) as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     # lesson_asset_limit let any zip through to the dataset limit; documents have the lower one.
-    if kind != "dataset" and len(contents) > utils_io.MAX_LESSON_FILE_BYTES:
+    if kind not in ("dataset", "model") and len(contents) > utils_io.MAX_LESSON_FILE_BYTES:
         raise _too_large(utils_io.MAX_LESSON_FILE_BYTES)
 
     # Locked and checked again: the lesson may have been deleted while the file was read.

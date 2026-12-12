@@ -9,6 +9,7 @@ import type { CustomNodeData } from '../types';
 
 import ImageInputNode from '../components/nodes/ImageInputNode';
 import MultiImageInputNode from '../components/nodes/MultiImageInputNode';
+import ModelInputNode from '../components/nodes/ModelInputNode';
 import SiftNode from '../components/nodes/SiftNode';
 import SurfNode from '../components/nodes/SurfNode';
 import OrbNode from '../components/nodes/OrbNode';
@@ -37,7 +38,7 @@ import DeepLabNode from '../components/nodes/DEEP';
 import MaskRCNNNode from '../components/nodes/MASK';
 import UNetNode from '../components/nodes/UNET';
 
-import { runImageInput, runMultiImageInput } from './runners/input';
+import { runImageInput, runModelInput, runMultiImageInput } from './runners/input';
 import { runFeature } from './runners/features';
 import { runQuality } from './runners/quality';
 import { runMatcher } from './runners/matching';
@@ -62,6 +63,7 @@ type NodeImpl = {
 const IMPLEMENTATIONS: Record<NodeType, NodeImpl> = {
   'image-input': { component: ImageInputNode, run: runImageInput },
   'multi-image-input': { component: MultiImageInputNode, run: runMultiImageInput },
+  'model-input': { component: ModelInputNode, run: runModelInput },
 
   clahe: { component: CLAHENode, run: runEnhancement },
   msrcr: { component: MSRCRNode, run: runEnhancement },

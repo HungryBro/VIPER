@@ -1677,6 +1677,25 @@ with sync_playwright() as p:
     ok("จุดตรวจ3-4 path อื่นคงไว้และแจ้งผู้สอน", notice.count() == 1 and "mine.png" in notice.inner_text() and on_canvas() == 1, f"notice={notice.count()}")
     ok("จุดตรวจ3-4 no errors", not [e for e in errs if "Failed to load resource" not in e and "Image load failed" not in e], str(errs[:3]))
 
+    # Q202–Q215: Model Input ในโหมดเฉลยอัปโหลด .pt เป็นไฟล์ของบท แล้ว Detect ใช้ model จากสาย
+    pg, errs = page_for(user("user", True))
+    pg.add_init_script("window.__assets = []; window.__nextAssetId = 301;")
+    seed_m = {"version": 1, "edges": [{"id": "md", "source": "mi", "sourceHandle": "model", "target": "d"}],
+              "nodes": [node("mi", "model-input", 0, {}), node("d", "yolo-detect", 400, {})]}
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    pg.evaluate("(wf) => { sessionStorage.setItem('answerWf', JSON.stringify(wf)); }", seed_m)
+    pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first.click(); pg.wait_for_timeout(1200)
+    model_node = pg.locator('.react-flow__node[data-id="mi"]')
+    model_node.locator('input[type="file"]').set_input_files(files=[{"name": "best.pt", "mimeType": "application/octet-stream", "buffer": b"PK"}]); pg.wait_for_timeout(600)
+    detect_text = pg.locator('.react-flow__node[data-id="d"]').inner_text()
+    ok("Q214 Model Input โหมดเฉลยอัปโหลด .pt เป็นไฟล์ของบท", pg.evaluate("window.__assets.map((a) => a.name)") == ["best.pt"])
+    ok("Q204 Detect ใช้ model จาก Model Input (อ่านอย่างเดียว)", "From: model-input" in detect_text, detect_text[:200])
+    pg.get_by_role("button", name="เก็บเฉลย").click(); pg.wait_for_timeout(500)
+    pg.get_by_role("button", name="เก็บและใช้เลย").click(); pg.wait_for_timeout(400)
+    got = {n["id"]: n["data"]["payload"] for n in answer_from_workflow(pg.evaluate("window.__savedAnswer"))["nodes"]}
+    ok("Q203 เฉลยเก็บ model_path ของ Model Input", got["mi"].get("model_path") == "/api/lesson-assets/301/file", str(got["mi"]))
+    ok("Q203 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
+
     # จุดตรวจ 3 ข้อ 8: ปุ่มไอคอน Settings ของทุกโหนดมีชื่อ
     nodes_dir = __import__("pathlib").Path(_os_root, "my-react-flow-app/src/components/nodes")
     unnamed = [f.name for f in nodes_dir.glob("*.tsx") for head in f.read_text().split("<SettingsSlidersIcon")[:-1]

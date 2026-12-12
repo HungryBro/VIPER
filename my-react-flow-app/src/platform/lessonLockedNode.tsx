@@ -10,7 +10,7 @@ import type { NodeProps, NodeTypes } from 'reactflow';
 import type { CustomNodeData } from '../types';
 import './styles/LessonLockedNode.css';
 
-const INPUT_TYPES = new Set(['image-input', 'multi-image-input']);
+const INPUT_TYPES = new Set(['image-input', 'multi-image-input', 'model-input']);
 const LOCKED_TITLE = 'โหนดนี้ผู้สอนล็อกไว้ แก้ค่าไม่ได้';
 
 function applyLock(root: HTMLElement, isInput: boolean) {

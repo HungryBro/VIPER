@@ -530,3 +530,23 @@ def test_an_oversized_upload_never_reaches_the_handler(env, monkeypatch):
 
     assert response.status_code == 413
     assert stored_files(env) == [] and row_count(env) == 0
+
+
+def test_a_safe_yolo_model_may_be_a_lesson_file(env):  # Q214
+    data = open(os.path.join(os.path.dirname(__file__), "..", "models", "shapes-best.pt"), "rb").read()
+    response = upload(env, data, "best.pt")
+
+    assert response.status_code == 201, response.text
+    assert response.json()["kind"] == "model"
+    [path] = stored_files(env)
+    assert path.endswith(".pt")
+
+
+def test_a_model_that_would_run_code_is_refused(env, tmp_path):  # Q214
+    from test_workflow_runner import evil_model
+
+    response = upload(env, evil_model(tmp_path / "evil.pt"), "best.pt")
+
+    assert response.status_code == 422, response.text
+    assert row_count(env) == 0 and stored_files(env) == []
+    assert not (tmp_path / "pwned").exists()

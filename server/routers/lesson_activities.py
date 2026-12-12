@@ -140,6 +140,7 @@ SETTING_KEYS = ("params",)
 INPUT_KEYS = {
     "image-input": ("name", "url", "path", "width", "height"),
     "multi-image-input": ("dataset_images",),
+    "model-input": ("name", "model_path"),
     "yolo-dataset": ("annotations_by_image", "class_names"),
     "classification-evaluation": ("evaluation_input_mode", "evaluation_input", "evaluation_input_name"),
 }

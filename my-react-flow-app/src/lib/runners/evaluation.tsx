@@ -4,12 +4,17 @@ import type { CustomNodeData } from '../../types';
 import { runClassificationEvaluation, runDetectionEvaluation, runYOLOClassificationEvaluation } from '../api';
 import { type RFNode, type SetNodes } from './utils';
 import { nodeResult } from '../nodeResult';
+import { evaluationModel } from '../yoloModel';
 
 
 function isClassificationInput(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const input = value as Record<string, unknown>;
   return Array.isArray(input.y_true) && Array.isArray(input.y_pred);
+}
+
+function parentsOf(node: RFNode, nodes: RFNode[], edges: Edge[]) {
+  return edges.filter((edge) => edge.target === node.id).map((edge) => nodes.find((candidate) => candidate.id === edge.source));
 }
 
 function connectedNode(node: RFNode, nodes: RFNode[], edges: Edge[], type: string) {
@@ -55,10 +60,9 @@ export async function runClassificationEvaluationNode(
       response = await runClassificationEvaluation(input, signal);
     } else {
       const datasetNode = connectedNode(node, nodes, edges, 'yolo-dataset');
-      const trainNode = connectedNode(node, nodes, edges, 'yolo-train');
+      const modelPath = evaluationModel(parentsOf(node, nodes, edges));
       const imageNode = connectedNode(node, nodes, edges, 'image-input');
       const datasetPayload = datasetNode?.data?.payload || {};
-      const trainPayload = trainNode?.data?.payload || {};
       const path = nodeResult(imageNode)?.image;
       const annotations = path ? imageAnnotations(datasetPayload, path) : undefined;
       const names = classNames(datasetPayload.class_names);
@@ -66,14 +70,14 @@ export async function runClassificationEvaluationNode(
       // the generated YAML file, so use the completed-node state rather than
       // requiring a transient dataset_yaml value from the previous run.
       if (!datasetNode || datasetNode.data?.status !== 'success') return fail('Connect a completed YOLO Dataset Builder node.');
-      if (!trainPayload.best_model_path) return fail('Connect a completed YOLO Train node.');
+      if (!modelPath) return fail('Connect a completed YOLO Train or a Model Input node.');
       if (!path) return fail('Connect a Test Image with an uploaded image.');
       if (!names.length || !annotations?.length) return fail('Use a Test Image that belongs to the connected labelled YOLO Dataset Builder.');
       const raw = { ...(node.data?.payload?.params || {}) };
       const params = Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, Number(value)]));
       response = await runYOLOClassificationEvaluation({
         image_path: path,
-        model_path: trainPayload.best_model_path,
+        model_path: modelPath,
         class_names: names,
         annotations,
         ...params,
@@ -103,9 +107,9 @@ function connectedOutput(node: RFNode, nodes: RFNode[], edges: Edge[], sourceTyp
 export async function runDetectionEvaluationNode(node: RFNode, setNodes: SetNodes, nodes: RFNode[], edges: Edge[], signal?: AbortSignal) {
   const fail = (message: string) => failNode(node, setNodes, message);
   const datasetYaml = connectedOutput(node, nodes, edges, 'yolo-dataset', 'dataset_yaml');
-  const modelPath = connectedOutput(node, nodes, edges, 'yolo-train', 'best_model_path');
+  const modelPath = evaluationModel(parentsOf(node, nodes, edges));
   if (!datasetYaml) return fail('Connect a completed YOLO Dataset Builder node.');
-  if (!modelPath) return fail('Connect a completed YOLO Train node.');
+  if (!modelPath) return fail('Connect a completed YOLO Train or a Model Input node.');
   const rawParams = { ...(node.data?.payload?.params || {}) };
   const params = { confidence_threshold: Number(rawParams.confidence_threshold), iou_threshold: Number(rawParams.iou_threshold), nms_iou_threshold: Number(rawParams.nms_iou_threshold), image_size: Number(rawParams.image_size) };
   try {

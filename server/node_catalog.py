@@ -5,7 +5,7 @@ fails when the two differ.
 """
 
 _GROUPS: dict[str, tuple[str, ...]] = {
-    "Input": ("image-input", "multi-image-input"),
+    "Input": ("image-input", "multi-image-input", "model-input"),
     "Feature Extraction": ("sift", "surf", "orb"),
     "Matching": ("bfmatcher", "flannmatcher"),
     "Object Alignment": ("homography-align", "affine-align"),
@@ -31,7 +31,7 @@ REQUIRED_HANDLES: dict[str, tuple[str, ...]] = {
 }
 # Q194: the names nodeCatalog.ts gives the lesson's node types, which is all a learner is told of a node.
 NODE_LABELS: dict[str, str] = {
-    "image-input": "Image Input", "multi-image-input": "Multi Image Input",
+    "image-input": "Image Input", "multi-image-input": "Multi Image Input", "model-input": "Model Input",
     "sift": "SIFT", "surf": "SURF", "orb": "ORB",
     "bfmatcher": "BFMatcher", "flannmatcher": "FLANN Matcher",
     "homography-align": "Homography Align", "affine-align": "Affine Align",
@@ -42,4 +42,4 @@ NODE_LABELS: dict[str, str] = {
     "brisque": "BRISQUE", "psnr": "PSNR", "ssim": "SSIM",
     "save-image": "Save Image", "save-json": "Save JSON",
 }
-MAY_RUN_UNCONNECTED = frozenset({"image-input", "multi-image-input", "yolo-train", "save-image", "save-json"})
+MAY_RUN_UNCONNECTED = frozenset({"image-input", "multi-image-input", "model-input", "yolo-train", "save-image", "save-json"})

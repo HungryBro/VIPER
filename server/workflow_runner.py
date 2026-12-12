@@ -503,11 +503,17 @@ def _yolo_train(run: _Run, node: dict) -> NodeOutput:
 
 
 def _allowed_model(resolve_input: Callable[[str], str], value) -> str:
-    """A model named in a payload: a model file of the lesson that its owner may open, or one
-    bundled under models/. Any other path or alias (which would be downloaded) is refused."""
+    """A model named in a payload: a model file of the lesson that its owner may open, a model
+    uploaded through /api/upload (Q211), or one bundled under models/. Any other path or alias
+    (which would be downloaded) is refused. yolo_adapter opens the first two safely before use."""
     if not isinstance(value, str):
         raise NodeError(MODEL_REFUSED)
     value = value.strip()
+    uploaded = yolo_adapter.uploaded_model(value)
+    if uploaded is not None:
+        if not os.path.isfile(uploaded):
+            raise NodeError(MODEL_REFUSED)
+        return uploaded
     if _asset_id_in(value) is not None:
         path = resolve_input(value)
         if not path.endswith(".pt"):  # uploads never are: only the server stores a model
@@ -545,6 +551,14 @@ def _yolo_model(run: _Run, node: dict, manual) -> str:
         if named:
             return _allowed_model(run.resolve_input, named)
     return _allowed_model(run.resolve_input, _text(manual) or yolo_adapter.DEFAULT_MODEL)
+
+
+def _model_input(run: _Run, node: dict) -> NodeOutput:
+    """Q203: the model a Model Input node names, from the sources _allowed_model takes."""
+    model = _allowed_model(run.resolve_input, _text(_payload(node).get("model_path")))
+    with yolo_adapter.allow_model(model):
+        yolo_adapter._resolve_model(model)  # a supplied file is opened safely here, once, before any node uses it
+    return NodeOutput(node["type"], model_path=model)
 
 
 def _number(value) -> float:
@@ -630,8 +644,14 @@ def _scores(metrics: dict) -> dict:
 
 
 def _trained_model(run: _Run, node: dict) -> str:
-    train = run.parent_of_type(node["id"], "yolo-train", "ต้องต่อโหนด YOLO Train")
-    return run.results[train["id"]].model_path
+    """Q205: the model of the connected YOLO Train, else of a connected Model Input."""
+    parents = run.parents(node["id"])
+    source = next((p for p in parents if p["type"] == "yolo-train"), None) or next(
+        (p for p in parents if p["type"] == "model-input"), None
+    )
+    if source is None:
+        raise NodeError("ต้องต่อโหนด YOLO Train หรือ Model Input")
+    return run.results[source["id"]].model_path
 
 
 def _detection_evaluation(run: _Run, node: dict) -> NodeOutput:
@@ -712,6 +732,7 @@ _ADAPTERS: dict[str, Callable[[_Run, dict], NodeOutput]] = {
     "psnr": _psnr,
     "ssim": _ssim,
     "multi-image-input": _multi_image_input,
+    "model-input": _model_input,
     "yolo-dataset": _yolo_dataset,
     "yolo-train": _yolo_train,
     "yolo-detect": _yolo_detect,
@@ -727,7 +748,7 @@ NO_IMAGE_TYPES = frozenset(
     | MATCHER_TYPES
     | SKIPPED_TYPES
     | {
-        "multi-image-input", "otsu", "snake", "brisque", "psnr", "ssim",
+        "multi-image-input", "model-input", "otsu", "snake", "brisque", "psnr", "ssim",
         "yolo-dataset", "yolo-train", "detection-evaluation", "classification-evaluation",
     }
 )
