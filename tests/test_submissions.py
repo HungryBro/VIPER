@@ -813,3 +813,24 @@ def test_a_model_name_too_long_for_a_file_is_the_learners_and_scores_0(lab, queu
 
     assert (body["status"], body["total_pct"]) == ("done", 0), body
     assert body["criteria"][0]["reason"] == f"โหนด yolo-detect (det): {runner.MODEL_REFUSED}"
+
+
+# ---- an archived course (T6) ----
+
+def test_an_archived_course_keeps_its_lab_open_but_takes_no_work(lab, queued_reference_runs, queued_gradings):
+    setup(lab, queued_reference_runs)
+    set_course(lab["engine"], lab["course"], status="archived")
+    learner = lab["login"]("learner")
+    assert learner.get("/api/auth/me").json()["id"] == lab["users"]["learner"].id
+
+    assert learner.get(base(lab)).status_code == 200
+    saved = save_draft(lab, [node("mine", "otsu")], [edge("img", "mine")])
+    picture = next(n for n in saved["nodes"] if n["id"] == "img")["data"]["payload"]["url"]
+    ran = learner.post("/api/classify/otsu", json={"image_path": picture})
+    assert ran.status_code == 200, ran.text
+
+    response = submit(lab)
+    assert (response.status_code, response.json()["detail"]) == (409, "คอร์สนี้เก็บถาวรแล้ว ส่งงานไม่ได้")
+    with Session(lab["engine"]) as db:
+        assert db.scalar(select(Submission)) is None
+    assert queued_gradings == []
