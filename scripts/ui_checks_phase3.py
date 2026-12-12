@@ -355,6 +355,18 @@ with sync_playwright() as p:
     ok("T3b-2 แท็บปกติยังมีปุ่มเก็บ Template", pg.locator('[aria-label="เก็บ Template"]').count() == 1 and pg.locator('[aria-label="เก็บเฉลย"]').count() == 0)
     ok("T3b-2 Lab no errors", not errs, str(errs[:2]))
 
+    # ---- Q201: แท็บ Lab ใน localStorage ไม่ค้างไปให้บัญชีอื่น (เข้าระบบใหม่โดยไม่ผ่าน logout) ----
+    pg.goto(BASE+"/lab"); pg.wait_for_timeout(900)
+    stored = pg.evaluate("localStorage.getItem('n2n_app_tabs') || ''")
+    ok("Q201 บัญชีเดิม reload แล้วแท็บยังอยู่ครบ", pg.get_by_text("เฉลย: บทที่ 1").count() > 0 and "เฉลย: บทที่ 1" in stored and '"mode":"answer"' in stored, stored[:300])
+    learner = {**user("user"), "id": 7, "email": "learner@example.com"}
+    pg.unroute("**/api/**")
+    pg.route("**/api/**", lambda r, q: r.fulfill(json=learner) if q.url.split('?')[0].endswith('/api/auth/me') else r.fulfill(json=[]))
+    pg.goto(BASE+"/lab"); pg.wait_for_timeout(900)
+    stored = pg.evaluate("localStorage.getItem('n2n_app_tabs') || ''")
+    ok("Q201 บัญชีอื่นไม่เห็นแท็บเฉลยของผู้สอน", pg.get_by_text("เฉลย:").count() == 0 and pg.get_by_text("บท: ").count() == 0)
+    ok("Q201 localStorage ไม่มี workflow ของเฉลยแล้ว", "เฉลย" not in stored and '"mode":"answer"' not in stored and "l1" not in stored and pg.evaluate("localStorage.getItem('n2n_tabs_owner')") == "7", stored[:300])
+
     pg, errs = page_for(user("user", True))
     mine = [
         {"id": 101, "owner_id": 4, "owner": {"id": 4, "display_name": "U", "avatar_url": None}, "name": "เฉลย A",

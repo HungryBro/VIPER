@@ -64,6 +64,8 @@ function LabHost() {
       </div>
       <div className="viper-lab-body">
         <LabPage
+          // Q201: another account gets a new LabPage, so no tab of the last one stays in memory to be saved again
+          key={user.id}
           active={onLab}
           platformMenu={shortScreen ? { open: platformHeaderOpen, toggle: () => setPlatformHeaderOpen((open) => !open) } : undefined}
         />

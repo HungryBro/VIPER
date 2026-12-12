@@ -9,7 +9,7 @@ import {
 } from 'react';
 
 import { apiFetch } from '../lib/http';
-import { clearLabStorage } from '../lib/labStorage';
+import { claimLabStorage, clearLabStorage } from '../lib/labStorage';
 
 
 export type AuthUser = {
@@ -60,7 +60,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setError(await responseDetail(response));
         return;
       }
-      setUser(await response.json());
+      const found: AuthUser = await response.json();
+      claimLabStorage(found.id); // before LabPage mounts and reads the tabs (Q201)
+      setUser(found);
       setError(null);
     } catch {
       setUser(null);
