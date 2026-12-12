@@ -32,7 +32,7 @@ from .algos.feature import orb_adapter, sift_adapter
 from .algos.ObjectAlignment import AffineTransformEstimation, homography_alignment_adapter
 from .algos.quality import brisque_adapter, psnr_adapter, ssim_adapter
 from .models import LessonAsset, TrainingJob, User
-from .node_catalog import MAY_RUN_UNCONNECTED, REQUIRED_HANDLES
+from .node_catalog import MAY_RUN_UNCONNECTED, NODE_LABELS, REQUIRED_HANDLES
 from .routers import alignment, classification, detection, evaluation, matching, quality
 from .routers.lesson_assets import _asset_id_in, can_read_asset
 
@@ -75,6 +75,7 @@ class NodeFailure:
     cause: str
     safe: bool  # a NodeError: any other cause is a library's, and may say anything
     unconnected: bool = False  # Q184: not fully connected, so not run and never scored
+    kind: str = ""  # Q194: the node's label in the catalog, all a learner is told of which node
 
 
 @dataclass
@@ -249,7 +250,7 @@ def _params(node: dict) -> dict:
 
 def _require_image_source(parent: dict) -> None:
     if parent["type"] in NO_IMAGE_TYPES:
-        raise NodeError(f"input ต้องเป็นภาพ ไม่ใช่ผลของโหนด {_node_name(parent)}")
+        raise NodeError(f"input ต้องเป็นภาพ ไม่ใช่ผลของโหนด {_kind(parent)}")  # Q194: a learner reads it
 
 
 def _image_input(run: _Run, node: dict) -> NodeOutput:
@@ -738,6 +739,10 @@ def _node_name(node: dict) -> str:
     return f"{label if isinstance(label, str) and label else node['type']} ({node['id']})"
 
 
+def _kind(node: dict) -> str:
+    return NODE_LABELS.get(node["type"], node["type"])
+
+
 def unconnected_reason(node: dict, edges: list) -> Optional[str]:
     """Q184: why a node is not fully connected (nodeCatalog.ts unconnectedReason), else None."""
     kind = node["type"]
@@ -828,7 +833,7 @@ def run_graph(
             continue
         loose = unconnected_reason(node, edges) if failures is not None else None
         if loose:
-            failures[node_id] = NodeFailure(_node_name(node), loose, True, unconnected=True)
+            failures[node_id] = NodeFailure(_node_name(node), loose, True, unconnected=True, kind=_kind(node))
             continue
         lost = next((failures[parent] for parent in graph[node_id] if parent in failures), None) if failures else None
         # YOLO Train takes nothing from its parents here: the model is the finished job's.
@@ -844,7 +849,7 @@ def run_graph(
                 if isinstance(exc, (MemoryError, OSError)):
                     raise  # Q180: the server's trouble, not a mark: the work can be handed in again
                 failures[node_id] = NodeFailure(
-                    _node_name(node), _without_server_paths(str(exc)), isinstance(exc, NodeError)
+                    _node_name(node), _without_server_paths(str(exc)), isinstance(exc, NodeError), kind=_kind(node)
                 )
                 continue
             error = WorkflowError(f"โหนด {_node_name(node)}: {_without_server_paths(str(exc))}")

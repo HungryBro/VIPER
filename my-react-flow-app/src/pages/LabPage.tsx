@@ -31,7 +31,6 @@ import { LessonLabReactContext } from '../platform/lessonLabContext';
 import type { ImportTarget, ImportedWorkflow } from '../platform/ImportWorkflowPanel';
 import type { WorkflowTab, NodeStatus } from '../types';
 import type { NextHint } from '../platform/types';
-import { answerNodes } from '../platform/criteria';
 import type { UnconnectedNode } from '../platform/UnconnectedDialog';
 
 const COMPACT_MOBILE_QUERY = '(max-width: 767px), (max-height: 560px) and (pointer: coarse)';
@@ -618,15 +617,22 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
   }, [activeLessonDraftState, saveDraftNow]);
 
   // Q183: โหนดบน canvas ที่ต่อ input ไม่ครบ (server ข้ามโหนดเหล่านี้ตอนตรวจ)
+  // Q193: ชื่อชนิดเท่านั้น ชนิดเดียวกันรวมเป็นบรรทัดเดียว ไม่มี #n ซึ่งชวนสับสนกับเลขของเกณฑ์
   const findUnconnected = useCallback((): UnconnectedNode[] => {
     const snapshot = canvasRef.current?.getSnapshot();
     if (!snapshot) return [];
-    const byPlace = [...snapshot.nodes].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x);
-    const names = new Map(answerNodes(byPlace, byPlace.map((n) => n.id)).map((n) => [n.id, n.name]));
-    return byPlace
-      .filter((n) => unconnectedReason(n, snapshot.edges) !== null)
-      .map((n) => ({ id: n.id, name: names.get(n.id) ?? n.id, locked: n.deletable === false || n.data?.lesson_state === 'locked' }));
+    const groups = new Map<string, UnconnectedNode>();
+    for (const n of snapshot.nodes) {
+      if (unconnectedReason(n, snapshot.edges) === null) continue;
+      const locked = n.deletable === false || n.data?.lesson_state === 'locked';
+      const key = `${n.type}|${locked}`;
+      const group = groups.get(key) ?? { ids: [], name: nodeSpec(n.type)?.label ?? n.type ?? '', locked };
+      group.ids.push(n.id);
+      groups.set(key, group);
+    }
+    return [...groups.values()];
   }, []);
+  const highlightNodes = useCallback((nodeIds: string[]) => canvasRef.current?.selectNodes(nodeIds), []);
 
   // Q186: ลบทางเดียวกับปุ่ม Delete (undo ได้) แล้วบันทึก draft จากผลที่ลบแล้ว
   const removeAndSaveForSubmit = useCallback((nodeIds: string[]) => {
@@ -976,7 +982,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
             </div>
             {/* แผงโจทย์เป็นคอลัมน์ข้าง canvas (จอแคบเป็นแถบลอยด้านล่าง) ไม่ทับโหนด */}
             {hasLessonPanel && activeLessonContext && (
-              <LessonLabPanel context={activeLessonContext} draftStatus={draftStatus} onHintOpened={handleHintOpened} onResolveStale={resolveStaleDraft} onSaveDraft={saveDraftForSubmit} findUnconnected={findUnconnected} onRemoveAndSave={removeAndSaveForSubmit} active={active} />
+              <LessonLabPanel context={activeLessonContext} draftStatus={draftStatus} onHintOpened={handleHintOpened} onResolveStale={resolveStaleDraft} onSaveDraft={saveDraftForSubmit} findUnconnected={findUnconnected} onHighlight={highlightNodes} onRemoveAndSave={removeAndSaveForSubmit} active={active} />
             )}
           </ReactFlowProvider>
         </LessonLabReactContext.Provider>

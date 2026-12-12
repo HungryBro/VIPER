@@ -28,6 +28,7 @@ export default function LessonSubmit({
   criteria,
   onSaveDraft,
   findUnconnected,
+  onHighlight,
   onRemoveAndSave,
   active,
 }: {
@@ -40,10 +41,17 @@ export default function LessonSubmit({
   onSaveDraft: () => Promise<boolean>;
   /** Q183: โหนดที่ต่อ input ไม่ครบ ; Q186: ลบโหนดเหล่านั้นแล้วบันทึก draft */
   findUnconnected: () => UnconnectedNode[];
+  /** Q193: เลือกโหนดบน canvas ให้เห็นระหว่างที่กล่องเตือนเปิด ; [] = เอาออก */
+  onHighlight: (nodeIds: string[]) => void;
   onRemoveAndSave: (nodeIds: string[]) => Promise<boolean>;
   active: boolean;
 }) {
   const [loose, setLoose] = useState<UnconnectedNode[]>([]);
+  useEffect(() => {
+    if (loose.length === 0) return;
+    onHighlight(loose.flatMap((group) => group.ids));
+    return () => onHighlight([]);
+  }, [loose, onHighlight]);
   const [data, setData] = useState<MySubmissions | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -121,7 +129,7 @@ export default function LessonSubmit({
       {loose.length > 0 && (
         <UnconnectedDialog
           nodes={loose}
-          onRemove={() => void handIn(() => onRemoveAndSave(loose.filter((node) => !node.locked).map((node) => node.id)))}
+          onRemove={() => void handIn(() => onRemoveAndSave(loose.filter((group) => !group.locked).flatMap((group) => group.ids)))}
           onKeep={() => void handIn(onSaveDraft)}
           onCancel={() => setLoose([])}
         />

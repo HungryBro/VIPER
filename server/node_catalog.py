@@ -29,4 +29,17 @@ REQUIRED_HANDLES: dict[str, tuple[str, ...]] = {
     "psnr": ("input1", "input2"),
     "ssim": ("input1", "input2"),
 }
+# Q194: the names nodeCatalog.ts gives the lesson's node types, which is all a learner is told of a node.
+NODE_LABELS: dict[str, str] = {
+    "image-input": "Image Input", "multi-image-input": "Multi Image Input",
+    "sift": "SIFT", "surf": "SURF", "orb": "ORB",
+    "bfmatcher": "BFMatcher", "flannmatcher": "FLANN Matcher",
+    "homography-align": "Homography Align", "affine-align": "Affine Align",
+    "otsu": "Otsu's Threshold", "snake": "Snake (Active Contour)",
+    "classification-evaluation": "Classification Evaluation", "detection-evaluation": "Detection Evaluation",
+    "yolo-dataset": "YOLO Dataset Builder", "yolo-train": "YOLO Train",
+    "yolo-detect": "YOLO Detect / Test", "yolo-gradcam": "YOLO Grad-CAM",
+    "brisque": "BRISQUE", "psnr": "PSNR", "ssim": "SSIM",
+    "save-image": "Save Image", "save-json": "Save JSON",
+}
 MAY_RUN_UNCONNECTED = frozenset({"image-input", "multi-image-input", "yolo-train", "save-image", "save-json"})

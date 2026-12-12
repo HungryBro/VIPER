@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-from server.node_catalog import LESSON_NODE_TYPES, MAY_RUN_UNCONNECTED, REQUIRED_HANDLES, TRAINING_NODE_TYPES
+from server.node_catalog import LESSON_NODE_TYPES, MAY_RUN_UNCONNECTED, NODE_LABELS, REQUIRED_HANDLES, TRAINING_NODE_TYPES
 
 SOURCE = (Path(__file__).resolve().parents[1] / "my-react-flow-app/src/lib/nodeCatalog.ts").read_text(encoding="utf-8")
 
@@ -55,3 +55,10 @@ def test_the_connection_rules_are_the_web_apps(): # Q184
 
     assert handles == REQUIRED_HANDLES
     assert free == MAY_RUN_UNCONNECTED
+
+
+def test_node_labels_are_the_web_apps():  # Q194
+    pattern = r"type: '([^']+)'[^{}]*?label: (?:'([^']*)'|\"([^\"]*)\")"
+    found = {kind: single or double for kind, single, double in re.findall(pattern, block("NODE_CATALOG"))}
+
+    assert NODE_LABELS == {kind: found[kind] for kind in LESSON_NODE_TYPES}

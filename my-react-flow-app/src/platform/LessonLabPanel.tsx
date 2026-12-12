@@ -20,6 +20,7 @@ export default function LessonLabPanel({
   onResolveStale,
   onSaveDraft,
   findUnconnected,
+  onHighlight,
   onRemoveAndSave,
   active,
 }: {
@@ -30,6 +31,7 @@ export default function LessonLabPanel({
   /** บันทึก draft ที่อยู่บน canvas ให้ถึง server ก่อนส่งงาน ; false = บันทึกไม่สำเร็จ */
   onSaveDraft: () => Promise<boolean>;
   findUnconnected: () => UnconnectedNode[];
+  onHighlight: (nodeIds: string[]) => void;
   onRemoveAndSave: (nodeIds: string[]) => Promise<boolean>;
   /** false เมื่อออกจาก /lab (editor ยังอยู่แต่ซ่อน): หยุด poll */
   active: boolean;
@@ -151,6 +153,7 @@ export default function LessonLabPanel({
             criteria={panel.criteria ?? []}
             onSaveDraft={onSaveDraft}
             findUnconnected={findUnconnected}
+            onHighlight={onHighlight}
             onRemoveAndSave={onRemoveAndSave}
             active={active}
           />

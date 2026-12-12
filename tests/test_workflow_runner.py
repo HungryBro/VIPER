@@ -679,9 +679,9 @@ def test_a_tolerant_run_skips_what_needs_a_failed_node_and_runs_the_rest(lab):
     results, failures = tolerant(lab, workflow)
 
     assert set(results) == {"img", "fed", "bin"}
-    assert failures["loose"] == runner.NodeFailure("sift (loose)", "ยังไม่ได้ต่อ input", True, unconnected=True)
+    assert failures["loose"] == runner.NodeFailure("sift (loose)", "ยังไม่ได้ต่อ input", True, unconnected=True, kind="SIFT")
     # skipped, not run and failed on their own: they carry the cause they lost, and are connected (Q184)
-    lost = runner.NodeFailure("sift (loose)", "ยังไม่ได้ต่อ input", True)
+    lost = runner.NodeFailure("sift (loose)", "ยังไม่ได้ต่อ input", True, kind="SIFT")
     assert failures["match"] == lost and failures["align"] == lost
     with pytest.raises(runner.WorkflowError, match="ยังไม่ได้ต่อ input"):
         run(lab, workflow)

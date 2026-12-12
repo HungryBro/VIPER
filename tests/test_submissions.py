@@ -708,7 +708,9 @@ def test_a_criterion_whose_node_failed_is_0_and_says_which_and_why(lab, queued_r
     assert (body["status"], body["total_pct"]) == ("done", 50), body
     mask, count = body["criteria"]
     assert (mask["pct"], count["pct"]) == (100, 0)
-    assert count["reason"] == "โหนด sift (spare): ยังไม่ได้ต่อ input"
+    assert count["reason"] == "โหนด SIFT: ยังไม่ได้ต่อ input"  # Q194: no id for the learner
+    manager = view(lab, body["id"], "a").json()["criteria"][1]["reason"]
+    assert manager == "โหนด sift (spare): ยังไม่ได้ต่อ input"
 
 
 def test_a_learner_is_told_no_server_path_or_hidden_node_of_a_failed_node(
@@ -734,9 +736,9 @@ def test_a_learner_is_told_no_server_path_or_hidden_node_of_a_failed_node(
     assert one.json()["status"] == "done", one.json()
     mask, count = one.json()["criteria"]
     assert mask["reason"] == submission_routes.MISSING_NODE
-    assert count["reason"] == f"โหนด sift (own): {grading.NODE_FAILED}"
+    assert count["reason"] == f"โหนด SIFT: {grading.NODE_FAILED}"
     for response in (one, mine):
-        for secret in ("SECRET-HIDDEN", "secret", "x.bin", "/usr/", "otsu", "(bin)"):
+        for secret in ("SECRET-HIDDEN", "secret", "x.bin", "/usr/", "otsu", "(bin)", "(own)"):
             assert secret not in response.text, secret
     told = view(lab, submission_id, "a").json()["criteria"][1]["reason"]
     assert told.startswith("โหนด sift (own): cannot read "), told
@@ -812,7 +814,7 @@ def test_a_model_name_too_long_for_a_file_is_the_learners_and_scores_0(lab, queu
     body = graded(lab, [detect, node("own", "sift")], [edge("img", "det"), edge("det", "own")])
 
     assert (body["status"], body["total_pct"]) == ("done", 0), body
-    assert body["criteria"][0]["reason"] == f"โหนด yolo-detect (det): {runner.MODEL_REFUSED}"
+    assert body["criteria"][0]["reason"] == f"โหนด YOLO Detect / Test: {runner.MODEL_REFUSED}"
 
 
 # ---- an archived course (T6) ----
@@ -871,7 +873,7 @@ def test_a_node_that_failed_takes_no_criterion_from_one_that_ran(lab, queued_ref
 
     alone = graded(lab, fed_a_mask, [edge("img", "mask"), edge("mask", "bad")])
     assert alone["criteria"][0]["pct"] == 0
-    assert alone["criteria"][0]["reason"] == "โหนด sift (bad): input ต้องเป็นภาพ ไม่ใช่ผลของโหนด otsu (mask)"
+    assert alone["criteria"][0]["reason"] == "โหนด SIFT: input ต้องเป็นภาพ ไม่ใช่ผลของโหนด Otsu's Threshold"
 
     body = graded(lab, [node("zgood", "sift")], [edge("img", "zgood")])  # added to the draft above
     assert [(item["pct"], item["reason"]) for item in body["criteria"]] == [(100, None)]
@@ -885,4 +887,6 @@ def test_a_matcher_on_one_handle_is_not_run_and_says_why(lab, queued_reference_r
     body = graded(lab, [node("a", "sift"), node("match", "bfmatcher")], [edge("img", "a"), edge("a", "match", "file1")])
 
     assert (body["status"], body["total_pct"]) == ("done", 0), body
-    assert body["criteria"][0]["reason"] == "โหนด bfmatcher (match): ต้องต่อ input ให้ครบทั้ง file1 และ file2"
+    assert body["criteria"][0]["reason"] == "โหนด BFMatcher: ต้องต่อ input ให้ครบทั้ง file1 และ file2"
+    manager = view(lab, body["id"], "a").json()["criteria"][0]["reason"]
+    assert manager == "โหนด bfmatcher (match): ต้องต่อ input ให้ครบทั้ง file1 และ file2"

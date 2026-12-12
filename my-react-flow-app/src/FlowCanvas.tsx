@@ -47,6 +47,8 @@ export interface FlowCanvasHandle {
   setNodeFaults: (faults: Array<{ nodeId: string; description: string }>) => void;
   /** Delete these nodes and their edges as the Delete key does (undo brings them back; a locked node stays). Returns what is left. */
   deleteNodes: (nodeIds: string[]) => { nodes: RFNode[]; edges: Edge[] };
+  /** Select exactly these nodes (an empty list clears the selection). */
+  selectNodes: (nodeIds: string[]) => void;
 }
 
 interface FlowCanvasProps {
@@ -486,6 +488,9 @@ const FlowCanvas = forwardRef<FlowCanvasHandle, FlowCanvasProps>(
         setNodes(kept.nodes);
         setEdges(kept.edges);
         return kept;
+      },
+      selectNodes: (nodeIds) => {
+        setNodes((nds) => nds.map((n) => (n.selected === nodeIds.includes(n.id) ? n : { ...n, selected: nodeIds.includes(n.id) })));
       },
     }), [saveWorkflow, applyWorkflow, addLog, addNodeAtScreenPoint, addNodeFromLibrary, cancelNodeById, edges, fitWorkflowToCanvas, getViewport, runNodeById, setEdges, setNodes, setViewport, nodes]);
 

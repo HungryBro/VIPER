@@ -442,7 +442,7 @@ def _grade_one(
             result["reason"] = f"ไม่พบโหนด {criterion['node_type']} ในงาน"
         else:  # Q177: "reason" is the instructor's; the learner gets the second one
             result["reason"] = f"โหนด {lost.name}: {lost.cause}"
-            result["learner_reason"] = f"โหนด {lost.name}: {lost.cause if lost.safe else NODE_FAILED}"
+            result["learner_reason"] = f"โหนด {lost.kind}: {lost.cause if lost.safe else NODE_FAILED}"
         return result
     best, reason = None, None
     try:

@@ -3,7 +3,8 @@
 import { usePlatformTheme } from './theme';
 import { Button, Modal } from './ui';
 
-export type UnconnectedNode = { id: string; name: string; locked: boolean };
+/** โหนดชนิดเดียวกันที่ต่อไม่ครบ รวมเป็นบรรทัดเดียว (Q193) */
+export type UnconnectedNode = { ids: string[]; name: string; locked: boolean };
 
 export default function UnconnectedDialog({
   nodes,
@@ -22,11 +23,11 @@ export default function UnconnectedDialog({
     <div className="viper-platform" data-theme={theme}>
       <Modal title="มีโหนดที่ต่อ input ไม่ครบ" onClose={onCancel}>
         <div className="modal-body">
-          <p>โหนดเหล่านี้จะไม่ถูกตรวจ และไม่นับเป็นผลของเกณฑ์ใด</p>
+          <p>โหนดเหล่านี้จะไม่ถูกตรวจ และไม่นับเป็นผลของเกณฑ์ใด (เลือกไว้ให้เห็นบน canvas)</p>
           <ul className="unconnected-list">
             {nodes.map((node) => (
-              <li key={node.id}>
-                {node.name}
+              <li key={node.ids[0]}>
+                {node.ids.length > 1 ? `${node.name} (${node.ids.length} โหนด)` : node.name}
                 {node.locked && <span className="muted small"> (ผู้สอนล็อกไว้ ลบไม่ได้)</span>}
               </li>
             ))}
