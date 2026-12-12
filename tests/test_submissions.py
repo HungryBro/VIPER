@@ -776,3 +776,40 @@ def test_work_whose_model_is_gone_by_grading_time_still_gets_graded(lab, queued_
     grade_all()
 
     assert view(lab, response.json()["id"]).json()["status"] == "done"
+
+
+# ---- the server's trouble inside a node is no mark (Q180) ----
+
+@pytest.mark.parametrize("error", [
+    OSError(28, f"No space left on device: {utils_io.PROJECT_ROOT}/x"), MemoryError("cannot allocate"),
+], ids=["disk", "memory"])
+def test_the_servers_trouble_inside_a_node_fails_the_work_instead_of_marking_it(
+    lab, queued_reference_runs, inline, monkeypatch, error
+):
+    two_result_lab(lab, queued_reference_runs)
+
+    def broken(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(runner.sift_adapter, "run", broken)
+    body = graded(lab, [node("mine", "otsu"), node("own", "sift")], [edge("img", "mine"), edge("img", "own")])
+
+    assert (body["status"], body["total_pct"]) == ("failed", None), body
+    assert body["failure_reason"] == f"{grading_runner.SYSTEM_FAILURE} กรุณาส่งใหม่อีกครั้ง"
+    assert view(lab, body["id"], "a").json()["failure_reason"] == grading_runner.SYSTEM_FAILURE
+
+
+@pytest.mark.parametrize("name", [
+    "models/" + "a" * 300 + ".pt", "models/" + "a" * 300 + "/x.pt",
+], ids=["long file name", "long folder name"])
+def test_a_model_name_too_long_for_a_file_is_the_learners_and_scores_0(lab, queued_reference_runs, inline, name):
+    two_result_lab(lab, queued_reference_runs)
+    criteria = [{"id": "d", "kind": "count", "metric": "count_pct", "node_type": "sift", "weight": 100}]
+    put_activity(lab, criteria=criteria)
+    detect = node("det", "yolo-detect", params={"model_path": name})
+
+    # the sift under it gives nothing either, and says which node is at fault
+    body = graded(lab, [detect, node("own", "sift")], [edge("img", "det"), edge("det", "own")])
+
+    assert (body["status"], body["total_pct"]) == ("done", 0), body
+    assert body["criteria"][0]["reason"] == f"โหนด yolo-detect (det): {runner.MODEL_REFUSED}"

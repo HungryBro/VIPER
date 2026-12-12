@@ -10,6 +10,7 @@ Nothing is trained here: a YOLO Train node takes its model from resolve_model
 (training_job_resolver reads the owner's finished job).
 """
 import csv
+import errno
 import json
 import math
 import os
@@ -509,9 +510,15 @@ def _allowed_model(resolve_input: Callable[[str], str], value) -> str:
         if not path.endswith(".pt"):  # uploads never are: only the server stores a model
             raise NodeError(MODEL_REFUSED)
         return path
-    candidate = (yolo_adapter.PROJECT_ROOT / value).resolve()
     bundled = yolo_adapter.allowed_model_roots()[0]
-    if not (candidate.suffix == ".pt" and candidate.is_relative_to(bundled) and candidate.is_file()):
+    try:
+        candidate = (yolo_adapter.PROJECT_ROOT / value).resolve()
+        found = candidate.suffix == ".pt" and candidate.is_relative_to(bundled) and candidate.is_file()
+    except OSError as exc:
+        if exc.errno != errno.ENAMETOOLONG:  # the name is the learner's; anything else is the server's (Q180)
+            raise
+        found = False
+    if not found:
         raise NodeError(MODEL_REFUSED)
     return str(candidate)
 
@@ -754,7 +761,8 @@ def run_graph(
     it (the answer run trains there) does not count towards timeout_s.
 
     failures (an empty dict, only for a learner's work, Q177) makes the run tolerant: a node
-    that fails is recorded there with the nodes that need it, and the others still run."""
+    that fails is recorded there with the nodes that need it, and the others still run. A
+    MemoryError or OSError is not the node's failure and leaves as it is (Q180)."""
     deadline = time.monotonic() + timeout_s
     # A folder of its own: the adapters reuse any result file they find, whoever made it.
     if not _is_inside(out_root, utils_io.PRIVATE_CACHE_DIR):
@@ -809,6 +817,8 @@ def run_graph(
             output = _ADAPTERS[node["type"]](run, node)
         except Exception as exc:
             if failures is not None:
+                if isinstance(exc, (MemoryError, OSError)):
+                    raise  # Q180: the server's trouble, not a mark: the work can be handed in again
                 failures[node_id] = NodeFailure(
                     _node_name(node), _without_server_paths(str(exc)), isinstance(exc, NodeError)
                 )
