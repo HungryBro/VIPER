@@ -6,6 +6,12 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 
 from .html_sanitize import MAX_HTML_LENGTH, sanitize_html
 from .node_catalog import LESSON_NODE_TYPES
+from .platform_settings import SETTINGS
+
+
+def _setting_range(name: str) -> dict:
+    low, high, _ = SETTINGS[name]
+    return {"ge": low, "le": high}
 
 
 class UserPublic(BaseModel):
@@ -34,6 +40,22 @@ class AdminUserUpdate(BaseModel):
     status: Literal["active", "banned"] | None = None
     banned_until: datetime | None = None
     can_teach: StrictBool | None = None
+
+
+class AdminSettings(BaseModel):
+    trash_retention_days: int
+    grading_timeout_minutes: int
+    grading_concurrency: int
+
+
+class AdminSettingsUpdate(BaseModel):
+    """Only what is sent changes; null is not a value."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    trash_retention_days: int = Field(None, strict=True, **_setting_range("trash_retention_days"))
+    grading_timeout_minutes: int = Field(None, strict=True, **_setting_range("grading_timeout_minutes"))
+    grading_concurrency: int = Field(None, strict=True, **_setting_range("grading_concurrency"))
 
 
 class AdminAuditActorPublic(BaseModel):

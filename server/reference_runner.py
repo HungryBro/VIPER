@@ -22,7 +22,7 @@ from fastapi import HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import utils_io
+from . import platform_settings, utils_io
 from . import workflow_runner as runner
 from .algos.detection import yolo_adapter
 from .models import Lesson, LessonActivity, LessonAsset, User
@@ -33,7 +33,7 @@ from .routers.lesson_assets import _asset_name, _save
 
 logger = logging.getLogger(__name__)
 
-# shortcut: todo T11 replaces this with the admin setting grading_timeout_minutes.
+# Not used since todo T11: the admin setting grading_timeout_minutes has this default.
 DEFAULT_TIMEOUT_MINUTES = 5
 SYSTEM_FAILURE = "ระบบรันเฉลยไม่สำเร็จ ลองบันทึกเฉลยอีกครั้ง"
 INPUT_GONE = "ไฟล์ input ของเฉลยถูกลบหรือไม่ใช่ไฟล์ของบทนี้"
@@ -108,7 +108,7 @@ def _claim(activity_id: int) -> Optional[_Job]:
             activity.answer_set_by,
             activity.answer_workflow,
             answer_fingerprint(activity),
-            (activity.timeout_minutes or DEFAULT_TIMEOUT_MINUTES) * 60,
+            (activity.timeout_minutes or platform_settings.read(db)["grading_timeout_minutes"]) * 60,
         )
         activity.reference_status = "running"
         db.commit()

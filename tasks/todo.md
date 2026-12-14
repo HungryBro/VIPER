@@ -823,16 +823,19 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 
 ## ระยะ 4: ตั้งค่าระบบ ถังขยะ และ Publish
 
-### [ ] T11 หน้าตั้งค่าระบบของ admin
+### [x] T11 หน้าตั้งค่าระบบของ admin
 - เกณฑ์รับ
-  - [ ] ตาราง `platform_settings` และ endpoint `GET/PATCH /api/admin/settings` (เฉพาะ admin) มี 3 ค่า:
+  - [x] ตาราง `platform_settings` และ endpoint `GET/PATCH /api/admin/settings` (เฉพาะ admin) มี 3 ค่า:
     - `trash_retention_days` 7–30 ค่าเริ่มต้น 30
     - `grading_timeout_minutes` 1–30 ค่าเริ่มต้น 5
     - `grading_concurrency` 1–8 ค่าเริ่มต้น 4
-  - [ ] บันทึก audit `settings.update` พร้อม {from, to} ค่าที่อยู่นอกช่วงได้ 422
-  - [ ] คิวตรวจและงานลบถาวรอ่านค่าจาก settings ณ เวลาที่ทำงาน (ไม่ cache ถาวร)
-  - [ ] ส่วน "ตั้งค่าระบบ" ใน AdminDashboard มีช่องเลขพร้อมช่วงค่า ปุ่มบันทึก และ toast
+  - [x] บันทึก audit `settings.update` พร้อม {from, to} ค่าที่อยู่นอกช่วงได้ 422
+  - [x] คิวตรวจและงานลบถาวรอ่านค่าจาก settings ณ เวลาที่ทำงาน (ไม่ cache ถาวร) (งานลบถาวรยังไม่มี ทำใน T12)
+  - [x] ส่วน "ตั้งค่าระบบ" ใน AdminDashboard มีช่องเลขพร้อมช่วงค่า ปุ่มบันทึก และ toast
 - ขึ้นกับ: T10 · ขนาด: M
+- ข้อตัดสินใจ: Q228 เวลาของ admin ใช้เมื่อ Lab ไม่ตั้งเอง ไม่ใช่เพดาน · Q229 จำนวนตรวจพร้อมกันมีผลโดยไม่รีสตาร์ต งานที่ตรวจอยู่ทำจนจบ (pool 8) · Q230 ระยะถังขยะเก็บไว้ก่อน ใช้ใน T12 · Q231 ตาราง `platform_settings` สร้างด้วย create_all ไม่มีแถว = ค่าเริ่มต้น
+- ยังไม่ได้ตรวจ: PostgreSQL จริง (เทสต์ใช้ SQLite), เบราว์เซอร์กับ server จริง (ui_checks แบบ mock), ปรับจำนวนพร้อมกันระหว่างตรวจด้วย process จริง
+- ยังไม่ทำ: ป้าย audit `settings.update` (อยู่ใน T13)
 
 ### [ ] T12 ★ ถังขยะและการลบถาวร
 - เกณฑ์รับ

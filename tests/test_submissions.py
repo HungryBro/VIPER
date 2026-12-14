@@ -21,7 +21,7 @@ import test_lesson_assets
 from server import grading, grading_runner, utils_io
 from server import workflow_runner as runner
 from server.auth import utc_now
-from server.models import AuditLog, LessonActivity, LessonDraft, Submission, TrainingJob
+from server.models import AuditLog, LessonActivity, LessonDraft, PlatformSetting, Submission, TrainingJob
 from server.routers import submissions as submission_routes
 from test_courses_api import set_course, set_user
 from test_lesson_assets import env  # noqa: F401  (a fixture)
@@ -501,6 +501,31 @@ def test_over_time_is_failed_and_says_the_minutes(lab, queued_reference_runs, mo
     assert row.structure_pct == 25
 
 
+def set_setting(lab, name: str, value: int) -> None:
+    with Session(lab["engine"]) as db:
+        db.merge(PlatformSetting(key=name, value=value))
+        db.commit()
+
+
+@pytest.mark.parametrize("own, minutes", [(None, 7), (2, 2), (30, 30)])
+def test_the_admins_timeout_is_for_a_lab_that_sets_none(lab, queued_reference_runs, monkeypatch, own, minutes):
+    """Q228: a default, not a ceiling."""
+    setup(lab, queued_reference_runs, criteria=STRUCTURE_ONLY)
+    save_draft(lab)
+    put_activity(lab, timeout_minutes=own)
+    submission_id = submit(lab).json()["id"]
+    set_setting(lab, "grading_timeout_minutes", 7)  # read when grading starts, not when handed in
+    given = []
+    monkeypatch.setattr(
+        grading_runner, "_run_process", lambda target, args, timeout_s: given.append(timeout_s) or ("timeout", None)
+    )
+
+    grade_all()
+
+    assert given == [minutes * 60]
+    assert stored(lab, submission_id).failure_reason == f"ใช้เวลาตรวจเกิน {minutes} นาที"
+
+
 def test_a_node_that_fails_is_named_and_a_broken_reference_is_the_criterions_fault(lab, queued_reference_runs, inline):
     setup(lab, queued_reference_runs)
     save_draft(lab, [node("mine", "sift")])  # sift with no picture
@@ -633,6 +658,48 @@ def test_ten_submissions_never_run_more_than_the_slots(file_lab, queued_referenc
     assert all(future.result(timeout=60) for future in futures)
     assert max(seen) == grading_runner.GRADING_SLOTS == 4
     assert len(seen) == 10 and {stored(file_lab, i).status for i in ids} == {"failed"}
+
+
+def test_concurrency_follows_the_setting_without_a_new_pool(file_lab, queued_reference_runs, monkeypatch):
+    """Q229: the next gradings obey the saved value; waiting ones start as soon as it is raised."""
+    setup(file_lab, queued_reference_runs, criteria=STRUCTURE_ONLY)
+    save_draft(file_lab)
+    ids = [submit(file_lab).json()["id"] for _ in range(8)]
+    set_setting(file_lab, "grading_concurrency", 2)
+    assert [view(file_lab, i).json()["queue_ahead_rounds"] for i in ids] == [1, 1, 2, 2, 3, 3, 4, 4]
+
+    started, release = [], threading.Event()
+
+    def held(target, args, timeout_s):
+        started.append(args[0])
+        release.wait(30)
+        return "failed", "x"
+
+    def reaches(count: int) -> int:
+        deadline = time.time() + 30
+        while len(started) < count and time.time() < deadline:
+            time.sleep(0.05)
+        time.sleep(0.3)  # room for one too many
+        return len(started)
+
+    monkeypatch.setattr(grading_runner, "_run_process", held)
+    pool = grading_runner._executor
+    futures = [pool.submit(grading_runner.work_once) for _ in ids]
+    try:
+        assert reaches(2) == 2
+        set_setting(file_lab, "grading_concurrency", 6)
+        grading_runner.slots_changed()
+        assert reaches(6) == 6
+        # Lowered: the six running finish, nothing new starts beside them.
+        set_setting(file_lab, "grading_concurrency", 1)
+        grading_runner.slots_changed()
+        time.sleep(1)
+        assert len(started) == 6
+    finally:
+        release.set()
+    assert all(future.result(timeout=60) for future in futures)
+    assert grading_runner._executor is pool and grading_runner._running == 0
+    assert {stored(file_lab, i).status for i in ids} == {"failed"}
 
 
 def test_a_real_grading_process_grades_a_submission(file_lab, queued_reference_runs):

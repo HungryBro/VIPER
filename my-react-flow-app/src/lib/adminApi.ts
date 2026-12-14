@@ -125,3 +125,26 @@ export async function updateAdminUser(
   if (!response.ok) throw new Error(await responseDetail(response));
   return response.json();
 }
+
+
+export type PlatformSettings = {
+  trash_retention_days: number;
+  grading_timeout_minutes: number;
+  grading_concurrency: number;
+};
+
+export async function getPlatformSettings(): Promise<PlatformSettings> {
+  const response = await apiFetch('/api/admin/settings');
+  if (!response.ok) throw new Error(await responseDetail(response));
+  return response.json();
+}
+
+export async function updatePlatformSettings(update: PlatformSettings): Promise<PlatformSettings> {
+  const response = await apiFetch('/api/admin/settings', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(update),
+  });
+  if (!response.ok) throw new Error(await responseDetail(response));
+  return response.json();
+}

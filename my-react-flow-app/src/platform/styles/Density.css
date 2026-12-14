@@ -229,3 +229,5 @@
 .viper-platform .asset-link-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;align-items:end;gap:10px;margin-top:14px}
 .viper-platform .asset-link-form .field{margin:0}
 @media(max-width:699px){.viper-platform .asset-link-form{grid-template-columns:minmax(0,1fr)}}
+.viper-platform .admin-settings{margin-top:var(--section-gap)}.viper-platform .admin-settings h2{margin-bottom:15px}.viper-platform .admin-settings-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 var(--space-5)}
+@media(max-width:700px){.viper-platform .admin-settings-fields{grid-template-columns:1fr}}

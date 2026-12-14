@@ -1755,5 +1755,32 @@ with sync_playwright() as p:
                if "aria-label" not in head[head.rindex("<button"):]]
     ok("จุดตรวจ3-8 ปุ่ม Settings ทุกโหนดมี aria-label", not unnamed, str(unnamed))
 
+    # T11: ส่วน "ตั้งค่าระบบ" ใน AdminDashboard
+    pg, errs = page_for(user("admin"))
+    stored_settings = {"trash_retention_days": 30, "grading_timeout_minutes": 5, "grading_concurrency": 4}
+    patches = []
+    def settings_route(r, q):
+        if q.method == "PATCH":
+            patches.append(json.loads(q.post_data))
+            stored_settings.update(patches[-1])
+        r.fulfill(json=stored_settings)
+    pg.route("**/api/admin/settings", settings_route)
+    pg.goto(BASE+"/"); pg.wait_for_timeout(900)
+    form = pg.locator('form.admin-settings')
+    inputs = form.locator('input[type=number]')
+    values = lambda: [inputs.nth(i).input_value() for i in range(inputs.count())]
+    ranges = [(inputs.nth(i).get_attribute("min"), inputs.nth(i).get_attribute("max")) for i in range(inputs.count())]
+    ok("T11 3 ช่องพร้อมค่าจาก server และช่วงค่า", values() == ["30","5","4"] and ranges == [("7","30"),("1","30"),("1","8")], f"{values()} {ranges}")
+    ok("T11 บอกว่าถังขยะใช้เมื่อ T12", "ใช้เมื่อระบบถังขยะเปิด (T12)" in form.inner_text())
+    inputs.nth(2).fill("9"); form.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(400)
+    ok("T11 ค่านอกช่วงไม่ถูกส่ง", patches == [], str(patches))
+    inputs.nth(2).fill("2"); inputs.nth(1).fill("12"); form.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(500)
+    ok("T11 บันทึกส่งค่าใหม่", patches == [{"trash_retention_days": 30, "grading_timeout_minutes": 12, "grading_concurrency": 2}], str(patches))
+    ok("T11 แจ้ง toast และแสดงค่าใหม่", pg.get_by_text("บันทึกการตั้งค่าระบบแล้ว").count() == 1 and values() == ["30","12","2"], str(values()))
+    pg.set_viewport_size({"width": 375, "height": 800}); pg.wait_for_timeout(300)
+    wide = pg.evaluate("document.documentElement.scrollWidth")
+    ok("T11 375px ไม่ล้นแนวนอน", wide <= 375, str(wide))
+    ok("T11 no errors", not errs, str(errs[:2]))
+
     b.close()
 print(f"{sum(res)}/{len(res)}")

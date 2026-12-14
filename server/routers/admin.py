@@ -4,13 +4,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
+from .. import grading_runner, platform_settings
 from ..auth import require_admin, utc_now
 from ..config import settings
 from ..database import get_db
-from ..models import AuditLog, Template, User
+from ..models import AuditLog, PlatformSetting, Template, User
 from ..schemas import (
     AdminAuditActionCount,
     AdminAuditLogPublic,
+    AdminSettings,
+    AdminSettingsUpdate,
     AdminTemplateCommentsUpdate,
     AdminUserPublic,
     AdminUserUpdate,
@@ -31,7 +34,7 @@ def _add_admin_audit(
     admin_id: int,
     action: str,
     target_type: str,
-    target_id: int,
+    target_id: int | str,
     details: dict,
     request: Request,
 ) -> None:
@@ -112,6 +115,45 @@ def list_audit_actions(
         .order_by(AuditLog.action)
     ).all()
     return [{"action": name, "count": count} for name, count in rows]
+
+
+@router.get("/settings", response_model=AdminSettings)
+def get_platform_settings(
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    return platform_settings.read(db)
+
+
+@router.patch("/settings", response_model=AdminSettings)
+def update_platform_settings(
+    payload: AdminSettingsUpdate,
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    current = platform_settings.read(db)
+    changes = {
+        name: {"from": current[name], "to": value}
+        for name, value in payload.model_dump(exclude_unset=True).items()
+        if value != current[name]
+    }
+    if changes:
+        for name, change in changes.items():
+            db.merge(PlatformSetting(key=name, value=change["to"]))
+        _add_admin_audit(
+            db,
+            admin_id=admin.id,
+            action="settings.update",
+            target_type="platform_settings",
+            target_id="platform",
+            details=changes,
+            request=request,
+        )
+        db.commit()
+        if "grading_concurrency" in changes:
+            grading_runner.slots_changed()
+    return platform_settings.read(db)
 
 
 @router.get("/users", response_model=list[AdminUserPublic])

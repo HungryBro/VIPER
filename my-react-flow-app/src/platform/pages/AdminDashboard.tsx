@@ -10,6 +10,7 @@ import { ArrowRight, Library, ScrollText, Users } from 'lucide-react';
 import { listAdminAuditLogPage, listAdminUsers } from '../../lib/adminApi';
 import { listMyTemplates, listOfficialTemplates, listPublicTemplates } from '../../lib/templateApi';
 import { Stat } from '../DashboardParts';
+import { PlatformSettingsForm } from '../PlatformSettings';
 import { num, useLoaded } from '../useLoaded';
 import { Button } from '../ui';
 
@@ -76,6 +77,7 @@ export default function AdminDashboard() {
           <ArrowRight size={17} />
         </button>
       </section>
+      <PlatformSettingsForm />
     </div>
   );
 }

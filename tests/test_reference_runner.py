@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from server import reference_runner, utils_io
 from server import workflow_runner as runner
 from server.algos.detection import yolo_adapter
-from server.models import AuditLog, LessonActivity, LessonAsset, TrainingJob
+from server.models import AuditLog, LessonActivity, LessonAsset, PlatformSetting, TrainingJob
 from test_courses_api import set_course  # noqa: F401
 from test_lesson_assets import env  # noqa: F401  (a fixture)
 from test_templates_api import make_client
@@ -93,6 +93,17 @@ def done_homography(lab, queued) -> LessonActivity:
 
 
 # ---- the run ----
+
+@pytest.mark.parametrize("own, minutes", [(None, 9), (3, 3)])
+def test_the_admins_timeout_is_for_a_lab_that_sets_none(lab, queued_reference_runs, own, minutes):
+    """Q228."""
+    set_answer(lab, small_answer(lab))
+    with Session(lab["engine"]) as db:
+        db.scalar(select(LessonActivity)).timeout_minutes = own
+        db.add(PlatformSetting(key="grading_timeout_minutes", value=9))
+        db.commit()
+    assert reference_runner._claim(queued_reference_runs[0]).timeout_s == minutes * 60
+
 
 def test_a_homography_answer_gives_the_t0_results_in_storage(lab, queued_reference_runs):
     body = set_answer(lab, homography_template(lab))

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import grading, grading_runner
+from .. import grading, grading_runner, platform_settings
 from .. import workflow_runner as runner
 from ..auth import require_active_user, utc_now
 from ..database import get_db
@@ -97,7 +97,7 @@ def _queue_ahead_rounds(db: Session, row: Submission) -> int | None:
         or_(Submission.queue_seq < row.queue_seq,
             and_(Submission.queue_seq == row.queue_seq, Submission.id <= row.id)),
     ))
-    return math.ceil(position / grading_runner.GRADING_SLOTS)
+    return math.ceil(position / platform_settings.read(db)["grading_concurrency"])
 
 
 def _best_score(db: Session, activity_id: int, user_id: int) -> float | None:

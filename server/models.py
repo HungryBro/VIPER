@@ -500,3 +500,12 @@ class AuditLog(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
     actor = relationship("User")
+
+
+class PlatformSetting(Base):
+    """One admin setting (todo T11): see server/platform_settings.py."""
+
+    __tablename__ = "platform_settings"
+
+    key = Column(String(50), primary_key=True)
+    value = Column(Integer, nullable=False)

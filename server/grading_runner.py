@@ -1,39 +1,45 @@
 """Grade submitted work (todo T9a).
 
-The queue is the submissions table: GRADING_SLOTS threads each take the oldest queued row,
-grade it in a process of its own (so that a run over its time can really be stopped), and
+The queue is the submissions table: up to grading_concurrency (admin setting, todo T11)
+threads at once each take the oldest queued row, grade it in a process of its own (so that a run over its time can really be stopped), and
 record the outcome. The child only reads the database; the thread that started it writes.
 """
 import copy
 import logging
 import multiprocessing
 import shutil
+import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import Optional
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from . import grading, utils_io
+from . import grading, platform_settings, utils_io
 from . import workflow_runner as runner
 from .auth import utc_now
 from .models import LessonActivity, LessonAsset, Submission, User
-from .reference_runner import DEFAULT_TIMEOUT_MINUTES, _json_safe, _one_line
+from .reference_runner import _json_safe, _one_line
 from .routers import detection
 from .routers.lesson_activities import LOCKED, _carry_job_id, _criteria, _has_answer, _starter_workflow, needs_reference
 
 logger = logging.getLogger(__name__)
 
-# shortcut: todo T11 moves this to the admin settings.
+# Not used since todo T11: the admin setting grading_concurrency has this default.
 GRADING_SLOTS = 4
+# The pool's size; how many of its threads grade at once is the setting.
+MAX_GRADING_SLOTS = platform_settings.SETTINGS["grading_concurrency"][1]
 SYSTEM_FAILURE = "ระบบตรวจขัดข้อง"
 # A reason that starts with this names a criterion: it is the manager's (submissions.py hides it).
 CRITERIA_FAILURE = "ตรวจไม่ได้เพราะเกณฑ์ของบท"
 # How long a child that has answered, or was told to stop, gets before it is forced.
 _EXIT_GRACE_S = 5
 
-_executor = ThreadPoolExecutor(max_workers=GRADING_SLOTS, thread_name_prefix="viper-grading")
+_executor = ThreadPoolExecutor(max_workers=MAX_GRADING_SLOTS, thread_name_prefix="viper-grading")
+_slots = threading.Condition()
+_running = 0
 
 
 @dataclass
@@ -46,6 +52,32 @@ class _Job:
 def submit() -> None:
     """Ask one slot to take the oldest queued row. Call once per row put in the queue."""
     _executor.submit(_work_logged)
+
+
+def slots_changed() -> None:
+    """The admin saved another grading_concurrency: waiting threads look at it again."""
+    with _slots:
+        _slots.notify_all()
+
+
+def _has_free_slot() -> bool:
+    with detection._job_db() as db:
+        return _running < platform_settings.read(db)["grading_concurrency"]
+
+
+@contextmanager
+def _slot():
+    """Wait until fewer than grading_concurrency gradings run. One already running finishes."""
+    global _running
+    with _slots:
+        _slots.wait_for(_has_free_slot)
+        _running += 1
+    try:
+        yield
+    finally:
+        with _slots:
+            _running -= 1
+            _slots.notify_all()
 
 
 def _work_logged() -> None:
@@ -121,12 +153,18 @@ def _claim() -> Optional[_Job]:
                 continue
             row.workflow = _with_current_locked(activity, row.workflow)
             row.activity_version = activity.version
+            minutes = activity.timeout_minutes or platform_settings.read(db)["grading_timeout_minutes"]
             db.commit()
-            return _Job(row.id, row.queue_seq, activity.timeout_minutes or DEFAULT_TIMEOUT_MINUTES)
+            return _Job(row.id, row.queue_seq, minutes)
 
 
 def work_once() -> bool:
-    """Grade the oldest queued submission, if there is one."""
+    """Grade the oldest queued submission, if there is one, once a slot is free."""
+    with _slot():
+        return _grade_next()
+
+
+def _grade_next() -> bool:
     job = _claim()
     if job is None:
         return False
