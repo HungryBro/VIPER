@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from server.database import Base
 from server.main import app
 from server.models import AuditLog, LessonActivity, Template
+from server.routers import courses as courses_router
 from server.routers import lesson_activities as activities
 from test_courses_api import set_course, set_user
 from test_templates_api import add_user, authenticate, make_client, make_engine
@@ -47,7 +48,9 @@ def library_restricted(monkeypatch):
 
 
 @pytest.fixture
-def env():
+def env(monkeypatch):
+    # Q237: ไฟล์นี้ Publish คอร์สตั้งแต่ยังไม่มี Lab ; กติกา "Lab ครบ" ทดสอบใน test_publish_lab.py
+    monkeypatch.setattr(courses_router, "PUBLISH_REQUIRES_LAB", False)
     engine = make_engine()
     Base.metadata.create_all(engine)
     users = {

@@ -18,6 +18,7 @@ const categoryOptions: Array<{ value: AuditCategory; label: string }> = [
   { value: 'permission', label: 'Permission' },
   { value: 'processing', label: 'Processing' },
   { value: 'course', label: 'Course' },
+  { value: 'system', label: 'ระบบ' },
   { value: 'other', label: 'Other' },
 ];
 
@@ -52,6 +53,22 @@ export const actionLabels: Record<string, string> = {
   'lesson.delete': 'Deleted lesson',
   'enrollment.create': 'Enrolled in course',
   'enrollment.cancel': 'Cancelled enrollment',
+  'lesson_asset.create': 'เพิ่มไฟล์ของบท',
+  'lesson_asset.update': 'แก้ไฟล์ของบท',
+  'lesson_asset.delete': 'ลบไฟล์ของบท',
+  'activity.create': 'สร้าง Lab',
+  'activity.update': 'แก้ Lab',
+  'activity.answer_update': 'แก้เฉลยของ Lab',
+  'activity.reference_run': 'สั่งรันเฉลย',
+  'activity.regrade': 'สั่งตรวจงานใหม่',
+  'activity.delete': 'ลบ Lab',
+  'answer_template.save': 'บันทึก Template เฉลย',
+  'draft.save': 'บันทึกร่างงาน Lab',
+  'submission.create': 'ส่งงาน',
+  'submission.score_override': 'แก้คะแนนงาน',
+  'settings.update': 'แก้ตั้งค่าระบบ',
+  'trash.restore': 'กู้คืนจากถังขยะ',
+  'trash.purge': 'ลบถาวร',
 };
 
 
@@ -82,6 +99,7 @@ function categoryStyle(category: Exclude<AuditCategory, 'all'>): string {
     permission: 'bg-fuchsia-500/15 text-fuchsia-300',
     processing: 'bg-teal-500/15 text-teal-300',
     course: 'bg-indigo-500/15 text-indigo-300',
+    system: 'bg-orange-500/15 text-orange-300',
     other: 'bg-slate-500/15 text-slate-300',
   };
   return styles[category];

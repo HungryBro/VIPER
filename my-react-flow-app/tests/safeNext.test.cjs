@@ -71,6 +71,8 @@ const { AUDIT_CATEGORIES, categoryOfAction } = categories.exports;
 const EXPECTED_BY_PREFIX = {
   auth: 'login', template: 'template', comment: 'comment', ban: 'ban', permission: 'permission',
   processing: 'processing', course: 'course', lesson: 'course', enrollment: 'course',
+  lesson_asset: 'course', activity: 'course', submission: 'course', draft: 'course', answer_template: 'course',
+  settings: 'system', trash: 'system',
 };
 
 test('categoryOfAction ครอบทุก action ที่มีป้ายชื่อ', () => {
@@ -95,5 +97,5 @@ test('categoryOfAction กรณีพิเศษ และ action ที่ไ
 
 test('AUDIT_CATEGORIES เรียงตามช่องเลือก', () => {
   assert.deepEqual(AUDIT_CATEGORIES.map((item) => item.key),
-    ['login', 'template', 'comment', 'ban', 'permission', 'processing', 'course', 'other']);
+    ['login', 'template', 'comment', 'ban', 'permission', 'processing', 'course', 'system', 'other']);
 });

@@ -15,6 +15,7 @@ from server import utils_io
 from server.database import Base
 from server.main import app
 from server.models import AuditLog, Lesson, LessonActivity, LessonAsset, Template
+from server.routers import courses as courses_router
 from server.routers import lesson_assets as assets_router
 from test_courses_api import set_course, set_user
 from test_lesson_activities import answer_workflow, edge, node
@@ -42,6 +43,8 @@ def workflow_with_two_images() -> dict:
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
+    # Q237: ไฟล์นี้ Publish คอร์สตั้งแต่ยังไม่มี Lab ; กติกา "Lab ครบ" ทดสอบใน test_publish_lab.py
+    monkeypatch.setattr(courses_router, "PUBLISH_REQUIRES_LAB", False)
     storage = os.path.realpath(tmp_path / "storage")
     private = os.path.realpath(tmp_path / "out" / "private")
     monkeypatch.setattr(utils_io, "STORAGE_DIR", storage)

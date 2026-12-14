@@ -41,7 +41,9 @@ def body(**overrides) -> dict:
 
 
 @pytest.fixture
-def env():
+def env(monkeypatch):
+    # Q237: ไฟล์นี้ Publish คอร์สตั้งแต่ยังไม่มี Lab ; กติกา "Lab ครบ" ทดสอบใน test_publish_lab.py
+    monkeypatch.setattr(courses_router, "PUBLISH_REQUIRES_LAB", False)
     engine = make_engine()
     Base.metadata.create_all(engine)
     users = {
@@ -518,8 +520,9 @@ def test_publish_requires_lab_switch_is_wired(env, monkeypatch):
     _, _, login = env
     course_id, _ = publishable(login)
     monkeypatch.setattr(courses_router, "PUBLISH_REQUIRES_LAB", True)
-    with pytest.raises(NotImplementedError):
-        change_status(login, course_id, "published")
+    assert blocked(change_status(login, course_id, "published")) == [courses_router.NO_COMPLETE_LAB_BLOCKER]
+    monkeypatch.setattr(courses_router, "PUBLISH_REQUIRES_LAB", False)
+    assert change_status(login, course_id, "published").status_code == 200
 
 
 def join(login, course_id: int, who: str | None = "learner"):

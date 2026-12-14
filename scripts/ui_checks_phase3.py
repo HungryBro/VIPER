@@ -17,6 +17,7 @@ export async function getCourse(id) {
   if (id === 'c2') return course('c2', 'retired');
   if (id === 'c3') return course('c3', 'published');
   if (id === 'c4') return course('c4', 'published', false);
+  if (id === 'c5') return { ...course('c5', 'published'), publishBlockers: ['ต้องมีอย่างน้อย 1 บทที่มีงาน Lab ครบ', 'บท X: ยังไม่มีเฉลย'] };
   return null;
 }
 export async function createCourse() { return course('c9', 'draft'); }
@@ -334,6 +335,9 @@ with sync_playwright() as p:
     ok("T10b ปิดแล้ว query หายและไม่เปิดซ้ำ", pg.url.endswith('/teach/c3') and pg.get_by_role("dialog").count()==0, pg.url)
     pg.goto(BASE+"/teach"); pg.wait_for_timeout(700)
     ok("Minor unknown course status no crash (teach)", "retired" in pg.inner_text('main'))
+    pg.goto(BASE+"/teach/c5"); pg.wait_for_timeout(900)
+    warned = pg.locator('.course-status-panel').inner_text()
+    ok("T13 คอร์ส Published ที่ Lab ไม่ครบยังเผยแพร่อยู่และเตือนผู้สอน", "ไม่ผ่านเงื่อนไขแล้ว" in warned and "บท X: ยังไม่มีเฉลย" in warned and "Unpublish" in warned, warned)
     pg.goto(BASE+"/courses"); pg.wait_for_timeout(700)
     ok("Minor unknown status no crash (courses)", "Course c2" in pg.inner_text('main'))
     pg.goto(BASE+"/courses/c2"); pg.wait_for_timeout(700)

@@ -32,9 +32,9 @@ lessons_router = APIRouter(prefix="/api/lessons", tags=["lessons"])
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 CODE_ATTEMPTS = 10
 LIST_LIMIT = 100
-# False: publishing needs one lesson with content. True is the mockup rule (platform.mjs
-# publishBlockers: at least one lesson with a complete Lab); turn it on once lab_activities exists.
-PUBLISH_REQUIRES_LAB = False
+# True (Q237, T13): publishing also needs at least one lesson with a complete Lab (platform.mjs
+# publishBlockers). False: one lesson with content is enough.
+PUBLISH_REQUIRES_LAB = True
 
 
 def _can_create(user: User) -> bool:
@@ -215,9 +215,58 @@ def _courses_zero_references(db: Session, course_ids: list[int]) -> set[int]:
     }
 
 
+NO_COMPLETE_LAB_BLOCKER = "ต้องมีอย่างน้อย 1 บทที่มีงาน Lab ครบ"
+
+
+def _lab_gaps(activity: LessonActivity) -> list[str]:
+    """What this Lab still lacks to count as complete (Q237). Score bands have a default."""
+    from .lesson_activities import HIDDEN, _allowed_types, _has_answer, needs_reference  # late: it imports this router
+
+    gaps = []
+    if not _has_answer(activity):
+        gaps.append("ยังไม่มีเฉลย")
+    # A Lab with nothing to run (structure only) stays "pending" for ever: that is not unfinished.
+    elif needs_reference(activity) and activity.reference_status != "done":
+        gaps.append("เฉลยยังรันไม่เสร็จ")
+    if not _has_content(activity.instructions_md, activity.instructions_html):
+        gaps.append("ยังไม่มีโจทย์")
+    hidden = {
+        node["type"]
+        for node in activity.answer_workflow["nodes"]
+        if activity.node_states.get(node["id"], HIDDEN) == HIDDEN
+    }
+    # _allowed_types is every type unless LESSON_LIBRARY_RESTRICTED.
+    if _has_answer(activity) and hidden - set(_allowed_types(activity)):
+        gaps.append("โหนดที่ซ่อนในเฉลยไม่อยู่ในคลังของผู้เรียน")
+    return gaps
+
+
+def _lab_blockers(db: Session, course_ids: list[int]) -> dict[int, list[str]]:
+    """{course_id: blockers} for the courses with no complete Lab, naming what each Lab lacks."""
+    if not PUBLISH_REQUIRES_LAB:
+        return {}
+    rows = db.execute(
+        select(Lesson.course_id, Lesson.title, LessonActivity)
+        .join(LessonActivity, LessonActivity.lesson_id == Lesson.id)
+        .where(Lesson.course_id.in_(course_ids), Lesson.deleted_at.is_(None), LessonActivity.deleted_at.is_(None))
+        .order_by(Lesson.position, Lesson.id)
+    )
+    complete: set[int] = set()
+    lacking: dict[int, list[str]] = {}
+    for course_id, title, activity in rows:
+        gaps = _lab_gaps(activity)
+        if not gaps:
+            complete.add(course_id)
+        lacking.setdefault(course_id, []).extend(f"บท {title}: {gap}" for gap in gaps)
+    # dict.fromkeys: two lessons may share a title, and the page keys its list by the text.
+    return {
+        course_id: list(dict.fromkeys([NO_COMPLETE_LAB_BLOCKER, *lacking.get(course_id, [])]))
+        for course_id in course_ids
+        if course_id not in complete
+    }
+
+
 def _blockers_for(contents: list[tuple[str, str]]) -> list[str]:
-    if PUBLISH_REQUIRES_LAB:
-        raise NotImplementedError("PUBLISH_REQUIRES_LAB needs lab_activities")
     if not contents:
         return ["ต้องมีบทเรียนอย่างน้อย 1 บท"]
     if not any(_has_content(md, html) for md, html in contents):
@@ -231,7 +280,7 @@ def _publish_blockers(db: Session, course: Course) -> list[str]:
         blockers.append(ANSWER_MISSING_BLOCKER)
     if _courses_zero_references(db, [course.id]):
         blockers.append(ZERO_REFERENCE_BLOCKER)
-    return blockers
+    return blockers + _lab_blockers(db, [course.id]).get(course.id, [])
 
 
 def _enrollment_stats(db: Session, course_ids: list[int], user: User | None) -> dict[int, tuple[int, bool]]:
@@ -300,6 +349,7 @@ def _page(db: Session, query, user: User | None) -> CoursePage:
         contents[course_id].append((content_md, content_html))
     unanswered = _courses_missing_answers(db, list(contents))
     unreferenced = _courses_zero_references(db, list(contents))
+    labs = _lab_blockers(db, list(contents))
     return CoursePage(
         items=[
             _public(
@@ -308,6 +358,7 @@ def _page(db: Session, query, user: User | None) -> CoursePage:
                 counts.get(course.id, 0),
                 _blockers_for(contents[course.id]) + ([ANSWER_MISSING_BLOCKER] if course.id in unanswered else [])
                 + ([ZERO_REFERENCE_BLOCKER] if course.id in unreferenced else [])
+                + labs.get(course.id, [])
                 if course.id in contents else None,
                 enrollments.get(course.id, (0, False)),
             )

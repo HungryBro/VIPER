@@ -84,7 +84,9 @@ class Api:
         if path == "/api/auth/logout":
             return send({"ok": True})
         if path == "/api/admin/audit-logs/actions":
-            return send([{"action": "auth.login", "count": 300}, {"action": "template.create", "count": 10}])
+            return send([{"action": "auth.login", "count": 300}, {"action": "template.create", "count": 10},
+                         {"action": "settings.update", "count": 4},
+                         {"action": "trash.purge", "count": 2}, {"action": "submission.create", "count": 7}])
         if path == "/api/admin/audit-logs":
             offset = int(q.get("offset", ["0"])[0])
             limit = int(q.get("limit", ["100"])[0])
@@ -161,6 +163,8 @@ def run():
         page.wait_for_timeout(200)
         options = page.get_by_label("กรองประเภทเหตุการณ์").locator("option").all_inner_texts()
         check("A2 filter lists categories with counts", "Template · 10" in options and "Login · 300" in options,
+              f"options={options}")
+        check("T13 settings/trash in ระบบ, submission in Course", "ระบบ · 6" in options and "Course · 7" in options,
               f"options={options}")
         page.get_by_label("กรองประเภทเหตุการณ์").select_option("template")
         page.wait_for_timeout(3000)

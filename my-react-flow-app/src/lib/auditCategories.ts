@@ -7,6 +7,7 @@ export type AuditCategoryKey =
   | 'permission'
   | 'processing'
   | 'course'
+  | 'system'
   | 'other';
 
 // ลำดับนี้คือลำดับในช่องเลือก
@@ -18,6 +19,7 @@ export const AUDIT_CATEGORIES: ReadonlyArray<{ key: AuditCategoryKey; label: str
   { key: 'permission', label: 'Permission' },
   { key: 'processing', label: 'Processing' },
   { key: 'course', label: 'Course' },
+  { key: 'system', label: 'ระบบ' },
   { key: 'other', label: 'อื่นๆ' },
 ];
 
@@ -29,7 +31,10 @@ export function categoryOfAction(action: string): AuditCategoryKey {
   if (action.startsWith('ban.') || action === 'account.ban_expired') return 'ban';
   if (action.startsWith('permission.')) return 'permission';
   if (action.startsWith('processing.')) return 'processing';
-  if (action.startsWith('course.') || action.startsWith('lesson.') || action.startsWith('enrollment.')) return 'course';
+  // งานของคอร์ส บทเรียน และ Lab ของบท รวมไฟล์ของบทและงานที่ส่ง
+  const course = ['course.', 'lesson.', 'enrollment.', 'lesson_asset.', 'activity.', 'submission.', 'draft.', 'answer_template.'];
+  if (course.some((prefix) => action.startsWith(prefix))) return 'course';
+  if (action.startsWith('settings.') || action.startsWith('trash.')) return 'system';
   // แผง Activity Logs เดิมแยกบางแถวของ admin.user_access_updated เป็น ban ด้วย details.changes
   // แต่ตัวกรองฝั่ง server ดู details ไม่ได้ ที่นี่จึงเป็น permission ทั้ง action
   if (action === 'admin.user_access_updated' || action === 'admin.template_comments_updated') return 'permission';

@@ -21,6 +21,7 @@ from server.config import settings
 from server.database import Base
 from server.main import app
 from server.models import AuditLog, LessonAsset
+from server.routers import courses as courses_router
 from server.routers import lesson_assets as assets_router
 from test_courses_api import set_course, set_user
 from test_templates_api import add_user, authenticate, image_bytes, make_client, make_engine, png_bytes
@@ -47,6 +48,8 @@ DATASET = make_zip({"images/a.png": png_bytes(), "labels/a.txt": "0 .5 .5 .1 .1"
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
+    # Q237: ไฟล์นี้ Publish คอร์สตั้งแต่ยังไม่มี Lab ; กติกา "Lab ครบ" ทดสอบใน test_publish_lab.py
+    monkeypatch.setattr(courses_router, "PUBLISH_REQUIRES_LAB", False)
     storage = os.path.realpath(tmp_path / "storage")
     monkeypatch.setattr(utils_io, "STORAGE_DIR", storage)
     engine = make_engine()
