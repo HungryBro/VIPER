@@ -76,6 +76,17 @@ function cleanErrorMessage(rawMsg: string): string {
   return rawMsg.replace(/^HTTP \d+ [a-zA-Z ]+ - /, '').replace(/^Error: /, '').trim();
 }
 
+// รันล้ม: ข้อความ error แทน "Running …" ; YOLO Detect/Grad-CAM ทิ้งผลรอบก่อนด้วย (Q226)
+function faultData(node: { type?: string; data: any }, message: string) {
+  const stale = node.type === 'yolo-detect' || node.type === 'yolo-gradcam';
+  return {
+    ...node.data,
+    status: 'fault' as NodeStatus,
+    description: message,
+    ...(stale ? { payload: { params: node.data.payload?.params } } : {}),
+  };
+}
+
 function getDownstreamNodes(sourceId: string, edges: Edge[]): Set<string> {
   const downstreamIds = new Set<string>();
   const queue = [sourceId];
@@ -209,7 +220,7 @@ const FlowCanvas = forwardRef<FlowCanvasHandle, FlowCanvasProps>(
       if (!check.isValid) {
         const cleanMsg = cleanErrorMessage(check.message || '');
         addLog(`[${nodeName}] ❌ fault: ${cleanMsg}`, 'error', nodeId);
-        setNodes((nds) => nds.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, status: 'fault' as NodeStatus } } : n)));
+        setNodes((nds) => nds.map((n) => (n.id === nodeId ? { ...n, data: faultData(n, cleanMsg) } : n)));
         setIncomingEdgesStatus(nodeId, 'error');
         throw new Error(check.message);
       }
@@ -279,7 +290,7 @@ const FlowCanvas = forwardRef<FlowCanvasHandle, FlowCanvasProps>(
           return;
         }
         addLog(`[${nodeName}] 💥 Error: ${cleanErrorMessage(err.message)}`, 'error', nodeId);
-        setNodes((nds) => nds.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, status: 'fault' as NodeStatus } } : n)));
+        setNodes((nds) => nds.map((n) => (n.id === nodeId ? { ...n, data: faultData(n, cleanErrorMessage(err.message)) } : n)));
         setIncomingEdgesStatus(nodeId, 'error');
         throw err;
       }

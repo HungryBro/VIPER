@@ -232,7 +232,7 @@ function YoloNode({ id, data, selected, mode }: NodeProps<CustomNodeData> & { mo
         )}
 
         {imageUrl && <img src={abs(imageUrl)} alt={config.title} className="max-h-52 w-full rounded border border-gray-700 object-contain" />}
-        <p className="text-xs text-gray-400">
+        <p className={`break-words text-xs ${isFault ? 'text-red-400' : 'text-gray-400'}`}>
           {isSuccess
             ? mode === 'train'
               ? `Best model: ${String(result.best_model_path || 'training completed').split('/').pop()}`

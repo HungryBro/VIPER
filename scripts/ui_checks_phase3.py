@@ -1722,6 +1722,33 @@ with sync_playwright() as p:
     ok("Q203 เฉลยเก็บ model_path ของ Model Input", got["mi"].get("model_path") == "/api/lesson-assets/301/file", str(got["mi"]))
     ok("Q203 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
 
+    # Q226: Detect/Grad-CAM รันล้มหลังสำเร็จ ภาพเก่าและ "Running" ต้องหาย เห็น error จาก server
+    pg, errs = page_for(user("user", True))
+    fail = {"on": False}
+    def yolo(route, request):
+        if fail["on"]: return route.fulfill(status=400, json={"detail": "ไฟล์ .pt ไม่ปลอดภัย"})
+        route.fulfill(json={"tool": "YOLO", "detection_count": 1, "output_image_url": "/static/yolovis.png", "overlay_url": "/static/yolovis.png"})
+    pg.route("**/api/detection/*", yolo)
+    pg.route("**/static/**", lambda r, q: r.fulfill(status=404, body=""))
+    shape = {"name": "shape.png", "url": "/api/lesson-assets/77/file", "path": "/api/lesson-assets/77/file", "width": 10, "height": 10}
+    seed_y = {"version": 1, "edges": [{"id": "d-in", "source": "i", "sourceHandle": "img", "target": "d"}, {"id": "g-in", "source": "i", "sourceHandle": "img", "target": "g"}],
+              "nodes": [node("i", "image-input", 0, shape), node("d", "yolo-detect", 400, {"params": {"model_path": "models/a.pt"}}), node("g", "yolo-gradcam", 800, {"params": {"model_path": "models/a.pt"}})]}
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    pg.evaluate("(wf) => { sessionStorage.setItem('answerWf', JSON.stringify(wf)); }", seed_y)
+    pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first.click(); pg.wait_for_timeout(1200)
+    for nid, label in (("d", "Detect"), ("g", "Grad-CAM")):
+        box = pg.locator(f'.react-flow__node[data-id="{nid}"]')
+        fail["on"] = False
+        box.get_by_role("button", name="Run").click(); pg.wait_for_timeout(1000)
+        ran = box.locator('img[src*="yolovis"]').count() == 1
+        fail["on"] = True
+        box.get_by_role("button", name="Run").click(); pg.wait_for_timeout(1000)
+        text = box.inner_text()
+        ok(f"Q226 {label} ล้มแล้วภาพเก่าหาย", ran and box.locator("img").count() == 0, f"ran={ran} img={box.locator('img').count()}")
+        ok(f"Q226 {label} ล้มแล้วไม่มี Running เห็น error", "Running YOLO" not in text and "ไฟล์ .pt ไม่ปลอดภัย" in text, text[:200])
+    left = [e for e in errs if "Failed to load resource" not in e and "Image load failed" not in e and e != "ไฟล์ .pt ไม่ปลอดภัย"]  # app log error จาก 400 ที่จำลอง
+    ok("Q226 no errors", not left, str(left[:3]))
+
     # จุดตรวจ 3 ข้อ 8: ปุ่มไอคอน Settings ของทุกโหนดมีชื่อ
     nodes_dir = __import__("pathlib").Path(_os_root, "my-react-flow-app/src/components/nodes")
     unnamed = [f.name for f in nodes_dir.glob("*.tsx") for head in f.read_text().split("<SettingsSlidersIcon")[:-1]
