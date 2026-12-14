@@ -39,6 +39,7 @@ import type {
   Review,
   ScoreBand,
   Submission,
+  SubmissionSummary,
 } from '../platform/types';
 import type { WorkflowDocument } from './templateApi';
 import { apiFetch } from './http';
@@ -975,6 +976,20 @@ export async function regradeSubmissions(lessonId: string): Promise<number> {
   const response = await courseFetch(`${lessonPath(lessonId)}/submissions/regrade`, { method: 'POST' });
   await managerCheck(response, 'สั่งตรวจใหม่ไม่สำเร็จ');
   return (await response.json()).queued;
+}
+
+// รวมทุกคอร์ส เรียงส่งล่าสุดก่อน (GET /api/submissions, T10b)
+export async function listSubmissionSummaries(scope: LearningScope): Promise<SubmissionSummary[]> {
+  const response = await courseFetch(`/api/submissions?side=${scope}`);
+  checkResponse(response, COURSE_ERRORS);
+  const raw = await response.json();
+  return (raw.rows as Record<string, any>[]).map((row) => ({
+    courseId: String(row.course_id), courseTitle: row.course_title,
+    lessonId: String(row.lesson_id), lessonTitle: row.lesson_title,
+    userId: String(row.user_id), userName: row.user_name,
+    bestScore: row.best_score, maxScore: row.max_score, attempts: row.attempts,
+    lastSubmittedAt: row.last_submitted_at, status: row.status,
+  }));
 }
 
 // งานที่ส่ง เรียงล่าสุดก่อน: mine = ของตัวเอง, teaching = ของผู้เรียนในคอร์สที่ตัวเองสอน

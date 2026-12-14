@@ -380,6 +380,22 @@ export type SubmissionLearner = {
 
 export type LessonSubmissionList = { maxScore: number; learners: SubmissionLearner[] };
 
+/** หนึ่งแถวของหน้า /submissions: การส่งของผู้เรียนหนึ่งคนในบทหนึ่ง (SubmissionSummary, Q225) */
+export type SubmissionSummary = {
+  courseId: string;
+  courseTitle: string;
+  lessonId: string;
+  lessonTitle: string;
+  userId: string;
+  userName: string;
+  bestScore: number | null;
+  maxScore: number;
+  attempts: number;
+  lastSubmittedAt: string;
+  /** สถานะของครั้งล่าสุด */
+  status: SubmissionStatus;
+};
+
 export type ManagedSubmission = {
   id: string;
   userName: string;

@@ -3,7 +3,7 @@
 Run with the frontend dev server on http://localhost:5173: .venv/bin/python scripts/ui_checks_phase3.py (kept for T23)."""
 import json
 from playwright.sync_api import sync_playwright
-BASE="http://localhost:5173"
+BASE=__import__("os").environ.get("UI_BASE", "http://localhost:5173")
 _os_re = __import__("re")
 _os_root = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 def user(role="user", teach=False):
@@ -268,6 +268,10 @@ export async function regradeSubmissions() { window.__regrades += 1; return 2; }
 export async function listSubmissions(scope) { return page([{ ...sub, learnerName: scope }]); }
 export async function listReviews() { return page([{ submissionId: 's1', score: 70, rubric: [{ label: 'Server rubric', max: 70, score: 70 }], feedback: 'ok', at: '2026-11-01T00:00:00Z', reviewerId: '1', reviewerName: 'T' }]); }
 export async function listGrades() { return page([]); }
+const summary = (scope, userId, userName, status, bestScore) => ({ courseId: 'c3', courseTitle: 'คอร์ส ' + scope, lessonId: 'l1', lessonTitle: 'บทที่ 1', userId, userName, bestScore, maxScore: 10, attempts: 2, lastSubmittedAt: '2026-12-04T08:00:00Z', status });
+export async function listSubmissionSummaries(scope) {
+  return scope === 'teaching' ? [summary(scope, '9', 'ผู้เรียน ก', 'done', 8), summary(scope, '10', 'ผู้เรียน ข', 'failed', null)] : [summary(scope, '4', 'U', 'queued', null)];
+}
 export async function listAnnouncements() { return page([]); }
 export async function listNotifications() { return page([
   { id: 'n1', title: 'Internal', description: 'd', to: '/templates', at: '2026-11-01T00:00:00Z', read: false },
@@ -308,13 +312,26 @@ with sync_playwright() as p:
     pg, errs = page_for(user("user", True))
     pg.goto(BASE+"/submissions"); pg.wait_for_timeout(800)
     ok("R3 teacher /submissions = teacher side", pg.locator('h1').first.inner_text()=="Submissions" and 'teaching' in pg.inner_text('main'))
+    table = pg.locator('main table')
+    heads = table.locator('thead th').all_inner_texts()
+    ok("T10b ตารางผู้สอนครบคอลัมน์", [h.strip().lower() for h in heads] == ['คอร์ส','บทเรียน','ผู้เรียน','คะแนนดีที่สุด','จำนวนครั้งที่ส่ง','ส่งล่าสุด','สถานะ'], str(heads))
+    first, second = table.locator('tbody tr').all_inner_texts()
+    ok("T10b แถวผู้สอนมีคะแนน สถานะ และ – เมื่อยังไม่มีคะแนน", "ผู้เรียน ก" in first and "8/10" in first and "ตรวจแล้ว" in first and "–" in second and "ตรวจไม่สำเร็จ" in second, first + " / " + second)
     ok("R3 nav active only Submissions", active(pg)==["Submissions"], str(active(pg)))
-    ok("Minor metric label used + fallback", "Accuracy" in pg.inner_text('main') and "ตัวชี้วัด 2" in pg.inner_text('main'))
-    ok("Minor rubric from review", "Server rubric (เต็ม 70)" in pg.inner_text('main'))
+    ok("Minor metric label used + fallback", "Accuracy" not in pg.inner_text('main') and "ตัวชี้วัด 2" not in pg.inner_text('main'))  # หน้า mockup ปิดไว้ (SHOW_MOCKUP_VIEWS)
+    ok("Minor rubric from review", "Server rubric (เต็ม 70)" not in pg.inner_text('main'))  # ฟอร์มให้คะแนนปิดไว้
     pg.goto(BASE+"/submissions?side=mine"); pg.wait_for_timeout(800)
-    ok("R3 teacher ?side=mine = learner side", pg.locator('h1').first.inner_text()=="My Submissions" and pg.locator('.submission-card').count()==1, pg.locator('h1').first.inner_text())
-    pg.get_by_role("button", name="Grades").click(); pg.wait_for_timeout(300)
-    ok("R3 tab switch keeps side=mine", "side=mine" in pg.url and "tab=grades" in pg.url, pg.url)
+    ok("R3 teacher ?side=mine = learner side", pg.locator('h1').first.inner_text()=="My Submissions" and pg.locator('.submission-card').count()==0 and pg.locator('main tbody tr').count()==1 and 'mine' in pg.inner_text('main'), pg.locator('h1').first.inner_text())
+    ok("T10b ตารางผู้เรียนไม่มีคอลัมน์ผู้เรียน", pg.locator('main thead th').count()==6 and "รอคิวตรวจ" in pg.inner_text('main'))
+    ok("R3 tab switch keeps side=mine", "side=mine" in pg.url and pg.get_by_role("button", name="Grades").count()==0, pg.url)  # แท็บ Grades ปิดไว้
+    pg.locator('main tbody tr td').first.click(); pg.wait_for_timeout(600)
+    ok("T10b ผู้เรียนคลิกแถวไปหน้าบทเรียน", pg.url.endswith('/lessons/l1'), pg.url)
+    pg.goto(BASE+"/submissions"); pg.wait_for_timeout(600)
+    pg.locator('main tbody tr td').first.click(); pg.wait_for_timeout(900)
+    title = "งานที่ส่ง · บทที่ 1"
+    ok("T10b ผู้สอนคลิกแถวเปิดงานที่ส่งของบท", "/teach/c3?submissions=l1" in pg.url and pg.get_by_role("dialog", name=title).count()==1, pg.url)
+    pg.get_by_role("dialog", name=title).get_by_role("button", name="ปิด").first.click(); pg.wait_for_timeout(300)
+    ok("T10b ปิดแล้ว query หายและไม่เปิดซ้ำ", pg.url.endswith('/teach/c3') and pg.get_by_role("dialog").count()==0, pg.url)
     pg.goto(BASE+"/teach"); pg.wait_for_timeout(700)
     ok("Minor unknown course status no crash (teach)", "retired" in pg.inner_text('main'))
     pg.goto(BASE+"/courses"); pg.wait_for_timeout(700)
@@ -962,6 +979,15 @@ with sync_playwright() as p:
     pg.route("**/api/lessons/1/submissions/mine", lambda r, q: r.fulfill(json={"best_submission_id": 3, "submissions": [extra]}))
     mapped = pg.evaluate("import('/src/lib/learningApi.ts').then((api) => api.listMySubmissions('1'))")
     ok("T10a learningApi ของผู้เรียนไม่เก็บช่องที่เกิน", mapped["bestId"] == "3" and mapped["items"][0]["maxScore"] == 10 and "secret" not in json.dumps(mapped), json.dumps(mapped)[:300])
+    row = {"course_id": 2, "course_title": "C", "lesson_id": 3, "lesson_title": "L", "user_id": 9, "user_name": "ก", "best_score": None,
+           "max_score": 10, "attempts": 1, "last_submitted_at": "", "status": "queued"}
+    asked = []
+    def overview_api(route, request):
+        asked.append(request.url.split("/api/")[1])
+        route.fulfill(json={"rows": [row]})
+    pg.route("**/api/submissions?*", overview_api)
+    got = pg.evaluate("import('/src/lib/learningApi.ts').then((api) => api.listSubmissionSummaries('teaching'))")
+    ok("T10b learningApi อ่านรายการรวมข้ามคอร์ส", asked == ["submissions?side=teaching"] and got[0]["courseId"] == "2" and got[0]["userId"] == "9" and got[0]["maxScore"] == 10, str(asked))
     ok("T6c learningApi อ่านและส่ง criteria ครบทุกช่อง", back["targetAssetId"] == "7" and puts == [{"criteria": [raw]}], str(puts)[:300])
 
     # T10b: learningApi ตัวจริงของผู้สอน

@@ -20,9 +20,10 @@ from sqlalchemy.orm import Session
 import test_lesson_assets
 from server import grading, grading_runner, utils_io
 from server import workflow_runner as runner
+from server.auth import utc_now
 from server.models import AuditLog, LessonActivity, LessonDraft, Submission, TrainingJob
 from server.routers import submissions as submission_routes
-from test_courses_api import set_course
+from test_courses_api import set_course, set_user
 from test_lesson_assets import env  # noqa: F401  (a fixture)
 from test_reference_runner import base, run_queued, set_answer, small_answer
 from test_workflow_runner import add_job, edge, graph, lab, node  # noqa: F401  (lab is a fixture)
@@ -890,3 +891,103 @@ def test_a_matcher_on_one_handle_is_not_run_and_says_why(lab, queued_reference_r
     assert body["criteria"][0]["reason"] == "โหนด BFMatcher: ต้องต่อ input ให้ครบทั้ง file1 และ file2"
     manager = view(lab, body["id"], "a").json()["criteria"][0]["reason"]
     assert manager == "โหนด bfmatcher (match): ต้องต่อ input ให้ครบทั้ง file1 และ file2"
+
+
+# ---- the list across courses (T10b, Q225) ----
+
+SECRET = "SECRET-ANSWER"
+OVERVIEW_KEYS = {
+    "course_id", "course_title", "lesson_id", "lesson_title", "user_id", "user_name",
+    "best_score", "max_score", "attempts", "last_submitted_at", "status",
+}
+
+
+def add_attempts(env, lesson_id: int, who: str, *scores) -> None:
+    """Rows as they stand after grading, with a secret in every payload column."""
+    payload = {"nodes": [{"id": SECRET, "type": SECRET}], "edges": []}
+    with Session(env["engine"]) as db:
+        activity = db.scalar(select(LessonActivity).where(LessonActivity.lesson_id == lesson_id))
+        if activity is None:
+            activity = LessonActivity(
+                lesson_id=lesson_id, answer_workflow=payload, input_refs=[], node_states={SECRET: "hidden"},
+                allowed_node_types=[], hints=[SECRET], weights={}, tolerances={}, reference_results=payload,
+            )
+            db.add(activity)
+            db.flush()
+        for seq, score in enumerate(scores):
+            db.add(Submission(
+                lesson_id=lesson_id, activity_id=activity.id, activity_version=1, user_id=env["users"][who].id,
+                workflow=payload, status="failed" if score is None else "done", queue_seq=seq, score=score,
+                feedback=payload, failure_reason=SECRET, override_reason=SECRET,
+            ))
+        db.commit()
+
+
+@pytest.fixture
+def two_courses(env):  # noqa: F811
+    """Course A of teacher a (env's) and course B of teacher b; learner is in both."""
+    course_b = env["login"]("b").post("/api/courses", json={"title": "Course B", "description": "d"}).json()["id"]
+    lesson_b = env["login"]("b").post(f"/api/courses/{course_b}/lessons").json()["id"]
+    client = env["login"]("b")
+    client.patch(f"/api/lessons/{lesson_b}", json={"content_md": "content"})
+    assert client.post(f"/api/courses/{course_b}/status", json={"status": "published"}).status_code == 200
+    for who, course in (("learner", course_b), ("outsider", env["course"])):
+        assert env["login"](who).post(f"/api/courses/{course}/enroll").status_code == 200
+    add_attempts(env, env["lesson"], "learner", 8, 5, None)
+    add_attempts(env, env["lesson"], "outsider", 2)
+    add_attempts(env, lesson_b, "learner", 9)
+    return {**env, "course_b": course_b, "lesson_b": lesson_b}
+
+
+def overview(env, who, side):
+    return env["login"](who).get("/api/submissions", params={"side": side})
+
+
+def seen(env, who, side) -> set:
+    response = overview(env, who, side)
+    assert response.status_code == 200, response.text
+    return {(row["course_id"], row["user_id"]) for row in response.json()["rows"]}
+
+
+def test_overview_teaching_side_stops_at_the_courses_one_manages(two_courses):
+    env = two_courses
+    ids = {key: user.id for key, user in env["users"].items()}
+    in_a = {(env["course"], ids["learner"]), (env["course"], ids["outsider"])}
+    in_b = {(env["course_b"], ids["learner"])}
+
+    assert seen(env, "a", "teaching") == in_a
+    assert seen(env, "b", "teaching") == in_b
+    assert seen(env, "admin", "teaching") == in_a | in_b
+    assert seen(env, "learner", "teaching") == set()
+    set_user(env["engine"], ids["a"], can_teach=False)  # still the owner, no longer a teacher
+    assert seen(env, "a", "teaching") == set()
+    assert overview(env, None, "teaching").status_code == 401
+
+
+def test_overview_mine_is_only_the_callers_own(two_courses):
+    env = two_courses
+    ids = {key: user.id for key, user in env["users"].items()}
+
+    assert seen(env, "learner", "mine") == {(env["course"], ids["learner"]), (env["course_b"], ids["learner"])}
+    assert seen(env, "outsider", "mine") == {(env["course"], ids["outsider"])}
+    assert seen(env, "a", "mine") == set()
+    assert env["login"]("learner").get("/api/submissions").json() == overview(env, "learner", "mine").json()
+    assert env["login"]("learner").post(f"/api/courses/{env['course_b']}/unenroll").status_code == 200
+    assert seen(env, "learner", "mine") == {(env["course"], ids["learner"])}
+
+
+def test_overview_gives_numbers_and_names_only(two_courses):
+    env = two_courses
+    for who, side in (("learner", "mine"), ("a", "teaching"), ("admin", "teaching")):
+        response = overview(env, who, side)
+        assert SECRET not in response.text
+        assert all(set(row) == OVERVIEW_KEYS for row in response.json()["rows"])
+    mine = {row["course_id"]: row for row in overview(env, "learner", "mine").json()["rows"]}
+    row = mine[env["course"]]
+    assert (row["best_score"], row["attempts"], row["status"]) == (8, 3, "failed")
+    with Session(env["engine"]) as db:
+        for item in db.scalars(select(Submission).where(Submission.score == 8)):
+            item.deleted_at = utc_now()
+        db.commit()
+    after = {row["course_id"]: row for row in overview(env, "learner", "mine").json()["rows"]}
+    assert (after[env["course"]]["best_score"], after[env["course"]]["attempts"]) == (5, 2)

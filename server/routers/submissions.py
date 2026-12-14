@@ -4,6 +4,7 @@ A learner sees only their own submissions, and of those never a reference value,
 value, a threshold or the type of a hidden node: the learner view is built field by field.
 """
 import math
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import and_, func, or_, select
@@ -13,7 +14,7 @@ from .. import grading, grading_runner
 from .. import workflow_runner as runner
 from ..auth import require_active_user, utc_now
 from ..database import get_db
-from ..models import Course, LessonActivity, Submission, User
+from ..models import Course, Enrollment, Lesson, LessonActivity, Submission, User
 from ..schemas import (
     MySubmissions,
     RegradeResult,
@@ -23,6 +24,8 @@ from ..schemas import (
     SubmissionDetail,
     SubmissionLearner,
     SubmissionList,
+    SubmissionOverview,
+    SubmissionSummary,
     SubmissionView,
 )
 from .courses import (
@@ -102,6 +105,15 @@ def _best_score(db: Session, activity_id: int, user_id: int) -> float | None:
     return db.scalar(select(func.max(Submission.score)).where(
         Submission.activity_id == activity_id, Submission.user_id == user_id, Submission.deleted_at.is_(None)
     ))
+
+
+def _tally(attempts: list) -> dict:
+    """What a list of one learner's attempts at one Lab (oldest first) adds up to."""
+    return {
+        "best_score": max((a.score for a in attempts if a.score is not None), default=None),
+        "attempts": len(attempts),
+        "last_submitted_at": attempts[-1].created_at,
+    }
 
 
 def _max_score(activity: LessonActivity, row: Submission) -> int:
@@ -274,16 +286,64 @@ def list_submissions(
         ))
     return SubmissionList(
         max_score=_effective_bands(activity.score_bands, activity.max_score)[1],
-        learners=[
-            SubmissionLearner(
-                **learner,
-                best_score=max((s.score for s in learner["submissions"] if s.score is not None), default=None),
-                attempts=len(learner["submissions"]),
-                last_submitted_at=learner["submissions"][-1].created_at,
-            )
-            for learner in learners.values()
-        ],
+        learners=[SubmissionLearner(**learner, **_tally(learner["submissions"])) for learner in learners.values()],
     )
+
+
+@router.get("/submissions", response_model=SubmissionOverview)
+def submission_overview(
+    side: Literal["mine", "teaching"] = "mine",
+    user: User = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    """Every Lab with work handed in, across courses: one row per learner and Lab.
+
+    mine: the caller's own, in courses they are enrolled in (as the lesson's own list asks).
+    teaching: the learners of the courses the caller manages (_can_manage as a query).
+    Only the columns named here are read: no workflow, answer or feedback.
+    """
+    # shortcut: every attempt in scope is read and nothing is paged; page it when courses grow.
+    query = (
+        select(
+            Submission.id, Submission.status, Submission.score, Submission.created_at,
+            Submission.activity_id, Submission.user_id, User.display_name,
+            Course.id.label("course_id"), Course.title.label("course_title"),
+            Lesson.id.label("lesson_id"), Lesson.title.label("lesson_title"),
+            LessonActivity.score_bands, LessonActivity.max_score,
+        )
+        .join(User, User.id == Submission.user_id)
+        .join(LessonActivity, LessonActivity.id == Submission.activity_id)
+        .join(Lesson, Lesson.id == LessonActivity.lesson_id)
+        .join(Course, Course.id == Lesson.course_id)
+        .where(
+            Submission.deleted_at.is_(None), LessonActivity.deleted_at.is_(None),
+            Lesson.deleted_at.is_(None), Course.deleted_at.is_(None),
+        )
+        .order_by(Submission.id)
+    )
+    if side == "mine":
+        query = query.join(Enrollment, and_(
+            Enrollment.course_id == Course.id, Enrollment.user_id == user.id, Enrollment.status == "active",
+        )).where(Submission.user_id == user.id)
+    elif user.role != "admin":
+        if not user.can_teach:
+            return SubmissionOverview(rows=[])
+        query = query.where(Course.owner_id == user.id)
+    groups: dict[tuple[int, int], list] = {}
+    for row in db.execute(query):
+        groups.setdefault((row.activity_id, row.user_id), []).append(row)
+    rows = [
+        SubmissionSummary(
+            course_id=last.course_id, course_title=last.course_title,
+            lesson_id=last.lesson_id, lesson_title=last.lesson_title,
+            user_id=last.user_id, user_name=last.display_name,
+            max_score=_effective_bands(last.score_bands, last.max_score)[1],
+            status=last.status, **_tally(attempts),
+        )
+        for attempts in groups.values() for last in attempts[-1:]
+    ]
+    rows.sort(key=lambda r: r.last_submitted_at, reverse=True)
+    return SubmissionOverview(rows=rows)
 
 
 @router.patch("/submissions/{submission_id}/score", response_model=SubmissionDetail)

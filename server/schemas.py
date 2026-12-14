@@ -925,6 +925,26 @@ class SubmissionList(BaseModel):
     learners: list[SubmissionLearner]
 
 
+class SubmissionSummary(BaseModel):
+    """One learner's attempts at one Lab, as numbers and names only (todo T10b, Q225)."""
+
+    course_id: int
+    course_title: str
+    lesson_id: int
+    lesson_title: str
+    user_id: int
+    user_name: str
+    best_score: float | None
+    max_score: int
+    attempts: int
+    last_submitted_at: datetime
+    status: str  # of the latest attempt
+
+
+class SubmissionOverview(BaseModel):
+    rows: list[SubmissionSummary]
+
+
 class ScoreOverride(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

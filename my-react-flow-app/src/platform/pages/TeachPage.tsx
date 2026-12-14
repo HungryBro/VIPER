@@ -3,7 +3,7 @@
 // สิทธิ์: can_teach จาก /api/auth/me หรือเป็นผู้ดูแล ไม่งั้นเห็น "ต้องได้รับสิทธิ์ผู้สอน" (server ตรวจสิทธิ์ซ้ำทุกคำขอ)
 // สร้าง/แก้ข้อมูลคอร์สและจัดการบทเรียนได้แล้ว ตัวออกแบบ Lab ยังไม่เปิดใช้
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowDown,
   ArrowLeft,
@@ -343,6 +343,9 @@ function LessonSection({ courseId, onChanged }: { courseId: string; onChanged: (
   const [editing, setEditing] = useState<Lesson | null>(null);
   // งานที่ส่งของบทที่มี Lab (T10b)
   const [reviewing, setReviewing] = useState<Lesson | null>(null);
+  // หน้า /submissions พามาด้วย ?submissions=<lessonId> ให้เปิดงานที่ส่งของบทนั้นเลย
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get('submissions');
   // ทีละคำขอ: ปิดปุ่มทุกแถวจนกว่ารายการจะโหลดใหม่เสร็จ กันสั่งซ้ำบนลำดับเก่า
   const [busy, setBusy] = useState(false);
   // เปิดโหมดเฉลยใน Lab (T3b-2): ไม่ผ่าน run()/reload() เพราะไม่แก้ข้อมูลบทเรียน
@@ -359,6 +362,7 @@ function LessonSection({ courseId, onChanged }: { courseId: string; onChanged: (
     }
   };
   const lessons = reloaded ?? initial.data ?? [];
+  const reviewed = reviewing ?? lessons.find((lesson) => lesson.id === wanted && lesson.activitySummary);
   const report = (failure: unknown) => notify(errorText(failure, 'บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง'));
   const reload = async () => {
     try {
@@ -483,7 +487,16 @@ function LessonSection({ courseId, onChanged }: { courseId: string; onChanged: (
       {!initial.loading && !initial.error && !lessons.length && (
         <p className="muted small">ยังไม่มีบทเรียน กด “เพิ่มบทเรียน” เพื่อเริ่ม</p>
       )}
-      {reviewing && <LessonSubmissions lessonId={reviewing.id} lessonTitle={reviewing.title} onClose={() => setReviewing(null)} />}
+      {reviewed && (
+        <LessonSubmissions
+          lessonId={reviewed.id}
+          lessonTitle={reviewed.title}
+          onClose={() => {
+            setReviewing(null);
+            if (wanted) setParams({}, { replace: true });
+          }}
+        />
+      )}
       {editing && (
         <LessonEditor
           key={editing.id}

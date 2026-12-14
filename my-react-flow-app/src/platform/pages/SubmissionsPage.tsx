@@ -1,22 +1,32 @@
 // หน้า Submissions (T20) ย้ายจาก SubmissionsHub / LearningHistory / Reviews / Gradebook / SubmissionDetail ของ mockup v2
-// route: /submissions (?tab=grades) ข้อมูลมาจาก src/lib/learningApi.ts เท่านั้น (ตอนนี้ว่างทั้งหมด)
+// route: /submissions ข้อมูลมาจาก src/lib/learningApi.ts เท่านั้น
+// T10b (Q225): ใช้ตาราง SubmissionTable ที่ต่อข้อมูลจริง ; หน้าเดิมจาก mockup (รายการ ฟอร์มให้คะแนน Grades)
+// ยังไม่มีข้อมูลรองรับ ปิดด้วย SHOW_MOCKUP_VIEWS
 // ฝั่งที่แสดงเลือกจาก URL แบบ view ของ mockup ไม่ใช่จากบทบาทอย่างเดียว:
 //   ?side=mine หรือผู้ที่ไม่มีสิทธิ์ผู้สอน = ฝั่งผู้เรียน (My Submissions + Grades ของตัวเอง)
 //   ไม่มี side และเป็นผู้สอน/ผู้ดูแล (can_teach หรือ admin) = ฝั่งตรวจงาน (Submissions + Grades ของผู้เรียน)
 // ผู้สอนที่ลงทะเบียนเรียนด้วยจึงมีเมนู Submissions และ My Submissions ที่เปิดคนละฝั่งได้ (permissions.ts)
 // แบบฟอร์มให้คะแนนไม่เปิดใช้ (ว่างตามแผน) เพราะยังไม่มีระบบรับคะแนน
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronRight, FileText, MousePointer2, Play } from 'lucide-react';
 
 import { useAuth } from '../../auth/AuthContext';
-import { listGrades, listReviews, listSubmissions } from '../../lib/learningApi';
+import { listGrades, listReviews, listSubmissionSummaries, listSubmissions } from '../../lib/learningApi';
 import { canTeach, isAdmin } from '../permissions';
-import { RUBRIC, type GradeRow, type LearningScope, type Review, type Submission } from '../types';
+import { RUBRIC, type GradeRow, type LearningScope, type Review, type Submission, type SubmissionStatus, type SubmissionSummary } from '../types';
 import { useLoaded } from '../useLoaded';
-import { Badge, Button, Empty, cx, time } from '../ui';
+import { Badge, Button, Empty, cx, time, type BadgeTone } from '../ui';
 
 const COMING_LATER = 'ระบบคอร์สจะเพิ่มภายหลัง';
+const SHOW_MOCKUP_VIEWS: boolean = false;
+
+const STATUS: Record<SubmissionStatus, [string, BadgeTone]> = {
+  queued: ['รอคิวตรวจ', 'blue'],
+  running: ['กำลังตรวจ', 'blue'],
+  done: ['ตรวจแล้ว', 'teal'],
+  failed: ['ตรวจไม่สำเร็จ', 'neutral'],
+};
 
 type Tab = 'work' | 'grades';
 
@@ -355,6 +365,77 @@ function Gradebook({ scope, switcher }: { scope: LearningScope; switcher: React.
   );
 }
 
+// ผู้สอน: ไปหน้างานที่ส่งของบทใน /teach/:id ; ผู้เรียน: ไปหน้าบทเรียนของตัวเอง
+const rowTarget = (row: SubmissionSummary, teacher: boolean) =>
+  teacher ? `/teach/${row.courseId}?submissions=${row.lessonId}` : `/lessons/${row.lessonId}`;
+
+function SubmissionTable({ teacher }: { teacher: boolean }) {
+  const navigate = useNavigate();
+  const { data, error, loading } = useLoaded(() => listSubmissionSummaries(teacher ? 'teaching' : 'mine'), 'โหลดงานที่ส่งไม่สำเร็จ');
+  const rows = data ?? [];
+  return (
+    <div className="submission-hub-content">
+      <div className="page-heading">
+        <div>
+          <h1>{teacher ? 'Submissions' : 'My Submissions'}</h1>
+          <p>{teacher ? 'งานที่ผู้เรียนในคอร์สของคุณส่ง · เรียงงานล่าสุดก่อน' : 'งานที่คุณส่งและคะแนนดีที่สุดของแต่ละบท'}</p>
+        </div>
+      </div>
+      {error && <div className="validation-message" role="alert">{error}</div>}
+      {!error && loading && <p className="muted small" role="status">กำลังโหลด...</p>}
+      {!error && !loading && !rows.length && (
+        <Empty
+          icon={FileText}
+          title={teacher ? 'ยังไม่มีงานให้ตรวจ' : 'ยังไม่มีงานที่ส่ง'}
+          action={teacher ? undefined : (
+            <Link className="btn primary" to="/courses">
+              <Play size={15} />
+              ไปที่ Courses
+            </Link>
+          )}
+        >
+          {teacher ? 'เมื่อผู้เรียนที่ลงทะเบียนในคอร์สของคุณส่งงาน งานจะปรากฏที่นี่' : 'ลงทะเบียนคอร์ส ทำ Lab แล้วส่งงานจากแผงโจทย์'}
+        </Empty>
+      )}
+      {rows.length > 0 && (
+        <section className="panel table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>คอร์ส</th>
+                <th>บทเรียน</th>
+                {teacher && <th>ผู้เรียน</th>}
+                <th>คะแนนดีที่สุด</th>
+                <th>จำนวนครั้งที่ส่ง</th>
+                <th>ส่งล่าสุด</th>
+                <th>สถานะ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={`${row.lessonId}-${row.userId}`} style={{ cursor: 'pointer' }} onClick={() => navigate(rowTarget(row, teacher))}>
+                  <td>{row.courseTitle}</td>
+                  <td>
+                    {/* ลิงก์ให้ใช้คีย์บอร์ดได้ ; กันคลิกซ้ำซ้อนกับแถว */}
+                    <Link to={rowTarget(row, teacher)} onClick={(event) => event.stopPropagation()}>{row.lessonTitle}</Link>
+                  </td>
+                  {teacher && <td>{row.userName}</td>}
+                  <td>{row.bestScore === null ? '–' : `${row.bestScore}/${row.maxScore}`}</td>
+                  <td>{row.attempts}</td>
+                  <td>{time(row.lastSubmittedAt)}</td>
+                  <td>
+                    <Badge tone={STATUS[row.status][1]}>{STATUS[row.status][0]}</Badge>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+    </div>
+  );
+}
+
 export default function SubmissionsPage() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
@@ -376,7 +457,9 @@ export default function SubmissionsPage() {
   );
   return (
     <div className="page submissions-hub">
-      {tab === 'grades' ? (
+      {!SHOW_MOCKUP_VIEWS ? (
+        <SubmissionTable teacher={teacherSide} />
+      ) : tab === 'grades' ? (
         <Gradebook scope={teacherSide ? 'teaching' : 'mine'} switcher={switcher} />
       ) : teacherSide ? (
         <Reviews switcher={switcher} />
