@@ -58,6 +58,17 @@ class AdminSettingsUpdate(BaseModel):
     grading_concurrency: int = Field(None, strict=True, **_setting_range("grading_concurrency"))
 
 
+class TrashItem(BaseModel):
+    kind: Literal["course", "lesson", "lab"]
+    id: int
+    name: str
+    context: str  # course code, or the course a lesson or Lab is in
+    deleted_by: str | None
+    reason: str | None
+    deleted_at: datetime
+    days_left: int
+
+
 class AdminAuditActorPublic(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

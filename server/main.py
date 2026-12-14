@@ -19,7 +19,7 @@ from .audit import audit_processing_activity
 from .config import settings
 from .utils_io import checked_upload_extension, UploadRejected, static_url, ensure_dirs, OUT, UPLOAD_DIR
 from .routers import (
-    admin, auth, courses, me, templates,
+    admin, auth, courses, me, templates, trash,
     features, matching, alignment, quality, 
     classification, detection, evaluation, lesson_activities, lesson_assets, submissions,
     # enhancement, restoration, segmentation
@@ -29,6 +29,7 @@ from .database import SessionLocal, engine, get_db
 from . import models
 from . import grading_runner
 from . import reference_runner
+from . import trash as trash_purge
 from .official_templates import ensure_official_template_records
 
 
@@ -140,7 +141,9 @@ async def lifespan(_: FastAPI):
         grading_runner.requeue_interrupted()  # submissions waiting or cut off by the restart (T9a)
     except SQLAlchemyError:
         pass  # no submissions table yet
+    stop_purge = trash_purge.start()  # does nothing while TRASH_PURGE_ENABLED is False (T12)
     yield
+    stop_purge.set()
 
 
 app = FastAPI(title="VIPER Unified API", lifespan=lifespan)
@@ -280,6 +283,7 @@ async def hide_private_cache(request: Request, call_next):
 app.mount("/static", StaticFiles(directory=OUT), name="static")
 app.include_router(auth.router)
 app.include_router(admin.router)
+app.include_router(trash.router)
 app.include_router(me.router)
 app.include_router(templates.router)
 app.include_router(courses.router)

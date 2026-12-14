@@ -587,6 +587,11 @@ async def upload_template_cover(
     except UploadRejected as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     # A replaced cover's file stays in storage (todo T12 purges unreferenced files).
+    if template.cover_key:
+        try:
+            os.utime(storage_path(template.cover_key))  # the purge counts its age from now
+        except (OSError, ValueError):
+            pass
     template.cover_key = store_bytes("template_covers", data, ext)
     template.cover_url = new_cover_url(template.id)
     _add_audit(
