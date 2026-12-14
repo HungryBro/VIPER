@@ -218,7 +218,7 @@ def _courses_zero_references(db: Session, course_ids: list[int]) -> set[int]:
 NO_COMPLETE_LAB_BLOCKER = "ต้องมีอย่างน้อย 1 บทที่มีงาน Lab ครบ"
 
 
-def _lab_gaps(activity: LessonActivity) -> list[str]:
+def _lab_gaps(activity: LessonActivity, lesson_has_content: bool) -> list[str]:
     """What this Lab still lacks to count as complete (Q237). Score bands have a default."""
     from .lesson_activities import HIDDEN, _allowed_types, _has_answer, needs_reference  # late: it imports this router
 
@@ -228,7 +228,8 @@ def _lab_gaps(activity: LessonActivity) -> list[str]:
     # A Lab with nothing to run (structure only) stays "pending" for ever: that is not unfinished.
     elif needs_reference(activity) and activity.reference_status != "done":
         gaps.append("เฉลยยังรันไม่เสร็จ")
-    if not _has_content(activity.instructions_md, activity.instructions_html):
+    # Q242: the lesson's own text can be the question ; missing only when both are empty.
+    if not (lesson_has_content or _has_content(activity.instructions_md, activity.instructions_html)):
         gaps.append("ยังไม่มีโจทย์")
     hidden = {
         node["type"]
@@ -246,18 +247,18 @@ def _lab_blockers(db: Session, course_ids: list[int]) -> dict[int, list[str]]:
     if not PUBLISH_REQUIRES_LAB:
         return {}
     rows = db.execute(
-        select(Lesson.course_id, Lesson.title, LessonActivity)
+        select(Lesson.course_id, Lesson.title, Lesson.content_md, Lesson.content_html, LessonActivity)
         .join(LessonActivity, LessonActivity.lesson_id == Lesson.id)
         .where(Lesson.course_id.in_(course_ids), Lesson.deleted_at.is_(None), LessonActivity.deleted_at.is_(None))
         .order_by(Lesson.position, Lesson.id)
     )
     complete: set[int] = set()
     lacking: dict[int, list[str]] = {}
-    for course_id, title, activity in rows:
-        gaps = _lab_gaps(activity)
+    for course_id, title, content_md, content_html, activity in rows:
+        gaps = _lab_gaps(activity, _has_content(content_md, content_html))
         if not gaps:
             complete.add(course_id)
-        lacking.setdefault(course_id, []).extend(f"บท {title}: {gap}" for gap in gaps)
+        lacking.setdefault(course_id, []).extend(f'บท "{title}": {gap}' for gap in gaps)
     # dict.fromkeys: two lessons may share a title, and the page keys its list by the text.
     return {
         course_id: list(dict.fromkeys([NO_COMPLETE_LAB_BLOCKER, *lacking.get(course_id, [])]))

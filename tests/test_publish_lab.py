@@ -48,6 +48,14 @@ def refused(env, expected: list[str]) -> None:  # noqa: F811
     assert response.json()["detail"]["blockers"] == expected
 
 
+def empty_lesson(env) -> None:  # noqa: F811
+    """The Lab's lesson has no text ; another lesson (no Lab) keeps the course's content rule satisfied."""
+    client = env["login"]("a")
+    other = client.post(f"/api/courses/{env['course']}/lessons").json()["id"]
+    assert client.patch(f"/api/lessons/{other}", json={"content_md": "content"}).status_code == 200
+    assert client.patch(f"/api/lessons/{env['lesson']}", json={"content_md": "", "content_html": "<p> </p>"}).status_code == 200
+
+
 def reference(env, value: str) -> None:  # noqa: F811
     with Session(env["engine"]) as db:
         activity = db.scalar(select(LessonActivity).where(LessonActivity.deleted_at.is_(None)))
@@ -76,23 +84,33 @@ def test_a_course_without_a_lab_is_blocked(lab_env):
 
 def test_a_lab_without_an_answer_or_a_question_says_so(lab_env):
     assert create_empty(lab_env).status_code == 201
+    empty_lesson(lab_env)
     title = lab_env["title"]
-    refused(lab_env, [NO_LAB, f"บท {title}: ยังไม่มีเฉลย", f"บท {title}: ยังไม่มีโจทย์"])
+    refused(lab_env, [NO_LAB, f'บท "{title}": ยังไม่มีเฉลย', f'บท "{title}": ยังไม่มีโจทย์'])
 
 
 @pytest.mark.parametrize("value", ["pending", "running", "failed"])
 def test_an_answer_that_has_not_run_is_blocked(lab_env, value):
     complete_lab(lab_env)
     reference(lab_env, value)
-    assert f"บท {lab_env['title']}: เฉลยยังรันไม่เสร็จ" in blockers(lab_env)
+    assert f'บท "{lab_env["title"]}": เฉลยยังรันไม่เสร็จ' in blockers(lab_env)
     assert status(lab_env, "published").status_code == 409
 
 
 @pytest.mark.parametrize("fields", [{"instructions_md": "  "}, {"instructions_md": "", "instructions_html": "<p> </p>"}])
 def test_an_empty_question_is_blocked(lab_env, fields):
     complete_lab(lab_env)
+    empty_lesson(lab_env)
     assert update(lab_env, **fields).status_code == 200
-    refused(lab_env, [NO_LAB, f"บท {lab_env['title']}: ยังไม่มีโจทย์"])
+    refused(lab_env, [NO_LAB, f'บท "{lab_env["title"]}": ยังไม่มีโจทย์'])
+
+
+def test_the_lesson_text_counts_as_the_question(lab_env):
+    complete_lab(lab_env)
+    assert update(lab_env, instructions_md="", instructions_html="").status_code == 200
+
+    assert blockers(lab_env) == []
+    assert status(lab_env, "published").status_code == 200
 
 
 def test_one_complete_lab_is_enough(lab_env):
@@ -119,7 +137,7 @@ def test_a_hidden_node_outside_a_restricted_library_is_blocked(lab_env, monkeypa
     assert blockers(lab_env) == []  # the library is not restricted by default
 
     monkeypatch.setattr(activities, "LESSON_LIBRARY_RESTRICTED", True)
-    refused(lab_env, [NO_LAB, f"บท {lab_env['title']}: โหนดที่ซ่อนในเฉลยไม่อยู่ในคลังของผู้เรียน"])
+    refused(lab_env, [NO_LAB, f'บท "{lab_env["title"]}": โหนดที่ซ่อนในเฉลยไม่อยู่ในคลังของผู้เรียน'])
 
 
 def test_a_published_course_that_fails_stays_published_and_warns_its_manager(lab_env, monkeypatch):
