@@ -1782,5 +1782,45 @@ with sync_playwright() as p:
     ok("T11 375px ไม่ล้นแนวนอน", wide <= 375, str(wide))
     ok("T11 no errors", not errs, str(errs[:2]))
 
+    # T12: หน้าถังขยะของ admin
+    pg, errs = page_for(user("admin"))
+    row = lambda kind, n, name, left, by, reason: {"kind": kind, "id": n, "name": name, "context": "IP101", "deleted_by": by, "reason": reason, "deleted_at": "2026-11-01T00:00:00Z", "days_left": left}
+    trash = [row("course", 1, "คอร์สเก่า", 2, "Admin", "ซ้ำ"), row("lesson", 2, "บทเก่า", 30, None, None), row("lab", 3, "บทมี Lab", 12, "ครู", None)]
+    restores = []
+    def trash_route(r, q):
+        if q.method != "POST": return r.fulfill(json=trash)
+        path = q.url.split("?")[0].split("/api/admin/trash/")[1]
+        restores.append(path)
+        if path.startswith("lab/"): return r.fulfill(status=409, json={"detail": "กู้บทก่อน"})
+        trash[:] = [t for t in trash if f'{t["kind"]}/{t["id"]}/restore' != path]
+        r.fulfill(status=204, body="")
+    pg.route("**/api/admin/trash**", trash_route)
+    pg.goto(BASE+"/admin/trash"); pg.wait_for_timeout(900)
+    link = pg.locator('.global-nav a[href="/admin/trash"]')
+    ok("T12 เมนูถังขยะพร้อมป้ายจำนวน", link.inner_text().split() == ["ถังขยะ", "3"], link.inner_text())
+    rows = pg.locator('tr[data-trash]')
+    first, second = rows.nth(0).inner_text(), rows.nth(1).inner_text()
+    ok("T12 แสดงชนิด ชื่อ ผู้ลบ เหตุผล วันที่เหลือ", rows.count() == 3 and all(t in first for t in ("คอร์ส", "คอร์สเก่า", "Admin", "ซ้ำ", "เหลืออีก 2 วัน")), first)
+    ok("T12 ไม่มีผู้ลบแสดง ไม่ทราบ", second.count("ไม่ทราบ") == 2, second)
+    rows.nth(0).get_by_role("button", name="กู้คืน").click()
+    pg.get_by_role("button", name="ยกเลิก").click(); pg.wait_for_timeout(200)
+    ok("T12 ยกเลิกแล้วไม่กู้คืน", restores == [], str(restores))
+    rows.nth(0).get_by_role("button", name="กู้คืน").click()
+    pg.get_by_role("button", name="ยืนยัน").click(); pg.wait_for_timeout(600)
+    ok("T12 ยืนยันแล้วกู้คืน แถวและป้ายลดลง", restores == ["course/1/restore"] and rows.count() == 2 and link.inner_text().split() == ["ถังขยะ", "2"], f"{restores} {rows.count()} {link.inner_text()}")
+    pg.locator('tr[data-trash="lab-3"]').get_by_role("button", name="กู้คืน").click()
+    pg.get_by_role("button", name="ยืนยัน").click(); pg.wait_for_timeout(600)
+    ok("T12 409 แสดงข้อความจาก server แถวยังอยู่", pg.locator('[role="status"]').filter(has_text="กู้บทก่อน").count() == 1 and rows.count() == 2)
+    pg.set_viewport_size({"width": 375, "height": 800}); pg.wait_for_timeout(300)
+    wide = pg.evaluate("document.documentElement.scrollWidth")
+    ok("T12 375px ไม่ล้นแนวนอน", wide <= 375, str(wide))
+    ok("T12 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:2]))
+
+    pg, errs = page_for(user("user", True))
+    calls = []
+    pg.route("**/api/admin/trash**", lambda r, q: (calls.append(q.url), r.fulfill(json=[])))
+    pg.goto(BASE+"/admin/trash"); pg.wait_for_timeout(700)
+    ok("T12 ผู้สอนไม่เห็นเมนูและหน้าไม่เรียก API", pg.get_by_text("สำหรับผู้ดูแลเท่านั้น").count() == 1 and pg.locator('.global-nav a[href="/admin/trash"]').count() == 0 and not calls, str(calls))
+
     b.close()
 print(f"{sum(res)}/{len(res)}")

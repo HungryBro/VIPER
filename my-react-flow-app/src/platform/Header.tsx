@@ -5,9 +5,11 @@ import { Bell, LogOut, Moon, Sun, UserRound, Users, X } from 'lucide-react';
 
 import { useAuth } from '../auth/AuthContext';
 import AdminUserPanel from '../components/AdminUserPanel';
+import { listTrash } from '../lib/adminApi';
 import { listNotifications } from '../lib/learningApi';
 import { isAdmin, navItemsFor, roleLabel } from './permissions';
 import type { PlatformTheme } from './theme';
+import { TRASH_CHANGED } from './trashEvents';
 import { useLoaded } from './useLoaded';
 import { Badge, Empty, cx, time } from './ui';
 
@@ -30,6 +32,24 @@ export function Header({ theme, onToggleTheme }: { theme: PlatformTheme; onToggl
   const [readIds, setReadIds] = useState<string[]>([]);
   const popup = useRef<HTMLDivElement>(null);
   const accountPopup = useRef<HTMLDivElement>(null);
+  // ป้ายจำนวนบนเมนูถังขยะ (T12) นับใหม่เมื่อเปลี่ยนหน้าหรือกู้คืน โหลดไม่สำเร็จก็คงค่าเดิมไว้
+  const [trashCount, setTrashCount] = useState(0);
+  const admin = isAdmin(user);
+  useEffect(() => {
+    if (!admin) return;
+    let active = true;
+    const load = () => {
+      listTrash()
+        .then((items) => active && setTrashCount(items.length))
+        .catch(() => undefined);
+    };
+    load();
+    window.addEventListener(TRASH_CHANGED, load);
+    return () => {
+      active = false;
+      window.removeEventListener(TRASH_CHANGED, load);
+    };
+  }, [admin, pathname]);
 
   useEffect(() => {
     const close = (event: PointerEvent) => {
@@ -87,6 +107,7 @@ export function Header({ theme, onToggleTheme }: { theme: PlatformTheme; onToggl
               }
             >
               {item.label}
+              {item.to === '/admin/trash' && admin && trashCount > 0 && <Badge tone="amber">{trashCount}</Badge>}
             </NavLink>
           ))}
         </nav>

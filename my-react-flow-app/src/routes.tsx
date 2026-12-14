@@ -15,6 +15,7 @@ import ProfilePage from './platform/pages/ProfilePage';
 import SubmissionsPage from './platform/pages/SubmissionsPage';
 import TeachPage, { TeachCourseRoute, TeachLessonLabRoute } from './platform/pages/TeachPage';
 import TemplatesPage from './platform/pages/TemplatesPage';
+import TrashPage from './platform/pages/TrashPage';
 import UsersPage from './platform/pages/UsersPage';
 import RequireAuth from './platform/RequireAuth';
 import { NotFoundPage, NotReadyPage, RootErrorBoundary } from './pages/StatusPages';
@@ -53,6 +54,7 @@ export const router = createBrowserRouter([
             Component: RequireAuth,
             children: [
               { path: 'users', Component: UsersPage },
+              { path: 'admin/trash', Component: TrashPage },
               { path: 'logs', Component: LogsPage },
               { path: 'profile', Component: ProfilePage },
               { path: 'submissions', Component: SubmissionsPage },

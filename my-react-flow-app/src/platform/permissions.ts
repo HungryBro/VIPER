@@ -44,7 +44,7 @@ export function navItemsFor(user: MaybeUser): NavItem[] {
     });
   }
   items.push({ to: '/templates', label: 'Templates' });
-  if (admin) items.push({ to: '/users', label: 'Users' });
+  if (admin) items.push({ to: '/users', label: 'Users' }, { to: '/admin/trash', label: 'ถังขยะ' });
   // ตาม mockup: My Submissions แสดงเมื่อ !admin && (!teacher || learnsSomething) (ผู้ใช้ยืนยันหลังจุดตรวจ 1 ให้ซ่อนของ admin)
   // การลงทะเบียนเรียนมีแล้ว แต่ learnsSomething ยังเป็น false เพราะ My Submissions ของผู้สอนรอระบบส่งงาน ผู้สอนจึงยังไม่เห็นเมนูนี้
   const learnsSomething = false;

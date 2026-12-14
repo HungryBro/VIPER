@@ -148,3 +148,28 @@ export async function updatePlatformSettings(update: PlatformSettings): Promise<
   if (!response.ok) throw new Error(await responseDetail(response));
   return response.json();
 }
+
+
+export type TrashKind = 'course' | 'lesson' | 'lab';
+
+export type TrashItem = {
+  kind: TrashKind;
+  id: number;
+  name: string;
+  context: string;
+  deleted_by: string | null;
+  reason: string | null;
+  deleted_at: string;
+  days_left: number;
+};
+
+export async function listTrash(): Promise<TrashItem[]> {
+  const response = await apiFetch('/api/admin/trash');
+  if (!response.ok) throw new Error(await responseDetail(response));
+  return response.json();
+}
+
+export async function restoreTrashItem(kind: TrashKind, id: number): Promise<void> {
+  const response = await apiFetch(`/api/admin/trash/${kind}/${id}/restore`, { method: 'POST' });
+  if (!response.ok) throw new Error(await responseDetail(response));
+}
