@@ -141,7 +141,9 @@ def new_page(browser, api, **context_options):
     context = browser.new_context(viewport={"width": 1440, "height": 900}, **context_options)
     context.add_init_script(
         "try{localStorage.setItem('n2n_app_tabs'," + json.dumps(json.dumps(LAB_TABS)) +
-        ");localStorage.setItem('n2n_active_tab_id','tab-1')}catch(e){}"
+        ");localStorage.setItem('n2n_active_tab_id','tab-1')"
+        # Q201: the tabs belong to the signed-in user, or LabPage starts empty
+        ";localStorage.setItem('n2n_tabs_owner'," + json.dumps(str(ADMIN["id"])) + ")}catch(e){}"
     )
     page = context.new_page()
     page.route("**/api/**", api.handle)
@@ -344,7 +346,9 @@ def run():
             context = browser.new_context(**options)
             context.add_init_script(
                 "try{localStorage.setItem('n2n_app_tabs'," + json.dumps(json.dumps(LAB_TABS)) +
-                ");localStorage.setItem('n2n_active_tab_id','tab-1')}catch(e){}"
+                ");localStorage.setItem('n2n_active_tab_id','tab-1')"
+                # Q201: the tabs belong to the signed-in user, or LabPage starts empty
+                ";localStorage.setItem('n2n_tabs_owner'," + json.dumps(str(ADMIN["id"])) + ")}catch(e){}"
             )
             pg = context.new_page()
             pg.route("**/api/**", api.handle)
