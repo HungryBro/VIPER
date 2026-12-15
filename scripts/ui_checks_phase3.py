@@ -1820,6 +1820,59 @@ with sync_playwright() as p:
     ok("T12 375px ไม่ล้นแนวนอน", wide <= 375, str(wide))
     ok("T12 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:2]))
 
+    # Q244–Q246: ลบถาวรทีละแถวและหลายรายการ
+    pg, errs = page_for(user("admin"))
+    trash = [row("course", 1, "คอร์สเก่า", 2, "Admin", "ซ้ำ"), row("lesson", 2, "บทเก่า", 30, None, None), row("lab", 3, "บทมี Lab", 12, "ครู", None)]
+    posts, fail_purge = [], {"on": False}
+    zero = {"courses": 0, "lessons": 0, "labs": 0, "files": 0, "submissions": 0, "enrollments": 0}
+    def purge_route(r, q):
+        if q.method != "POST": return r.fulfill(json=trash)
+        action = q.url.split("?")[0].split("/api/admin/trash/")[1]
+        sent = [(i["kind"], i["id"]) for i in q.post_data_json["items"]]
+        posts.append((action, sent))
+        if action == "preview":
+            picked = [t for t in trash if (t["kind"], t["id"]) in sent]
+            return r.fulfill(json={"items": [{"kind": t["kind"], "id": t["id"], "name": t["name"], "context": t["context"],
+                                              "included_in": 'คอร์ส "คอร์สเก่า"' if t["kind"] == "lesson" and len(picked) > 1 else None,
+                                              "counts": {**zero, "lessons": 2, "labs": 1, "files": 3, "submissions": 4, "enrollments": 5} if t["kind"] == "course" else zero} for t in picked],
+                                   "total": {**zero, "courses": 1, "lessons": 3, "labs": 2, "files": 3, "submissions": 4, "enrollments": 5}})
+        if fail_purge["on"]: return r.fulfill(status=404, json={"detail": "ไม่พบรายการนี้ในถังขยะ"})
+        trash[:] = [t for t in trash if (t["kind"], t["id"]) not in sent]
+        r.fulfill(status=204, body="")
+    pg.route("**/api/admin/trash**", purge_route)
+    pg.goto(BASE+"/admin/trash"); pg.wait_for_timeout(900)
+    rows = pg.locator('tr[data-trash]')
+    bulk = pg.get_by_role("button", name="ลบถาวรที่เลือก")
+    dialog = pg.get_by_role("dialog")
+    confirm_purge = dialog.get_by_role("button", name="ลบถาวร", exact=True)
+    ok("Q244 ทุกแถวมีปุ่มลบถาวรแบบอันตราย", all(rows.nth(i).locator('button.danger', has_text="ลบถาวร").count() == 1 for i in range(3)))
+    ok("Q246 ยังไม่เลือก ปุ่มลบที่เลือกกดไม่ได้", bulk.is_disabled() and pg.get_by_role("button", name="ล้างถัง").count() == 0)
+    rows.nth(0).get_by_role("button", name="ลบถาวร").click(); pg.wait_for_timeout(300)
+    text = dialog.inner_text()
+    ok("Q244 กล่องยืนยันบอกว่ากู้คืนไม่ได้และของที่หายไปด้วย", all(t in text for t in ('ลบคอร์ส "คอร์สเก่า" ถาวร?', "กู้คืนไม่ได้", "บท 2", "Lab 1", "ไฟล์ 3", "งานที่ส่ง 4", "ผู้ลงทะเบียน 5")), text)
+    dialog.get_by_role("button", name="ยกเลิก").click(); pg.wait_for_timeout(200)
+    ok("Q244 ยกเลิกแล้วไม่ลบ", {a for a, _ in posts} == {"preview"} and rows.count() == 3, str(posts))
+    pg.get_by_role("checkbox", name="เลือกทั้งหน้า").check()
+    ok("Q246 เลือกทั้งหน้าได้ 3 รายการ", "(3)" in bulk.inner_text() and rows.locator('input:checked').count() == 3, bulk.inner_text())
+    pg.get_by_role("checkbox", name='เลือกLab "บทมี Lab"').uncheck()
+    ok("Q246 เอาออกได้ทีละรายการ", "(2)" in bulk.inner_text(), bulk.inner_text())
+    posts.clear(); bulk.click(); pg.wait_for_timeout(300)
+    text = dialog.inner_text()
+    ok("Q246 กล่องแสดงทุกรายการ ชนิด ชื่อ คอร์ส จำนวน และยอดรวม", all(t in text for t in ("ลบ 2 รายการถาวร?", 'คอร์ส "คอร์สเก่า"', 'บท "บทเก่า"', "IP101", "นับครั้งเดียว", "รวมที่จะลบ: คอร์ส 1 · บท 3")) and 'Lab "บทมี Lab"' not in text, text)
+    fail_purge["on"] = True; confirm_purge.click(); pg.wait_for_timeout(600)
+    ok("Q246 ลบไม่สำเร็จ แสดงข้อความ แถวยังอยู่", pg.locator('[role="status"]').filter(has_text="ไม่พบรายการนี้ในถังขยะ").count() == 1 and rows.count() == 3)
+    fail_purge["on"] = False; pg.get_by_role("checkbox", name="เลือกทั้งหน้า").check()
+    pg.set_viewport_size({"width": 375, "height": 800}); pg.wait_for_timeout(300)
+    wide = pg.evaluate("document.documentElement.scrollWidth")
+    ok("Q244 375px ตารางไม่ล้นแนวนอน", wide <= 375, str(wide))
+    posts.clear(); bulk.click(); pg.wait_for_timeout(300)
+    box = dialog.bounding_box()
+    ok("Q246 375px กล่องรายละเอียดไม่ล้น", box["x"] >= 0 and box["x"] + box["width"] <= 375 and dialog.evaluate("e => e.scrollWidth <= e.clientWidth"), str(box))
+    confirm_purge.click(); pg.wait_for_timeout(600)
+    everything = [("course", 1), ("lesson", 2), ("lab", 3)]
+    ok("Q246 ยืนยันแล้วลบตามที่เลือก ถังว่าง", ("preview", everything) in posts and [p for p in posts if p[0] == "purge"] == [("purge", everything)] and rows.count() == 0 and pg.get_by_text("ถังขยะว่าง").count() == 1, str(posts))
+    ok("Q244 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:2]))
+
     pg, errs = page_for(user("user", True))
     calls = []
     pg.route("**/api/admin/trash**", lambda r, q: (calls.append(q.url), r.fulfill(json=[])))

@@ -1,17 +1,17 @@
-"""Admin trash: list and restore soft-deleted courses, lessons and Labs (todo T12)."""
+"""Admin trash: list, restore and permanently delete soft-deleted courses, lessons and Labs (todo T12)."""
 import math
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
-from .. import platform_settings
+from .. import platform_settings, trash
 from ..auth import require_admin, utc_now
 from ..database import get_db
-from ..models import AuditLog, Course, Lesson, LessonActivity, LessonAsset, Submission, User
-from ..schemas import TrashItem
+from ..models import AuditLog, Course, Enrollment, Lesson, LessonActivity, LessonAsset, Submission, User
+from ..schemas import TrashCounts, TrashItem, TrashPreview, TrashPreviewItem, TrashSelection
 from .admin import _add_admin_audit
 from .courses import _code_in_use, _flush_course, _lock_lessons, _touch
 
@@ -164,4 +164,62 @@ def restore(
     _add_admin_audit(db, admin_id=user.id, action="trash.restore", target_type=KINDS[kind][0],
                      target_id=item_id, details={"name": name}, request=request)
     db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+MODELS = {"course": Course, "lesson": Lesson, "lab": LessonActivity}
+
+
+def _picked(db: Session, selection: TrashSelection) -> list[tuple[str, int, object]]:
+    """(kind, id, row) of each distinct pick; 404 if any one of them is not in the trash."""
+    picks = dict.fromkeys((ref.kind, ref.id) for ref in selection.items)
+    return [(kind, item_id, _deleted(db, MODELS[kind], item_id)) for kind, item_id in picks]
+
+
+def _counts(db: Session, found: dict[str, list]) -> TrashCounts:
+    course_ids = [row.id for row in found["course"]]
+    return TrashCounts(
+        courses=len(found["course"]),
+        lessons=len(found["lesson"]),
+        labs=len(found["lesson_activity"]),
+        files=len(found["lesson_asset"]),
+        submissions=len(found["submission"]),
+        enrollments=db.scalar(
+            select(func.count()).select_from(Enrollment).where(Enrollment.course_id.in_(course_ids))),
+    )
+
+
+@router.post("/preview", response_model=TrashPreview)
+def preview(selection: TrashSelection, _: User = Depends(require_admin), db: Session = Depends(get_db)):
+    rows = _picked(db, selection)
+    picks = {(kind, item_id) for kind, item_id, _row in rows}
+    items = []
+    for kind, item_id, row in rows:
+        lesson = row if kind == "lesson" else db.get(Lesson, row.lesson_id) if kind == "lab" else None
+        course = row if kind == "course" else db.get(Course, lesson.course_id)
+        if kind != "course" and ("course", course.id) in picks:
+            included_in = f'คอร์ส "{course.title}"'
+        elif kind == "lab" and ("lesson", lesson.id) in picks:
+            included_in = f'บท "{lesson.title}"'
+        else:
+            included_in = None
+        counts = _counts(db, trash.collect_picked(db, {(kind, item_id)}))
+        own = {"course": "courses", "lesson": "lessons", "lab": "labs"}[kind]
+        setattr(counts, own, getattr(counts, own) - 1)
+        items.append(TrashPreviewItem(
+            kind=kind,
+            id=item_id,
+            name=course.title if kind == "course" else lesson.title,
+            context=course.code if kind == "course" else course.title,
+            included_in=included_in,
+            counts=counts,
+        ))
+    return TrashPreview(items=items, total=_counts(db, trash.collect_picked(db, picks)))
+
+
+@router.post("/purge", status_code=status.HTTP_204_NO_CONTENT)
+def purge(selection: TrashSelection, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Delete the picked rows for good. Works whether or not the automatic purge is on (Q244)."""
+    picks = {(kind, item_id) for kind, item_id, _row in _picked(db, selection)}
+    trash.purge_picked(db, picks, user.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

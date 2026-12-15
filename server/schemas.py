@@ -69,6 +69,39 @@ class TrashItem(BaseModel):
     days_left: int
 
 
+TRASH_PICK_LIMIT = 200  # rows one preview or permanent delete may name (Q246)
+
+
+class TrashRef(BaseModel):
+    kind: Literal["course", "lesson", "lab"]
+    id: int
+
+
+class TrashSelection(BaseModel):
+    items: list[TrashRef] = Field(min_length=1, max_length=TRASH_PICK_LIMIT)
+
+
+class TrashCounts(BaseModel):
+    courses: int
+    lessons: int
+    labs: int
+    files: int
+    submissions: int
+    enrollments: int
+
+
+class TrashPreviewItem(TrashRef):
+    name: str
+    context: str
+    included_in: str | None  # the picked course or lesson that already takes this row
+    counts: TrashCounts  # what goes with this row, itself not counted
+
+
+class TrashPreview(BaseModel):
+    items: list[TrashPreviewItem]
+    total: TrashCounts  # every row that would be deleted, each once
+
+
 class AdminAuditActorPublic(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

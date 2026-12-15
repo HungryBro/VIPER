@@ -40,3 +40,8 @@
 .viper-platform .app .global-header{flex-shrink:0}
 .viper-platform .app-scroll{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column}
 .viper-platform .app-scroll>.main{flex:1 0 auto}
+.viper-platform .trash-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.viper-platform .trash-actions .btn{white-space:nowrap}
+.viper-platform .trash-preview{list-style:none;margin:12px 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.viper-platform .trash-preview li{display:flex;flex-direction:column;overflow-wrap:anywhere}
+.viper-platform .trash-preview small{color:var(--muted)}

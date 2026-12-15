@@ -173,3 +173,37 @@ export async function restoreTrashItem(kind: TrashKind, id: number): Promise<voi
   const response = await apiFetch(`/api/admin/trash/${kind}/${id}/restore`, { method: 'POST' });
   if (!response.ok) throw new Error(await responseDetail(response));
 }
+
+export type TrashRef = { kind: TrashKind; id: number };
+
+export type TrashCounts = {
+  courses: number;
+  lessons: number;
+  labs: number;
+  files: number;
+  submissions: number;
+  enrollments: number;
+};
+
+export type TrashPreview = {
+  items: (TrashRef & { name: string; context: string; included_in: string | null; counts: TrashCounts })[];
+  total: TrashCounts;
+};
+
+async function postTrashSelection(action: 'preview' | 'purge', items: TrashRef[]): Promise<Response> {
+  const response = await apiFetch(`/api/admin/trash/${action}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items: items.map(({ kind, id }) => ({ kind, id })) }),
+  });
+  if (!response.ok) throw new Error(await responseDetail(response));
+  return response;
+}
+
+export async function previewTrashPurge(items: TrashRef[]): Promise<TrashPreview> {
+  return (await postTrashSelection('preview', items)).json();
+}
+
+export async function purgeTrashItems(items: TrashRef[]): Promise<void> {
+  await postTrashSelection('purge', items);
+}
