@@ -1049,6 +1049,8 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 
 - [x] `docker-compose.prod.yml`, `deploy/` (Caddy), `.env.prod.example`, `docs/deploy.md`
 - [x] `TRAINING_WORKERS` จาก env, `VIPER_DB_CONTAINER` ใน backup/restore, `scripts/backup-cron.sh`
-- [ ] `GRADING_SLOTS` จาก env: รอผู้ใช้ตัดสิน ค่าคงที่นี้ไม่ถูกใช้ตั้งแต่ T11 จำนวนตรวจพร้อมกันคือค่าตั้ง admin `grading_concurrency`
-- ยังไม่ได้ตรวจ: build image, เปิด stack จริง, `caddy validate`, ขั้นตอนใน `docs/deploy.md` บน VM
-- ข้อสังเกต: `requirements.txt` จะดึง torch รุ่น CUDA บน Linux (image ใหญ่ ทั้งที่ VM ไม่มี GPU) และ HTTPS อัตโนมัติใช้ไม่ได้ถ้าโดเมนชี้ IP ภายใน
+- [x] Q261: ไม่ทำ `GRADING_SLOTS` จาก env (ผู้ใช้ตัดสิน) หลังขึ้น VM ให้ admin ตั้ง `grading_concurrency` เป็น 6 ที่กล่อง ตั้งค่าระบบ บน Dashboard ผู้ดูแล
+- [x] Q262: Dockerfile ติดตั้ง torch 2.13.0 และ torchvision 0.28.0 แบบ CPU ก่อน requirements.txt (ไม่แก้ requirements.txt) และ guard `sed` ของ basicsr ซึ่งไม่อยู่ใน requirements.txt แล้ว (เดิม build ล้ม)
+- ตรวจแล้ว (เครื่อง arm64): build backend และ web ผ่าน, torch `2.13.0+cpu` cuda=False, cv2 4.5.5 + SURF, `import server.main`, YOLO predict, `caddy validate` ผ่านทั้ง `:80` และโดเมน
+- ยังไม่ได้ตรวจ: build บน amd64 (VM), เปิด stack จริง (`up`), ขั้นตอนใน `docs/deploy.md` บน VM
+- ข้อสังเกต: HTTPS อัตโนมัติใช้ไม่ได้ถ้าโดเมนชี้ IP ภายใน

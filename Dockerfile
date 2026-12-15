@@ -8,7 +8,10 @@ RUN apt-get update && apt-get install -y \
 WORKDIR /app
 
 COPY requirements.txt .
+# CPU-only torch first (Q262: the VM has no GPU), so requirements.txt does not pull the CUDA build.
 RUN pip install --no-cache-dir -U pip && \
+    pip install --no-cache-dir torch==2.13.0 torchvision==0.28.0 \
+        --index-url https://download.pytorch.org/whl/cpu && \
     pip install --no-cache-dir -r requirements.txt && \
     pip install --no-cache-dir libsvm-official brisque --no-deps && \
     pip uninstall -y opencv-python opencv-contrib-python opencv-python-headless
@@ -36,7 +39,9 @@ RUN mkdir -p opencv/build && cd opencv/build && \
     ldconfig && \
     cd ../.. && rm -rf opencv opencv_contrib
 
-RUN sed -i 's/from torchvision.transforms.functional_tensor import rgb_to_grayscale/from torchvision.transforms.functional import rgb_to_grayscale/' /usr/local/lib/python3.11/site-packages/basicsr/data/degradations.py
+# Only when basicsr is installed (requirements.txt no longer lists it: restoration is off).
+RUN f=/usr/local/lib/python3.11/site-packages/basicsr/data/degradations.py; \
+    [ ! -f "$f" ] || sed -i 's/from torchvision.transforms.functional_tensor import rgb_to_grayscale/from torchvision.transforms.functional import rgb_to_grayscale/' "$f"
 
 COPY . .
 
