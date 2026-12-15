@@ -1770,7 +1770,10 @@ with sync_playwright() as p:
 
     # T11: ส่วน "ตั้งค่าระบบ" ใน AdminDashboard
     pg, errs = page_for(user("admin"))
-    stored_settings = {"trash_retention_days": 30, "grading_timeout_minutes": 5, "grading_concurrency": 4}
+    stored_settings = {"trash_retention_days": 30, "grading_timeout_minutes": 5, "grading_concurrency": 4,
+                       "yolo_train_concurrency": 1, "reference_concurrency": 1, "train_epochs_max": 300,
+                       "train_image_size_max": 1280, "train_batch_max": 128, "upload_file_mb": 200,
+                       "lesson_file_mb": 20, "lesson_dataset_mb": 200, "template_cover_mb": 5}
     patches = []
     def settings_route(r, q):
         if q.method == "PATCH":
@@ -1783,13 +1786,21 @@ with sync_playwright() as p:
     inputs = form.locator('input[type=number]')
     values = lambda: [inputs.nth(i).input_value() for i in range(inputs.count())]
     ranges = [(inputs.nth(i).get_attribute("min"), inputs.nth(i).get_attribute("max")) for i in range(inputs.count())]
-    ok("T11 3 ช่องพร้อมค่าจาก server และช่วงค่า", values() == ["30","5","4"] and ranges == [("7","30"),("1","30"),("1","8")], f"{values()} {ranges}")
+    ok("T11 3 ช่องแรก (กลุ่มทั่วไป) พร้อมค่าจาก server และช่วงค่า", values()[:3] == ["30","5","4"] and ranges[:3] == [("7","30"),("1","30"),("1","8")], f"{values()} {ranges}")
+    ok("D2 ช่องที่เพิ่ม 9 ช่องพร้อมค่าเริ่มต้นและช่วงค่า", values()[3:] == ["1","1","300","1280","128","200","20","200","5"]
+       and ranges[3:] == [("1","4"),("1","4"),("1","1000"),("32","2560"),("1","512"),("1","1024"),("1","1024"),("1","1024"),("1","1024")], f"{values()} {ranges}")
+    ok("D2 แบ่ง 3 กลุ่ม ทั่วไป / การรันและเทรน / อัปโหลด", [form.locator('legend').nth(i).inner_text() for i in range(form.locator('legend').count())] == ["ทั่วไป","การรันและเทรน","อัปโหลด"])
+    ok("D2 ทุกช่องบอกช่วงใต้ช่อง", form.locator('small').count() == 12 and "1–1024" in form.inner_text())
     ok("T11 บอกว่าถังขยะใช้เมื่อ T12", "ใช้เมื่อระบบถังขยะเปิด (T12)" in form.inner_text())
     inputs.nth(2).fill("9"); form.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(400)
     ok("T11 ค่านอกช่วงไม่ถูกส่ง", patches == [], str(patches))
     inputs.nth(2).fill("2"); inputs.nth(1).fill("12"); form.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(500)
-    ok("T11 บันทึกส่งค่าใหม่", patches == [{"trash_retention_days": 30, "grading_timeout_minutes": 12, "grading_concurrency": 2}], str(patches))
-    ok("T11 แจ้ง toast และแสดงค่าใหม่", pg.get_by_text("บันทึกการตั้งค่าระบบแล้ว").count() == 1 and values() == ["30","12","2"], str(values()))
+    ok("T11 บันทึกส่งค่าใหม่", patches == [{**stored_settings, "grading_timeout_minutes": 12, "grading_concurrency": 2}] and patches[0]["trash_retention_days"] == 30, str(patches))
+    ok("T11 แจ้ง toast และแสดงค่าใหม่", pg.get_by_text("บันทึกการตั้งค่าระบบแล้ว").count() == 1 and values()[:3] == ["30","12","2"], str(values()))
+    inputs.nth(11).fill("10"); inputs.nth(4).fill("3"); form.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(500)
+    ok("D2 แก้ช่องใหม่แล้วบันทึกปุ่มเดียวส่งครบทุกค่า", len(patches) == 2 and patches[1]["template_cover_mb"] == 10 and patches[1]["reference_concurrency"] == 3 and len(patches[1]) == 12, str(patches[-1]))
+    inputs.nth(11).fill("1025"); form.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(400)
+    ok("D2 ค่านอกช่วงของช่องอัปโหลดไม่ถูกส่ง", len(patches) == 2, str(len(patches)))
     pg.set_viewport_size({"width": 375, "height": 800}); pg.wait_for_timeout(300)
     wide = pg.evaluate("document.documentElement.scrollWidth")
     ok("T11 375px ไม่ล้นแนวนอน", wide <= 375, str(wide))

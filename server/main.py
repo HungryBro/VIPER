@@ -12,9 +12,10 @@ from sqlalchemy import inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import utils_io
+from . import platform_settings, utils_io
 from .audit import audit_processing_activity
 from .config import settings
 from .utils_io import checked_upload_extension, UploadRejected, static_url, ensure_dirs, OUT, UPLOAD_DIR
@@ -165,12 +166,12 @@ async def limit_lesson_upload(request: Request, call_next):
     if request.method == "POST":
         path = posixpath.normpath("/" + request.scope["path"].lstrip("/"))
         declared = request.headers.get("content-length", "")
-        limit = utils_io.MAX_LESSON_DATASET_BYTES + MULTIPART_OVERHEAD_BYTES
-        if LESSON_UPLOAD_PATH.fullmatch(path) and declared.isdecimal() and int(declared) > limit:
-            return JSONResponse(
-                {"detail": f"ไฟล์ใหญ่เกินไป ขนาดสูงสุด {utils_io.MAX_LESSON_DATASET_BYTES // (1024 * 1024)} MB"},
-                status_code=413,
-            )
+        if LESSON_UPLOAD_PATH.fullmatch(path) and declared.isdecimal():
+            # The larger of the two admin limits (todo D2); the router applies each one itself.
+            current = await run_in_threadpool(platform_settings.read_now)
+            limit_mb = max(current["lesson_file_mb"], current["lesson_dataset_mb"])
+            if int(declared) > limit_mb * 1024 * 1024 + MULTIPART_OVERHEAD_BYTES:
+                return JSONResponse({"detail": f"ไฟล์ใหญ่เกินไป ขนาดสูงสุด {limit_mb} MB"}, status_code=413)
     return await call_next(request)
 
 
@@ -246,6 +247,7 @@ utils_io.set_lesson_asset_lookup(_lesson_asset_storage_key)
 
 # F3: /api/upload limits. 200 MB per file covers model weights (.pt/.pth) for the U-Net node;
 # 200 files and 1 GB per request leave room for a YOLO dataset picked in Multi Image Input.
+# Since todo D2 the per-file limit is the admin setting upload_file_mb; this is its default.
 MAX_UPLOAD_FILE_BYTES = 200 * 1024 * 1024
 MAX_UPLOAD_BATCH_BYTES = 1024 * 1024 * 1024
 MAX_UPLOAD_FILES = 200
@@ -310,6 +312,15 @@ app.include_router(evaluation.router,     prefix="/api/evaluation", dependencies
 # app.include_router(segmentation.router,   prefix="/api/segmentation")
 
 
+@app.get("/api/upload-limits")
+def upload_limits(db: Session = Depends(get_db)):
+    """The size limits of the admin settings (todo D2), in MB, for the pages that warn before sending.
+
+    Open to anyone: it is only these numbers, and a 401 here would sign a guest out of the page."""
+    current = platform_settings.read(db)
+    return {name: current[name] for name in ("lesson_file_mb", "lesson_dataset_mb", "template_cover_mb")}
+
+
 @app.post("/api/upload", dependencies=processing_audit_required)
 async def api_upload(files: list[UploadFile] = File(...)):
     # The type comes from the bytes and the server picks the extension; the bytes
@@ -319,6 +330,7 @@ async def api_upload(files: list[UploadFile] = File(...)):
     # holds one file at most; the batch is renamed into place only when every file passed.
     if len(files) > MAX_UPLOAD_FILES:
         raise HTTPException(status_code=413, detail=f"Upload at most {MAX_UPLOAD_FILES} files at a time")
+    file_limit = (await run_in_threadpool(platform_settings.read_now))["upload_file_mb"] * 1024 * 1024
     ensure_dirs(UPLOAD_DIR)
     parts: list[tuple[str, str, str]] = []  # (client filename, temporary path, extension)
     try:
@@ -331,10 +343,10 @@ async def api_upload(files: list[UploadFile] = File(...)):
                 while chunk := await f.read(UPLOAD_CHUNK_BYTES):
                     size += len(chunk)
                     total += len(chunk)
-                    if size > MAX_UPLOAD_FILE_BYTES:
+                    if size > file_limit:
                         raise HTTPException(
                             status_code=413,
-                            detail=f"{f.filename}: each file must be {MAX_UPLOAD_FILE_BYTES // (1024 * 1024)} MB or smaller",
+                            detail=f"{f.filename}: each file must be {file_limit // (1024 * 1024)} MB or smaller",
                         )
                     if total > MAX_UPLOAD_BATCH_BYTES:
                         raise HTTPException(

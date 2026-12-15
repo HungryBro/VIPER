@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Box, Download, ExternalLink, Eye, EyeOff, FileArchive, FileImage, FileText, Link2, Plus, Trash2, Upload } from 'lucide-react';
 
 import { apiUrl } from '../lib/http';
+import { MB, useUploadLimits, type UploadLimits } from '../lib/uploadLimits';
 import { addLessonLink, deleteLessonAsset, getAnswerHistory, getLessonActivity, listLessonAssets, restoreAnswerVersion, updateLessonAsset, uploadLessonAsset } from '../lib/learningApi';
 import { useToast } from './toast';
 import type { LessonAsset, LessonAssetKind } from './types';
@@ -11,8 +12,6 @@ import { errorText, useLoaded } from './useLoaded';
 import { Badge, Button, Modal } from './ui';
 
 const ACCEPT = '.jpg,.jpeg,.png,.webp,.pdf,.docx,.pptx,.zip';
-const MB = 1024 * 1024;
-const TOO_LARGE = 'ไฟล์ใหญ่เกินกำหนด (ภาพ/PDF/เอกสาร 20 MB, dataset zip 200 MB)';
 const FAILED = 'บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง';
 const LOAD_FAILED = 'โหลดไฟล์ของบทไม่สำเร็จ';
 
@@ -34,8 +33,11 @@ const inGroup = (assets: LessonAsset[], group: keyof typeof GROUPS) =>
 const sizeText = (bytes: number) =>
   bytes < MB ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / MB).toFixed(1)} MB`;
 
-// เฉพาะเตือนก่อนส่งเพื่อไม่ให้รอเปล่า server ตัดสินจากเนื้อไฟล์อีกครั้ง
-const sizeLimit = (file: File) => (file.name.toLowerCase().endsWith('.zip') ? 200 : 20) * MB;
+// เฉพาะเตือนก่อนส่งเพื่อไม่ให้รอเปล่า server ตัดสินจากเนื้อไฟล์อีกครั้ง ขนาดสูงสุดเป็นค่าที่ admin ตั้ง (D2)
+const sizeLimit = (file: File, limits: UploadLimits) =>
+  (file.name.toLowerCase().endsWith('.zip') ? limits.lesson_dataset_mb : limits.lesson_file_mb) * MB;
+const tooLarge = (limits: UploadLimits) =>
+  `ไฟล์ใหญ่เกินกำหนด (ภาพ/PDF/เอกสาร ${limits.lesson_file_mb} MB, dataset zip ${limits.lesson_dataset_mb} MB)`;
 
 const isWebLink = (value: string) => {
   try {
@@ -99,6 +101,7 @@ function AssetList({ title, assets, actions, usedLabel, empty = 'ยังไม
 // (ไม่งั้นค่าค้างในช่องลิงก์จะขวางการบันทึกบทเรียน)
 export function LessonAssetsSection({ lessonId, hasLab, onUploadingChange }: { lessonId: string; hasLab: boolean; onUploadingChange: (uploading: boolean) => void }) {
   const notify = useToast();
+  const limits = useUploadLimits();
   // โหลดไม่ได้ = ไม่แสดงรุ่นเฉลย รายการไฟล์ยังใช้ได้ตามปกติ
   const loadAnswer = () => Promise.all([
     hasLab ? getLessonActivity(lessonId).catch(() => null) : null,
@@ -143,7 +146,7 @@ export function LessonAssetsSection({ lessonId, hasLab, onUploadingChange }: { l
       if (closed.current) return;
       setProgress({ n: index + 1, m: files.length });
       try {
-        if (file.size > sizeLimit(file)) throw new Error(TOO_LARGE);
+        if (file.size > sizeLimit(file, limits)) throw new Error(tooLarge(limits));
         await uploadLessonAsset(lessonId, file);
         if (!closed.current) await reload();
       } catch (failure) {

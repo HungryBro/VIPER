@@ -131,6 +131,15 @@ export type PlatformSettings = {
   trash_retention_days: number;
   grading_timeout_minutes: number;
   grading_concurrency: number;
+  yolo_train_concurrency: number;
+  reference_concurrency: number;
+  train_epochs_max: number;
+  train_image_size_max: number;
+  train_batch_max: number;
+  upload_file_mb: number;
+  lesson_file_mb: number;
+  lesson_dataset_mb: number;
+  template_cover_mb: number;
 };
 
 export async function getPlatformSettings(): Promise<PlatformSettings> {

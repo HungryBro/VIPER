@@ -126,9 +126,8 @@ export async function deletePlatformTemplate(templateId: number): Promise<void> 
   }));
 }
 
-/** ชนิดและขนาดภาพปกที่ server รับ (server/routers/templates.py) */
+/** ชนิดภาพปกที่ server รับ (server/routers/templates.py) ขนาดสูงสุดเป็นค่าตั้งของ admin: lib/uploadLimits.ts */
 export const COVER_TYPES = 'image/png,image/jpeg,image/webp';
-export const MAX_COVER_BYTES = 5 * 1024 * 1024;
 
 export async function uploadTemplateCover(
   templateId: number,

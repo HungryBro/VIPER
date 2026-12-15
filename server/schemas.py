@@ -46,6 +46,15 @@ class AdminSettings(BaseModel):
     trash_retention_days: int
     grading_timeout_minutes: int
     grading_concurrency: int
+    yolo_train_concurrency: int
+    reference_concurrency: int
+    train_epochs_max: int
+    train_image_size_max: int
+    train_batch_max: int
+    upload_file_mb: int
+    lesson_file_mb: int
+    lesson_dataset_mb: int
+    template_cover_mb: int
 
 
 class AdminSettingsUpdate(BaseModel):
@@ -56,6 +65,15 @@ class AdminSettingsUpdate(BaseModel):
     trash_retention_days: int = Field(None, strict=True, **_setting_range("trash_retention_days"))
     grading_timeout_minutes: int = Field(None, strict=True, **_setting_range("grading_timeout_minutes"))
     grading_concurrency: int = Field(None, strict=True, **_setting_range("grading_concurrency"))
+    yolo_train_concurrency: int = Field(None, strict=True, **_setting_range("yolo_train_concurrency"))
+    reference_concurrency: int = Field(None, strict=True, **_setting_range("reference_concurrency"))
+    train_epochs_max: int = Field(None, strict=True, **_setting_range("train_epochs_max"))
+    train_image_size_max: int = Field(None, strict=True, **_setting_range("train_image_size_max"))
+    train_batch_max: int = Field(None, strict=True, **_setting_range("train_batch_max"))
+    upload_file_mb: int = Field(None, strict=True, **_setting_range("upload_file_mb"))
+    lesson_file_mb: int = Field(None, strict=True, **_setting_range("lesson_file_mb"))
+    lesson_dataset_mb: int = Field(None, strict=True, **_setting_range("lesson_dataset_mb"))
+    template_cover_mb: int = Field(None, strict=True, **_setting_range("template_cover_mb"))
 
 
 class TrashItem(BaseModel):

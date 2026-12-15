@@ -9,7 +9,12 @@ from server.models import AuditLog, PlatformSetting, User
 
 from test_admin_users import add_user, authenticate, make_client, make_engine
 
-DEFAULTS = {"trash_retention_days": 30, "grading_timeout_minutes": 5, "grading_concurrency": 4}
+DEFAULTS = {
+    "trash_retention_days": 30, "grading_timeout_minutes": 5, "grading_concurrency": 4,
+    "yolo_train_concurrency": 1, "reference_concurrency": 1,
+    "train_epochs_max": 300, "train_image_size_max": 1280, "train_batch_max": 128,
+    "upload_file_mb": 200, "lesson_file_mb": 20, "lesson_dataset_mb": 200, "template_cover_mb": 5,
+}
 URL = "/api/admin/settings"
 
 
@@ -56,6 +61,15 @@ def test_defaults_without_a_row_then_a_change_is_kept_and_audited(site):
     {"grading_concurrency": 2.5}, {"grading_concurrency": "2"}, {"grading_concurrency": True},
     {"grading_concurrency": None}, {"other": 1},
     {"grading_timeout_minutes": 10, "grading_concurrency": 9},
+    {"yolo_train_concurrency": 0}, {"yolo_train_concurrency": 5},
+    {"reference_concurrency": 0}, {"reference_concurrency": 5},
+    {"train_epochs_max": 0}, {"train_epochs_max": 1001},
+    {"train_image_size_max": 31}, {"train_image_size_max": 2561},
+    {"train_batch_max": 0}, {"train_batch_max": 513},
+    {"upload_file_mb": 0}, {"upload_file_mb": 1025},
+    {"lesson_file_mb": 0}, {"lesson_file_mb": 1025},
+    {"lesson_dataset_mb": 0}, {"lesson_dataset_mb": 1025},
+    {"template_cover_mb": 0}, {"template_cover_mb": 1025}, {"template_cover_mb": 1.5}, {"upload_file_mb": "5"},
 ])
 def test_a_value_out_of_range_is_422_and_changes_nothing(site, payload):
     engine, client, _ = site
@@ -75,6 +89,26 @@ def test_only_an_admin_may_read_or_change(site, can_teach):
 
     assert client.get(URL).status_code == 403
     assert client.patch(URL, json={"grading_concurrency": 8}).status_code == 403
+    assert client.patch(URL, json={"upload_file_mb": 1024, "yolo_train_concurrency": 4}).status_code == 403
     with Session(engine) as db:
         assert db.scalar(select(PlatformSetting)) is None
     assert audits(engine) == []
+
+
+def test_the_new_settings_are_kept_audited_and_read_back(site):
+    engine, client, admin = site
+    payload = {
+        "yolo_train_concurrency": 2, "reference_concurrency": 3, "train_epochs_max": 50,
+        "train_image_size_max": 640, "train_batch_max": 8,
+        "upload_file_mb": 1024, "lesson_file_mb": 1, "lesson_dataset_mb": 500, "template_cover_mb": 10,
+    }
+    assert client.patch(URL, json=payload).status_code == 200
+    assert client.get(URL).json() == {**DEFAULTS, **payload}
+    assert audits(engine) == [(admin.id, {name: {"from": DEFAULTS[name], "to": value} for name, value in payload.items()})]
+    assert client.get("/api/upload-limits").json() == {"lesson_file_mb": 1, "lesson_dataset_mb": 500, "template_cover_mb": 10}
+
+
+def test_anyone_may_read_the_upload_limits_even_without_signing_in(site):
+    _, client, _ = site
+    client.cookies.clear()
+    assert client.get("/api/upload-limits").json() == {"lesson_file_mb": 20, "lesson_dataset_mb": 200, "template_cover_mb": 5}

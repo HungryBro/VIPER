@@ -21,6 +21,7 @@ import {
   type TemplateVisibility,
 } from '../lib/templateApi';
 import { apiUrl } from '../lib/http';
+import { MB, useUploadLimits } from '../lib/uploadLimits';
 import { canTeach } from '../platform/permissions';
 
 
@@ -48,7 +49,6 @@ type EditDraft = SaveDraft & {
   coverFile: File | null;
 };
 
-const MAX_COVER_FILE_BYTES = 5 * 1024 * 1024;
 const ACCEPTED_COVER_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const OFFICIAL_CATEGORY_ORDER = [
   'Feature Extraction',
@@ -95,6 +95,7 @@ export default function TemplatePlatformLibrary({
   refreshKey = 0,
 }: Props) {
   const { user } = useAuth();
+  const uploadLimits = useUploadLimits();
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -289,8 +290,8 @@ export default function TemplatePlatformLibrary({
       setError('Cover image must be a JPEG, PNG, or WebP file.');
       return;
     }
-    if (file.size > MAX_COVER_FILE_BYTES) {
-      setError('Cover image must be 5 MB or smaller.');
+    if (file.size > uploadLimits.template_cover_mb * MB) {
+      setError(`Cover image must be ${uploadLimits.template_cover_mb} MB or smaller.`);
       return;
     }
     setError('');
@@ -548,7 +549,7 @@ export default function TemplatePlatformLibrary({
             />
           )}
           <label className="block rounded-md border border-dashed border-gray-600 bg-gray-950 px-2 py-1.5 text-[8px] font-bold text-gray-400 hover:border-indigo-400 hover:text-gray-200">
-            <span>UPLOAD COVER · JPEG, PNG, WEBP · MAX 5 MB</span>
+            <span>UPLOAD COVER · JPEG, PNG, WEBP · MAX {uploadLimits.template_cover_mb} MB</span>
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"

@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ImagePlus } from 'lucide-react';
 
-import { COVER_TYPES, MAX_COVER_BYTES } from '../lib/templateApi';
+import { COVER_TYPES } from '../lib/templateApi';
+import { MB, useUploadLimits } from '../lib/uploadLimits';
 import { Button } from './ui';
 
 export type PickedCover = { file: File; url: string; width: number; height: number };
 
-const SIZE_HINT = 'แนะนำ 1280 × 720 px (16:9) · ขั้นต่ำ 640 × 360 px · JPG PNG WEBP · ไม่เกิน 5 MB';
+const sizeHint = (maxMb: number) => `แนะนำ 1280 × 720 px (16:9) · ขั้นต่ำ 640 × 360 px · JPG PNG WEBP · ไม่เกิน ${maxMb} MB`;
 
 const readSize = (url: string) =>
   new Promise<{ width: number; height: number }>((resolve, reject) => {
@@ -32,6 +33,7 @@ export function useCoverPick() {
   const [picked, setPicked] = useState<PickedCover | null>(null);
   const [problem, setProblem] = useState('');
   const latest = useRef(0);
+  const limits = useUploadLimits();
 
   useEffect(() => {
     if (!picked) return;
@@ -47,8 +49,8 @@ export function useCoverPick() {
       setProblem('ใช้ได้เฉพาะไฟล์ JPG PNG หรือ WEBP');
       return;
     }
-    if (file.size > MAX_COVER_BYTES) {
-      setProblem('ไฟล์ใหญ่กว่า 5 MB');
+    if (file.size > limits.template_cover_mb * MB) {
+      setProblem(`ไฟล์ใหญ่กว่า ${limits.template_cover_mb} MB`);
       return;
     }
     const ticket = ++latest.current;
@@ -77,6 +79,7 @@ export function useCoverPick() {
 }
 
 export default function SaveTemplateCover({ picked, problem, pick, clear }: ReturnType<typeof useCoverPick>) {
+  const limits = useUploadLimits();
   const inputRef = useRef<HTMLInputElement>(null);
   const zoneRef = useRef<HTMLButtonElement>(null);
   const changeRef = useRef<HTMLDivElement>(null);
@@ -152,7 +155,7 @@ export default function SaveTemplateCover({ picked, problem, pick, clear }: Retu
                 ลบ
               </Button>
             </div>
-            <span className="muted small">แนะนำ 1280 × 720 px · ไม่เกิน 5 MB</span>
+            <span className="muted small">แนะนำ 1280 × 720 px · ไม่เกิน {limits.template_cover_mb} MB</span>
           </div>
         </div>
       ) : (
@@ -167,7 +170,7 @@ export default function SaveTemplateCover({ picked, problem, pick, clear }: Retu
             <strong>
               ลากภาพมาวาง หรือ <span>เลือกไฟล์</span>
             </strong>
-            <small>{SIZE_HINT}</small>
+            <small>{sizeHint(limits.template_cover_mb)}</small>
           </button>
           <p className="save-template-hint muted small">ถ้าไม่ใส่ การ์ดจะแสดงแบบเดิม</p>
         </>

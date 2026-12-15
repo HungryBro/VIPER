@@ -16,11 +16,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.formparsers import MultiPartParser
 
-from server import utils_io
+from server import platform_settings, utils_io
 from server.config import settings
-from server.database import Base
+from server.database import Base, get_db
 from server.main import app
-from server.models import AuditLog, LessonAsset
+from server.models import AuditLog, LessonAsset, PlatformSetting
 from server.routers import courses as courses_router
 from server.routers import lesson_assets as assets_router
 from test_courses_api import set_course, set_user
@@ -228,13 +228,28 @@ def test_zip_bomb_and_too_many_entries_are_refused(env, monkeypatch):
 def test_the_real_limits():
     assert (utils_io.MAX_LESSON_FILE_BYTES, utils_io.MAX_LESSON_DATASET_BYTES) == (20 * 1024**2, 200 * 1024**2)
     assert (utils_io.MAX_ZIP_ENTRIES, utils_io.MAX_ZIP_UNPACKED_BYTES) == (20_000, 2 * 1024**3)
+    # Since todo D2 the two limits are admin settings (in MB); these are the defaults.
+    assert (platform_settings.SETTINGS["lesson_file_mb"][2], platform_settings.SETTINGS["lesson_dataset_mb"][2]) == (20, 200)
 
 
-@pytest.mark.parametrize("data", [PDF + b"x" * 5000, DOCX + b"x" * 5000, DATASET + b"x" * 20000],
+def set_limits(engine, **mb: int) -> None:
+    """Admin settings (todo D2) written straight to the table: the lowest a limit can be is 1 MB."""
+    with Session(engine) as db:
+        for name, value in mb.items():
+            db.merge(PlatformSetting(key=name, value=value))
+        db.commit()
+
+
+MB = 1024 * 1024
+
+
+BIG_DOCX = make_zip({"[Content_Types].xml": "<Types/>", "word/document.xml": os.urandom(MB + 1000)})  # does not compress
+
+
+@pytest.mark.parametrize("data", [PDF + b"x" * MB, BIG_DOCX, DATASET + b"x" * 2 * MB],
                          ids=["pdf", "docx", "dataset"])
 def test_a_file_over_its_limit_is_413_and_leaves_nothing(env, monkeypatch, tmp_path, data):
-    monkeypatch.setattr(utils_io, "MAX_LESSON_FILE_BYTES", 1000)
-    monkeypatch.setattr(utils_io, "MAX_LESSON_DATASET_BYTES", 10_000)
+    set_limits(env["engine"], lesson_file_mb=1, lesson_dataset_mb=2)
     parts = tmp_path / "parts"
     parts.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(parts))
@@ -247,22 +262,44 @@ def test_a_file_over_its_limit_is_413_and_leaves_nothing(env, monkeypatch, tmp_p
 
 
 def test_reading_stops_at_the_limit(monkeypatch):
-    monkeypatch.setattr(utils_io, "MAX_LESSON_FILE_BYTES", 10)
     monkeypatch.setattr(assets_router, "UPLOAD_CHUNK_BYTES", 4)
 
     source = io.BytesIO(b"%PDF-" + b"x" * 1000)
     with pytest.raises(assets_router.HTTPException) as caught:
-        assets_router._read_upload(type("Upload", (), {"file": source})())
+        assets_router._read_upload(type("Upload", (), {"file": source})(), 10, 10_000)
 
     assert caught.value.status_code == 413
     assert source.tell() == 12  # stopped at the first chunk past the limit
 
 
 def test_a_dataset_may_be_larger_than_a_document(env, monkeypatch):
-    monkeypatch.setattr(utils_io, "MAX_LESSON_FILE_BYTES", 100)
+    set_limits(env["engine"], lesson_file_mb=1, lesson_dataset_mb=3)
+    big = make_zip({"images/a.png": png_bytes(), "labels/a.txt": "0 .5 .5 .1 .1", "labels/b.txt": os.urandom(MB + 1000).hex()})
 
-    assert len(DATASET) > 100
-    assert upload(env, DATASET).status_code == 201
+    assert len(big) > MB
+    assert upload(env, big).status_code == 201
+
+
+def test_a_raised_limit_lets_a_bigger_file_in_and_the_message_names_the_limit(env):
+    big = PDF + b"x" * 2 * MB
+
+    assert upload(env, big).status_code == 201  # within the default 20 MB
+    set_limits(env["engine"], lesson_file_mb=1)
+    refused = upload(env, big)
+    assert refused.status_code == 413 and refused.json() == {"detail": "ไฟล์ใหญ่เกินไป ขนาดสูงสุด 1 MB"}
+    set_limits(env["engine"], lesson_file_mb=3)
+    assert upload(env, big).status_code == 201
+
+
+def test_the_declared_size_check_follows_the_larger_setting(env):
+    set_limits(env["engine"], lesson_file_mb=10, lesson_dataset_mb=30)
+    limit = 30 * MB + MB
+
+    assert send_headers_only("/api/lessons/1/assets", str(limit + 1))[0] == 413
+    assert json.loads(send_headers_only("/api/lessons/1/assets", str(limit + 1))[2]) == {
+        "detail": "ไฟล์ใหญ่เกินไป ขนาดสูงสุด 30 MB"
+    }
+    assert send_headers_only("/api/lessons/1/assets", str(limit))[3] > 0
 
 
 def test_a_failed_save_removes_the_stored_file(env, monkeypatch):
@@ -479,7 +516,17 @@ def send_headers_only(path: str, content_length: str | None, method: str = "POST
         except Exception:  # a request let through finds no body to parse
             pass
 
-    asyncio.run(run())
+    # The limit is read from the admin settings (todo D2): an empty database has the defaults.
+    own_db = get_db not in app.dependency_overrides
+    if own_db:
+        engine = make_engine()
+        Base.metadata.create_all(engine)
+        make_client(engine)
+    try:
+        asyncio.run(run())
+    finally:
+        if own_db:
+            app.dependency_overrides.pop(get_db, None)
     start = next((m for m in sent if m["type"] == "http.response.start"), None)
     body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
     return (start and start["status"],

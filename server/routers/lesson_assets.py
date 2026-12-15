@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import utils_io
+from .. import platform_settings, utils_io
 from ..auth import optional_active_user, require_active_user, utc_now
 from ..database import get_db
 from ..models import Course, Lesson, LessonAsset, User
@@ -111,7 +111,7 @@ def _live_asset(db: Session, asset_id: int) -> LessonAsset:
     return asset
 
 
-def _read_upload(file: UploadFile) -> bytes:
+def _read_upload(file: UploadFile, file_bytes: int, dataset_bytes: int) -> bytes:
     """The uploaded bytes, read in chunks that stop as soon as the size limit is passed.
 
     They pass through a temporary .part file outside outputs/ and storage/, removed on
@@ -121,7 +121,7 @@ def _read_upload(file: UploadFile) -> bytes:
         size, limit = 0, None
         while chunk := file.file.read(UPLOAD_CHUNK_BYTES):
             if limit is None:
-                limit = lesson_asset_limit(chunk)
+                limit = lesson_asset_limit(chunk, file_bytes, dataset_bytes)
             size += len(chunk)
             if size > limit:
                 raise _too_large(limit)
@@ -169,7 +169,9 @@ def upload_lesson_asset(
 ):
     # A plain def: reading and checking up to 200 MB must not block the event loop.
     _require_lesson_manager(db, lesson_id, user)
-    contents = _read_upload(file)
+    limits = platform_settings.read(db)  # admin settings (todo D2), read for each upload
+    file_bytes, dataset_bytes = limits["lesson_file_mb"] * 1024 * 1024, limits["lesson_dataset_mb"] * 1024 * 1024
+    contents = _read_upload(file, file_bytes, dataset_bytes)
     try:
         if os.path.splitext(file.filename or "")[1].lower() == ".pt":
             kind, ext, content_type = _checked_lesson_model(contents)
@@ -178,8 +180,8 @@ def upload_lesson_asset(
     except (UploadRejected, ValueError) as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     # lesson_asset_limit let any zip through to the dataset limit; documents have the lower one.
-    if kind not in ("dataset", "model") and len(contents) > utils_io.MAX_LESSON_FILE_BYTES:
-        raise _too_large(utils_io.MAX_LESSON_FILE_BYTES)
+    if kind not in ("dataset", "model") and len(contents) > file_bytes:
+        raise _too_large(file_bytes)
 
     # Locked and checked again: the lesson may have been deleted while the file was read.
     _lock_managed_lesson(db, lesson_id, user)
