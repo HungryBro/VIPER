@@ -26,10 +26,12 @@ from .models import (
 )
 
 # Q235 kept this off until the user had read the list of the real database; Q247 turned it on.
-# Warning: with this on, a server deletes every old file in storage/template_covers/ that no
-# Template row of ITS database names. A test backend (viper_course_tmp) must set VIPER_STORAGE_DIR
-# to a scratch folder, never the repo's storage/.
+# Warning: with this on, a server deletes rows and their files by ITS database. A test backend
+# (viper_course_tmp) must set VIPER_STORAGE_DIR to a scratch folder, never the repo's storage/.
 TRASH_PURGE_ENABLED = True
+# Off (Q248): the purge removes only what went through the trash. A replaced cover never did, and
+# sweeping unnamed files could delete another database's covers when storage/ is shared.
+PURGE_ORPHAN_COVERS = False
 INTERVAL_SECONDS = 24 * 60 * 60
 COVER_DIR = "template_covers"
 
@@ -188,7 +190,7 @@ def purge(db: Session, now: datetime | None = None) -> int:
     _run(db, delete(Template).where(Template.id.in_(template_ids)))
 
     cover_keys -= set(db.scalars(select(Template.cover_key).where(Template.cover_key.in_(cover_keys))))
-    orphans = set(_orphan_covers(db, cutoff)) - cover_keys
+    orphans = set(_orphan_covers(db, cutoff)) - cover_keys if PURGE_ORPHAN_COVERS else set()
     for key in sorted(orphans):
         _record(db, "template_cover", key, details)
 

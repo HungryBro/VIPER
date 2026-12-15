@@ -223,8 +223,9 @@ def test_the_edge_of_the_retention_time(env, purging):
     assert not exists(engine, Course, young)
 
 
-def test_a_purge_removes_rows_files_and_orphan_covers_and_can_run_again(env, purging):
+def test_a_purge_removes_rows_files_and_orphan_covers_and_can_run_again(env, purging, monkeypatch):
     engine, users, _ = env
+    monkeypatch.setattr(trash, "PURGE_ORPHAN_COVERS", True)  # off by default (Q248)
     old = utc_now() - timedelta(days=31)
     course = make_course(engine, users, deleted_at=old)
     lesson = make_lesson(engine, course, deleted_at=old)
@@ -272,6 +273,21 @@ def test_a_purge_removes_rows_files_and_orphan_covers_and_can_run_again(env, pur
     assert kinds == ["course", "lesson", "lesson_activity", "lesson_asset", "lesson_asset", "submission",
                      "template", "template_cover"]
     assert run_purge(engine) == 0
+
+
+def test_by_default_a_cover_no_template_names_is_kept(env, purging):
+    engine, users, _ = env
+    assert trash.PURGE_ORPHAN_COVERS is False  # Q248
+    old = utc_now() - timedelta(days=31)
+    orphan = utils_io.store_bytes("template_covers", b"img", ".png")
+    of_dead = utils_io.store_bytes("template_covers", b"img", ".png")
+    for key in (orphan, of_dead):
+        os.utime(utils_io.storage_path(key), (old.timestamp(), old.timestamp()))
+    add(engine, Template(owner_id=users["teacher"].id, name="t", workflow=WORKFLOW, cover_key=of_dead,
+                         deleted_at=old))
+    assert run_purge(engine) == 1  # the template; its cover went through the trash with it
+    assert os.path.isfile(utils_io.storage_path(orphan))
+    assert not os.path.exists(utils_io.storage_path(of_dead))
 
 
 def picked(*refs) -> dict:
