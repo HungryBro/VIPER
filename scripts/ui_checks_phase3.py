@@ -12,7 +12,16 @@ FAKE = """
 const page = (items) => ({ items, next: null });
 const course = (id, status, canManage = true) => ({ id, ownerId: '1', ownerName: 'T', code: 'IP101', title: 'Course ' + id, description: 'd', status, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z', lessonCount: 0, enrolledCount: 0, enrolled: false, canManage });
 export async function listCourses() { return page([course('c1', 'published'), course('c2', 'retired')]); }
-export async function listManagedCourses() { return page([course('c2', 'retired')]); }
+export async function listManagedCourses() {
+  if (!window.__teachBlockers) return page([course('c2', 'retired')]);
+  const long = 'บท "' + 'x'.repeat(80) + '": ยังไม่มีเฉลย';
+  return page([
+    { ...course('c6', 'draft'), publishBlockers: [long, 'ต้องมีอย่างน้อย 1 บทที่มีงาน Lab ครบ'] },
+    { ...course('c5', 'published'), publishBlockers: ['บท Y: ยังไม่มีเฉลย'] },
+    { ...course('c3', 'published'), publishBlockers: [] },
+    course('c7', 'draft'),
+  ]);
+}
 export async function getCourse(id) {
   if (id === 'c2') return course('c2', 'retired');
   if (id === 'c3') return course('c3', 'published');
@@ -1878,6 +1887,23 @@ with sync_playwright() as p:
     pg.route("**/api/admin/trash**", lambda r, q: (calls.append(q.url), r.fulfill(json=[])))
     pg.goto(BASE+"/admin/trash"); pg.wait_for_timeout(700)
     ok("T12 ผู้สอนไม่เห็นเมนูและหน้าไม่เรียก API", pg.get_by_text("สำหรับผู้ดูแลเท่านั้น").count() == 1 and pg.locator('.global-nav a[href="/admin/trash"]').count() == 0 and not calls, str(calls))
+
+    # Q92: หน้ารายการ /teach บอก publish blockers ตั้งแต่ก่อนเข้าคอร์ส
+    pg, errs = page_for(user("user", True))
+    pg.add_init_script("window.__teachBlockers = true")
+    pg.goto(BASE+"/teach"); pg.wait_for_timeout(900)
+    rows = pg.locator('.teach-course-row')
+    boxes = [rows.nth(i).locator('.validation-message') for i in range(4)]
+    draft, published = boxes[0].inner_text(), boxes[1].inner_text()
+    ok("Q92 Draft มี blocker บอกว่ายัง Publish ไม่ได้ พร้อมจำนวนและข้อแรก", "ยัง Publish ไม่ได้ · 2 ข้อ" in draft and "ยังไม่มีเฉลย" in draft and "และอีก 1 ข้อ" in draft, draft)
+    ok("Q92 Published ไม่ผ่านเงื่อนไขมีคำเตือน", "ไม่ผ่านเงื่อนไข · 1 ข้อ" in published and "บท Y" in published and "และอีก" not in published, published)
+    ok("Q92 คอร์สไม่มี blocker (ว่างหรือ undefined) ไม่มีกล่องเตือน", rows.count() == 4 and boxes[2].count() == 0 and boxes[3].count() == 0)
+    pg.set_viewport_size({"width": 375, "height": 800}); pg.wait_for_timeout(300)
+    wide = pg.evaluate("document.documentElement.scrollWidth")
+    ok("Q92 375px ไม่ล้นแนวนอน", wide <= 375, str(wide))
+    rows.nth(0).get_by_role("link", name="จัดการ").click(); pg.wait_for_timeout(500)
+    ok("Q92 ปุ่มจัดการยังไปหน้าคอร์ส", pg.url.endswith('/teach/c6'), pg.url)
+    ok("Q92 no errors", not errs, str(errs[:2]))
 
     b.close()
 print(f"{sum(res)}/{len(res)}")

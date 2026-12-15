@@ -192,6 +192,7 @@ function TeachHome() {
         <section className="panel">
           {courses.map((course) => {
             const [label, tone] = courseStatusBadge(course.status);
+            const unmet = course.publishBlockers ?? [];
             return (
               <div className="management-row teach-course-row" key={course.id}>
                 <div className="course-icon blue">
@@ -205,6 +206,17 @@ function TeachHome() {
                     {course.lessonCount} บทเรียน · {course.enrolledCount} ผู้ลงทะเบียน
                     {isAdmin(user) && ` · ผู้สอน ${course.ownerName}`}
                   </p>
+                  {unmet.length > 0 && (
+                    <div className="validation-message">
+                      <strong>
+                        {course.status === 'published' ? 'ไม่ผ่านเงื่อนไข' : 'ยัง Publish ไม่ได้'} · {unmet.length} ข้อ
+                      </strong>
+                      <span>
+                        {unmet[0]}
+                        {unmet.length > 1 && ` และอีก ${unmet.length - 1} ข้อ`}
+                      </span>
+                    </div>
+                  )}
                 </div>
                 <Badge tone={tone}>{label}</Badge>
                 <Link className="btn secondary" to={`/teach/${course.id}`}>

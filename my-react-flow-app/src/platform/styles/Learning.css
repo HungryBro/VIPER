@@ -17,6 +17,7 @@
 .viper-platform .lesson-manage-row{flex-wrap:wrap}
 .viper-platform .lesson-manage-row .row-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%;padding-left:55px}
 .viper-platform .teach-course-row>.badge{margin-left:0}
+.viper-platform .teach-course-row .validation-message{overflow-wrap:anywhere}
 .viper-platform .teacher-steps{margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--subtle)}
 .viper-platform .teacher-steps h3{font-size:12px;margin:0 0 6px}
 .viper-platform .teacher-steps ol{margin:0 0 0 18px;padding:0;font-size:12px;line-height:1.6}
