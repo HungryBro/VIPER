@@ -300,7 +300,11 @@ def test_train_api_forwards_selected_base_model(monkeypatch):
     # dataset_yaml is only forwarded here, never read: it stays outside OUT and that is not
     # what this test is about (tests/test_path_containment.py covers that check).
     monkeypatch.setattr(detection, 'require_dataset_yaml', lambda value: value)
-    detection.train_yolo(detection.YOLOTrainReq(dataset_yaml='data.yaml', model_path='models/shapes-best.pt'))
+    user, app = _job_user()  # the admin ceilings (todo D2) are read from a database
+    try:
+        detection.train_yolo(detection.YOLOTrainReq(dataset_yaml='data.yaml', model_path='models/shapes-best.pt'))
+    finally:
+        app.dependency_overrides.clear()
     assert received['model_path'] == 'models/shapes-best.pt'
 
 

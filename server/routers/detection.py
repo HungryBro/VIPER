@@ -12,11 +12,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 
+from .. import platform_settings
 from ..auth import require_active_user
 from ..database import get_db
 from ..models import TrainingJob, User
 
 from ..schemas import YOLOAnnotation
+from ..slots import FifoSlots
 from ..utils_io import OUT, require_dataset_yaml, resolve_image_path, static_url
 from ..algos.detection import dataset_builder, yolo_adapter
 from .courses import _active_enrollment, _can_manage, _get_visible_lesson
@@ -29,7 +31,12 @@ SAFE_FOLDER_NAME = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$"
 
 # Training can take minutes on a CPU.  Keep it off the request thread and let
 # the canvas poll a small status object for real epoch progress.
-_training_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="viper-yolo-train")
+# A pool as big as the largest yolo_train_concurrency the admin may set (todo D2); the setting
+# says how many of its threads train at once (server/slots.py).
+_training_executor = ThreadPoolExecutor(
+    max_workers=platform_settings.SETTINGS["yolo_train_concurrency"][1], thread_name_prefix="viper-yolo-train"
+)
+train_slots = FifoSlots(_training_executor, lambda: platform_settings.read_now()["yolo_train_concurrency"])
 # The record of a job is the training_jobs table (todo T5), so it survives a restart. Only the
 # cancel flag of a job that is running now also lives here: the training loop asks for it
 # every batch and must not open a database session each time.
@@ -183,17 +190,34 @@ def list_yolo_models() -> dict[str, list[dict[str, str]]]:
 class YOLOTrainReq(BaseModel):
     dataset_yaml: str
     model_path: str = yolo_adapter.DEFAULT_MODEL
-    # Upper limits: one shared worker trains for everyone, so a typo like epochs=1000
-    # must not hold it for hours (only the starter knows the job id to cancel it).
-    epochs: int = Field(default=10, ge=1, le=300)
-    image_size: int = Field(default=640, ge=32, le=1280)
-    batch: int = Field(default=16, ge=1, le=128)
+    # Upper limits: the shared workers train for everyone, so a typo like epochs=1000
+    # must not hold one for hours (only the starter knows the job id to cancel it).
+    # le is the most the admin may allow (todo D2); the ceiling in force is the setting
+    # train_epochs_max etc. (default 300, 1280, 128, the old le), checked by _check_train_caps.
+    epochs: int = Field(default=10, ge=1, le=platform_settings.SETTINGS["train_epochs_max"][1])
+    image_size: int = Field(default=640, ge=32, le=platform_settings.SETTINGS["train_image_size_max"][1])
+    batch: int = Field(default=16, ge=1, le=platform_settings.SETTINGS["train_batch_max"][1])
     device: Optional[str] = None
     # A folder name under outputs/detection/train: no "/" or "..", so it cannot leave that folder.
     run_name: Optional[str] = Field(default=None, pattern=SAFE_FOLDER_NAME)
     # A learner training inside a lesson (todo T5): /train/start then holds epochs to the
     # lesson's own ceiling. Leave it out for the free Lab (its 1-300 range stays as it is).
     lesson_id: Optional[int] = None
+
+
+_TRAIN_CAPS = (
+    ("epochs", "train_epochs_max", "epoch"),
+    ("image_size", "train_image_size_max", "image size"),
+    ("batch", "train_batch_max", "batch"),
+)
+
+
+def _check_train_caps(req: YOLOTrainReq) -> None:
+    """ValueError when a number is above what the admin allows now (read at each request)."""
+    caps = platform_settings.read_now()
+    for field, key, label in _TRAIN_CAPS:
+        if getattr(req, field) > caps[key]:
+            raise ValueError(f"{label} เกินเพดานของระบบ (สูงสุด {caps[key]})")
 
 
 def _check_lesson_epochs(db: Session, req: YOLOTrainReq, user: User) -> None:
@@ -219,6 +243,10 @@ def start_yolo_train(
 ):
     if req.lesson_id is not None:
         _check_lesson_epochs(db, req, user)
+    try:
+        _check_train_caps(req)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     # F1: reject a model outside the allowed folders now, not later as a failed job.
     try:
         yolo_adapter._resolve_model(req.model_path)
@@ -238,7 +266,7 @@ def start_yolo_train(
         lesson_id=req.lesson_id,
         epochs=req.epochs,
     )
-    _training_executor.submit(_run_training_job, job_id, req)
+    train_slots.submit(_run_training_job, job_id, req)
     return _training_job_snapshot(job_id)
 
 
@@ -337,6 +365,7 @@ def train_yolo(req: YOLOTrainReq):
     if req.lesson_id is not None:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="ใช้ /train/start เมื่อเทรนในบทเรียน")
     try:
+        _check_train_caps(req)
         require_dataset_yaml(req.dataset_yaml)
         return _urls(
             yolo_adapter.train(

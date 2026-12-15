@@ -267,6 +267,7 @@ def checked_upload_extension(filename: Optional[str], contents: bytes) -> str:
 
 # --- Lesson files (T1) ---
 # Stricter than /api/upload and separate from it: no model files by upload.
+# Since todo D2 these two are the admin settings lesson_file_mb and lesson_dataset_mb; here are their defaults.
 MAX_LESSON_FILE_BYTES = 20 * 1024 * 1024  # image, PDF, docx, pptx
 MAX_LESSON_DATASET_BYTES = 200 * 1024 * 1024  # dataset zip
 MAX_ZIP_ENTRIES = 20_000
@@ -291,9 +292,11 @@ _LESSON_TYPES_MESSAGE = (
 _MODEL_MESSAGE = "อัปโหลดไฟล์ model (.pt, .pth หรือ pickle) ไม่ได้"
 
 
-def lesson_asset_limit(first_bytes: bytes) -> int:
+def lesson_asset_limit(
+    first_bytes: bytes, file_bytes: int = MAX_LESSON_FILE_BYTES, dataset_bytes: int = MAX_LESSON_DATASET_BYTES
+) -> int:
     """The size limit to stop reading at, before the type is fully known."""
-    return MAX_LESSON_DATASET_BYTES if first_bytes.startswith(_ZIP_MAGIC) else MAX_LESSON_FILE_BYTES
+    return dataset_bytes if first_bytes.startswith(_ZIP_MAGIC) else file_bytes
 
 
 def _checked_zip_names(contents: bytes) -> list[str]:

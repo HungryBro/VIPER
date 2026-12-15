@@ -22,8 +22,9 @@ from sqlalchemy.pool import StaticPool
 
 from server.config import settings
 from server.database import Base, get_db
+from server import main
 from server.main import app
-from server.models import User
+from server.models import PlatformSetting, User
 
 
 @pytest.fixture
@@ -47,6 +48,7 @@ def client(monkeypatch, tmp_path):
     with TestClient(app) as test_client:
         test_client.cookies.set("viper_session", cookie, domain="testserver.local", path="/")
         test_client.upload_dir = tmp_path
+        test_client.engine = engine
         yield test_client
     app.dependency_overrides.clear()
 
@@ -129,10 +131,13 @@ def test_a_batch_with_one_bad_file_writes_nothing(client):
 
 
 def test_a_file_over_the_size_limit_is_413_and_nothing_is_written(client, monkeypatch):
-    monkeypatch.setattr("server.main.MAX_UPLOAD_FILE_BYTES", 200)
-    monkeypatch.setattr("server.main.UPLOAD_CHUNK_BYTES", 64)
-    big = image_bytes("BMP")  # uncompressed 9x7 BMP: over 200 bytes; the PNG is under
-    assert len(big) > 200 > len(image_bytes("PNG"))
+    # The limit is the admin setting upload_file_mb (todo D2); 1 MB is the lowest it can be.
+    with Session(client.engine) as db:
+        db.add(PlatformSetting(key="upload_file_mb", value=1))
+        db.commit()
+    monkeypatch.setattr("server.main.UPLOAD_CHUNK_BYTES", 64 * 1024)
+    big = image_bytes("BMP") + b"\0" * (1024 * 1024)  # over 1 MB; the PNG is under
+    assert len(big) > 1024 * 1024 > len(image_bytes("PNG"))
 
     response = client.post(
         "/api/upload",
@@ -176,3 +181,10 @@ def test_a_batch_within_the_limits_keeps_its_order_and_leaves_no_part_files(clie
     stored = os.listdir(client.upload_dir)
     assert len(stored) == 5
     assert not any(name.endswith(".part") for name in stored)
+
+
+def test_without_a_setting_a_file_may_be_up_to_the_old_200_mb(client):
+    from server import platform_settings
+
+    with Session(client.engine) as db:
+        assert platform_settings.read(db)["upload_file_mb"] * 1024 * 1024 == main.MAX_UPLOAD_FILE_BYTES

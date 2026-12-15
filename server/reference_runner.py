@@ -23,6 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import platform_settings, utils_io
+from .slots import FifoSlots
 from . import workflow_runner as runner
 from .algos.detection import yolo_adapter
 from .models import Lesson, LessonActivity, LessonAsset, User
@@ -39,7 +40,12 @@ SYSTEM_FAILURE = "ระบบรันเฉลยไม่สำเร็จ �
 INPUT_GONE = "ไฟล์ input ของเฉลยถูกลบหรือไม่ใช่ไฟล์ของบทนี้"
 MODEL_UNSAFE = "ไฟล์ model นี้เปิดแบบปลอดภัยไม่ได้ จึงเก็บเป็นไฟล์ของบทไม่ได้"
 
-_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="viper-reference")
+# A pool as big as the largest reference_concurrency the admin may set (todo D2); the setting
+# says how many answers run at once.
+_executor = ThreadPoolExecutor(
+    max_workers=platform_settings.SETTINGS["reference_concurrency"][1], thread_name_prefix="viper-reference"
+)
+slots = FifoSlots(_executor, lambda: platform_settings.read_now()["reference_concurrency"])
 # What is left of an absolute path once the known server folders are gone: drop its folders.
 _ABSOLUTE_FOLDERS = re.compile(r"(?<![\w.-])/(?:[^/\s'\":]+/)+")
 
@@ -55,7 +61,7 @@ class _Job:
 
 
 def submit(activity_id: int) -> None:
-    _executor.submit(_run_logged, activity_id)
+    slots.submit(_run_logged, activity_id)
 
 
 def _run_logged(activity_id: int) -> None:
@@ -189,6 +195,7 @@ def _train(job: _Job, resolve_input, node: dict, dataset_yaml: Optional[str], ou
     request = detection.YOLOTrainReq(
         dataset_yaml=dataset_yaml, model_path=base, lesson_id=job.lesson_id, **settings
     )
+    detection._check_train_caps(request)  # a ceiling the admin lowered holds for an answer too
     job_id = uuid4().hex
     detection._update_training_job(
         job_id, job_id=job_id, status="queued", current_epoch=0, total_epochs=request.epochs, progress=0.0,
@@ -199,7 +206,7 @@ def _train(job: _Job, resolve_input, node: dict, dataset_yaml: Optional[str], ou
         with yolo_adapter.allow_model(base):  # set on the training thread: it does not inherit ours
             detection._run_training_job(job_id, request, out_root=out_root)
 
-    detection._training_executor.submit(train).result()
+    detection.train_slots.submit(train).result()
     done = detection._training_job_snapshot(job_id)
     if done["status"] != "success":
         raise ValueError(f"เทรนไม่สำเร็จ: {done.get('error') or done['status']}")

@@ -6,6 +6,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, joinedload
 
+from .. import platform_settings
 from ..auth import optional_active_user, require_active_user, utc_now
 from ..database import get_db
 from ..models import AuditLog, Comment, Lesson, Template, User
@@ -28,6 +29,7 @@ router = APIRouter(prefix="/api/templates", tags=["templates"])
 # Where covers uploaded before storage/ still are (scripts/migrate_covers_to_storage.py copies them).
 TEMPLATE_COVERS_DIR = os.path.join(OUT, "template_covers")
 COVER_MEDIA_TYPES = {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+# Since todo D2 the limit is the admin setting template_cover_mb; this is its default.
 MAX_TEMPLATE_COVER_BYTES = 5 * 1024 * 1024
 ALLOWED_TEMPLATE_COVER_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
@@ -574,10 +576,11 @@ async def upload_template_cover(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Cover image cannot be empty",
         )
-    if len(contents) > MAX_TEMPLATE_COVER_BYTES:
+    cover_mb = platform_settings.read(db)["template_cover_mb"]
+    if len(contents) > cover_mb * 1024 * 1024:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Cover image must be 5 MB or smaller",
+            detail=f"Cover image must be {cover_mb} MB or smaller",
         )
 
     # The declared content type only filters early; the bytes decide. The cover

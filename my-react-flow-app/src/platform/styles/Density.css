@@ -231,4 +231,5 @@
 @media(max-width:699px){.viper-platform .asset-link-form{grid-template-columns:minmax(0,1fr)}}
 .viper-platform .admin-settings{margin-top:var(--section-gap)}.viper-platform .admin-settings h2{margin-bottom:15px}.viper-platform .admin-settings-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 var(--space-5)}
 @media(max-width:700px){.viper-platform .admin-settings-fields{grid-template-columns:1fr}}
+.viper-platform .admin-settings-group{border:0;padding:0;margin:0 0 var(--space-4)}.viper-platform .admin-settings-group legend{padding:0;margin-bottom:8px;font-weight:600}
 .viper-platform .global-nav a>.badge{margin-left:6px}

@@ -845,6 +845,9 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 - ข้อตัดสินใจ: Q228 เวลาของ admin ใช้เมื่อ Lab ไม่ตั้งเอง ไม่ใช่เพดาน · Q229 จำนวนตรวจพร้อมกันมีผลโดยไม่รีสตาร์ต งานที่ตรวจอยู่ทำจนจบ (pool 8) · Q230 ระยะถังขยะเก็บไว้ก่อน ใช้ใน T12 · Q231 ตาราง `platform_settings` สร้างด้วย create_all ไม่มีแถว = ค่าเริ่มต้น
 - ยังไม่ได้ตรวจ: PostgreSQL จริง (เทสต์ใช้ SQLite), เบราว์เซอร์กับ server จริง (ui_checks แบบ mock), ปรับจำนวนพร้อมกันระหว่างตรวจด้วย process จริง
 - ยังไม่ทำ: ป้าย audit `settings.update` (อยู่ใน T13)
+- D2 (Q263–Q267) เพิ่ม 9 ค่าใน `SETTINGS` แบ่ง 3 กลุ่มในกล่อง: `yolo_train_concurrency` `reference_concurrency` (1–4, 1), `train_epochs_max` `train_image_size_max` `train_batch_max` (300/1280/128), `upload_file_mb` `lesson_file_mb` `lesson_dataset_mb` `template_cover_mb` (200/20/200/5 ช่วง 1–1024)
+  - [x] ค่าเริ่มต้นเท่าค่าเดิมในโค้ด จำนวนพร้อมกันใช้ `server/slots.py` (pool เท่าค่าสูงสุด จำกัดตอนเริ่มงาน เรียงตามลำดับส่ง) เพิ่ม `GET /api/upload-limits` ให้หน้าเว็บเตือนขนาดตามค่าตั้ง
+  - ยังไม่ได้ตรวจ: เบราว์เซอร์กับ server จริง, เทรน YOLO จริง 2 งานพร้อมกัน, อัปโหลดไฟล์ใหญ่ผ่าน Caddy (จำกัด body 1100 MiB)
 
 ### [x] T12 ★ ถังขยะและการลบถาวร
 - เกณฑ์รับ

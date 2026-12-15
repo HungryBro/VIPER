@@ -359,7 +359,7 @@ function toLessonAsset(raw: RawLessonAsset): LessonAsset {
 
 const ASSET_ERRORS: Record<number, string> = {
   ...COURSE_ERRORS,
-  413: 'ไฟล์ใหญ่เกินกำหนด (ภาพ/PDF/เอกสาร 20 MB, dataset zip 200 MB)',
+  413: 'ไฟล์ใหญ่เกินกำหนด ดูขนาดสูงสุดที่ใต้ปุ่มอัปโหลดหรือถาม admin',
   422: 'ไฟล์นี้ใช้ไม่ได้ รองรับภาพ jpg/png/webp, PDF, docx, pptx และ dataset zip',
 };
 const LINK_ERRORS: Record<number, string> = {

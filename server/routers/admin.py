@@ -4,11 +4,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
-from .. import grading_runner, platform_settings
+from .. import grading_runner, platform_settings, reference_runner
 from ..auth import require_admin, utc_now
 from ..config import settings
 from ..database import get_db
 from ..models import AuditLog, PlatformSetting, Template, User
+from . import detection
 from ..schemas import (
     AdminAuditActionCount,
     AdminAuditLogPublic,
@@ -153,6 +154,10 @@ def update_platform_settings(
         db.commit()
         if "grading_concurrency" in changes:
             grading_runner.slots_changed()
+        if "yolo_train_concurrency" in changes:
+            detection.train_slots.changed()
+        if "reference_concurrency" in changes:
+            reference_runner.slots.changed()
     return platform_settings.read(db)
 
 
