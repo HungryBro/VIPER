@@ -404,7 +404,7 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 - ป้ายและหมวด audit ของ `activity.*` (T13)
 
 
-### [ ] T3b ★ Template เฉลยของบทและโหมดเฉลยใน Lab (plan ข้อ 29–37)
+### [x] T3b ★ Template เฉลยของบทและโหมดเฉลยใน Lab (plan ข้อ 29–37)
 - เกณฑ์รับ
   - [x] Template มีคอลัมน์ใหม่ `lesson_id` (nullable, FK lessons SET NULL) และ `kind` (`regular|lesson_answer` ค่าเริ่มต้น regular) เพิ่มด้วย ALTER แบบ `_ensure_template_columns` แล้วสร้าง unique index สำหรับ (lesson_id) ที่ kind=lesson_answer และ deleted_at IS NULL
   - [x] endpoint ของผู้จัดการคอร์ส:
@@ -426,7 +426,7 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
     - Lab อิสระเหมือนเดิมทุกอย่าง
   - [x] หน้า Template ของฉัน: แสดงป้าย "เฉลย · {คอร์ส} / {บท}" (ลิงก์ไปหน้าออกแบบ) หรือ "เฉลย · บทถูกลบแล้ว" ซ่อนตัวเลือก visibility และ "เปิดใน Lab" เปิดโหมดเฉลย
   - [x] เทสต์ (ฝั่ง server, T3b-1): Template เฉลยเก็บภาพ input และกรอบ annotation ครบ แต่ไม่เก็บผลรัน, input ที่ชี้ `/static/uploads/...` หรือไฟล์ของบทอื่นได้ 422, เปลี่ยน visibility ของ Template เฉลยได้ 422 ทุกทาง, Template เฉลยไม่อยู่ในรายการสาธารณะ, ผู้สอนคนอื่นเปิดไม่ได้ (403 ของคอร์สเผยแพร่แล้ว ไม่ใช่ 404 — ดูผลตรวจ T3b-2), 1 บทมีได้ตัวเดียว, ลบแล้วเปิดใหม่ได้ Template จากสำเนาเฉลย, ผู้เรียนที่ไม่ได้ลงทะเบียนใช้ไฟล์ของบทเป็น input ของ handler ไม่ได้, Lab อิสระยังบันทึก Template ปกติแบบเดิม (payload มีแค่ params)
-  - [ ] เทสต์ฝั่ง UI (`tests/`, pytest+Playwright หรือเทียบเท่า): T3b-2 นี้ตรวจผ่าน `scripts/ui_checks_phase3.py` (mock API) และเบราว์เซอร์จริงเท่านั้น ยังไม่มีเทสต์ไฟล์ถาวรแยกสำหรับ T3b-2 เอง
+  - [x] ~~เทสต์ฝั่ง UI (`tests/`, pytest+Playwright หรือเทียบเท่า)~~ ไม่ทำ (ผู้ใช้ตัดสิน 15 ธ.ค. 2569): ครอบด้วย ui_checks_phase3 และการตรวจในเบราว์เซอร์จริงแล้ว ·: T3b-2 นี้ตรวจผ่าน `scripts/ui_checks_phase3.py` (mock API) และเบราว์เซอร์จริงเท่านั้น ยังไม่มีเทสต์ไฟล์ถาวรแยกสำหรับ T3b-2 เอง
 - ตรวจ (uvicorn + เบราว์เซอร์บน viper_course_tmp):
   - ผู้สอนเปิด "สร้างเฉลยใน Lab" → อัปโหลดภาพ 2 ไฟล์ในโหนด input → ต่อ SIFT → FLANN → Homography → รัน → เก็บเฉลย → ตอบ "ใช้เลย"
   - activity มี `input_refs` 2 ไฟล์ที่เป็นไฟล์ของบท และภาพทั้งสองขึ้นใน "ไฟล์สำหรับ Lab" ของบท
