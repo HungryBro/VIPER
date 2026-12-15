@@ -141,7 +141,7 @@ async def lifespan(_: FastAPI):
         grading_runner.requeue_interrupted()  # submissions waiting or cut off by the restart (T9a)
     except SQLAlchemyError:
         pass  # no submissions table yet
-    stop_purge = trash_purge.start()  # purges expired trash and covers no row names (Q247)
+    stop_purge = trash_purge.start()  # purges expired trash (Q247); unnamed covers stay (Q248)
     yield
     stop_purge.set()
 
