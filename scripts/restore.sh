@@ -7,6 +7,7 @@
 # - โฟลเดอร์ปลายทางต้องยังไม่มีหรือว่าง
 # - storage ห้ามอยู่ใต้ outputs/ ส่วน uploads อยู่ได้ (/static ตั้งใจเปิด) และสองโฟลเดอร์ห้ามซ้อนกัน
 # - server อ่านไฟล์อัปโหลดจาก N2N_OUT/uploads โฟลเดอร์ปลายทางจึงควรชื่อ uploads
+# - ฐานอยู่ใน container VIPER_DB_CONTAINER (env หรือ .env, ค่าเริ่มต้น viper_postgres)
 # - dump เป็น SQL ที่ psql รันตามนั้น: ใช้เฉพาะไฟล์สำรองที่สร้างเองหรือเชื่อถือได้
 
 set -euo pipefail
@@ -46,6 +47,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 (cd "$ROOT" && "$PY" - "$ARCHIVE" "$WORK" "$STORAGE" "$OLDPWD" "$UPLOADS" <<'PY'
 import os, sys, tarfile
+from pathlib import Path
 from server import config
 from server import utils_io
 
@@ -75,6 +77,7 @@ with tarfile.open(os.path.join(cwd, archive), "r:gz") as tar:
     if not {"manifest.txt", "db.sql"} <= {member.name for member in members}:
         sys.exit("หยุด: ไม่ใช่ไฟล์สำรองของ VIPER (ไม่มี manifest.txt หรือ db.sql)")
     tar.extractall(work, filter="data")
+(Path(work) / "db-container").write_text(os.getenv("VIPER_DB_CONTAINER") or "viper_postgres")
 PY
 ) || exit 1
 echo "--- manifest ---"
@@ -97,10 +100,11 @@ if [ "$DB" = "$REAL_DB" ]; then
   [ "$answer" = "$REAL_DB" ] || die "ไม่ได้ยืนยัน"
 fi
 
-pg() { docker exec -i -e DB="$DB" viper_postgres sh -c "$1"; }
+CONTAINER="$(cat "$WORK/db-container")"
+pg() { docker exec -i -e DB="$DB" "$CONTAINER" sh -c "$1"; }
 
 EXISTS="$(pg 'psql -U "$POSTGRES_USER" -d postgres -At -c "SELECT count(*) FROM pg_database WHERE datname = '\''$DB'\''"' </dev/null)" ||
-  die "ต่อ PostgreSQL ใน viper_postgres ไม่ได้"
+  die "ต่อ PostgreSQL ใน $CONTAINER ไม่ได้"
 if [ "$EXISTS" = "0" ]; then
   pg 'createdb -U "$POSTGRES_USER" "$DB"' </dev/null || die "สร้างฐาน $DB ไม่ได้"
   echo "สร้างฐาน $DB แล้ว"

@@ -59,5 +59,6 @@ outputs/*
 /storage/
 
 # Docs and graphify output
-docs/
+docs/*
+!docs/deploy.md
 graphify-out/

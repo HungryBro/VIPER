@@ -1,0 +1,58 @@
+# Production stack for the university VM. Steps: docs/deploy.md
+# docker compose -f docker-compose.prod.yml up -d --build
+# Names are kept apart from docker-compose.yml (local development).
+name: viper-prod
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: viper_prod_postgres # VIPER_DB_CONTAINER in .env, used by backup.sh/restore.sh
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: .
+    restart: unless-stopped
+    command: [ "uvicorn", "server.main:app", "--host", "0.0.0.0", "--port", "8000" ]
+    env_file: .env
+    environment:
+      # Refuse to start without it: an empty value would sign cookies anyone can forge.
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+    volumes:
+      # Same folders as a local run, so backup.sh and restore.sh on the VM find them.
+      - ./storage:/app/storage
+      - ./outputs:/app/outputs
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.web
+    restart: unless-stopped
+    environment:
+      VIPER_SITE_ADDRESS: ${VIPER_SITE_ADDRESS:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data # certificates
+      - caddy_config:/config
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

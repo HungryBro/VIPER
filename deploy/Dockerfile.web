@@ -1,0 +1,11 @@
+# Web app: build with Node, serve with Caddy (docker-compose.prod.yml, context = repo root)
+FROM node:22-alpine AS build
+WORKDIR /web
+COPY my-react-flow-app/package.json my-react-flow-app/package-lock.json ./
+RUN npm ci
+COPY my-react-flow-app/ .
+RUN npm run build
+
+FROM caddy:2-alpine
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /web/dist /srv

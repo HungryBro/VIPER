@@ -1044,3 +1044,11 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 - [x] Q163 ช่อง "ได้ 0% ที่" ของเกณฑ์ ratio แสดง placeholder ตามระดับ (`RATIO_ZERO_SPAN` ฝั่งเว็บต้องตรงกับ `server/grading.py`)
 - [x] Q164–Q168 เกณฑ์เทียบเฉลยคิดเป็น % ห่าง ตามกลุ่มโหนด (`PCT_BANDS` ใน `server/schemas.py`) และปุ่ม (i) · ค่าเก่าที่แปลงแล้วไม่ได้ 0 ≤ เต็ม < ศูนย์ ≤ 100 ใช้ระดับปกติ · ค่าตารางยังไม่ได้ลองกับงานตัวอย่างจริง
 - [x] Q170–Q173 ปิดระบบ % ด้วย `PERCENT_CRITERIA = False` (`server/schemas.py`) กลับไปใช้หน่วยเดิม · FLANN ผ่อนปรน ±40 (`MATCHER_LENIENT` ต้องตรงกับ `criteria.ts`) · ปุ่ม (i) แสดงหน่วยเดิม · ค่า % ที่เคยพิมพ์ยังเก็บไว้
+
+## D1 เตรียมไฟล์ deploy (Q254–Q260)
+
+- [x] `docker-compose.prod.yml`, `deploy/` (Caddy), `.env.prod.example`, `docs/deploy.md`
+- [x] `TRAINING_WORKERS` จาก env, `VIPER_DB_CONTAINER` ใน backup/restore, `scripts/backup-cron.sh`
+- [ ] `GRADING_SLOTS` จาก env: รอผู้ใช้ตัดสิน ค่าคงที่นี้ไม่ถูกใช้ตั้งแต่ T11 จำนวนตรวจพร้อมกันคือค่าตั้ง admin `grading_concurrency`
+- ยังไม่ได้ตรวจ: build image, เปิด stack จริง, `caddy validate`, ขั้นตอนใน `docs/deploy.md` บน VM
+- ข้อสังเกต: `requirements.txt` จะดึง torch รุ่น CUDA บน Linux (image ใหญ่ ทั้งที่ VM ไม่มี GPU) และ HTTPS อัตโนมัติใช้ไม่ได้ถ้าโดเมนชี้ IP ภายใน

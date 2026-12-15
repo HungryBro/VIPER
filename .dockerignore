@@ -6,6 +6,8 @@
 # User data written at runtime; only the bundled samples belong in the image.
 outputs/*
 !outputs/samples
+storage
+**/*.tar.gz
 
 # Local environments and build output.
 .git

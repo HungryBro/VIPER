@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select
 
 from ..auth import require_active_user
+from ..config import env_positive_int
 from ..database import get_db
 from ..models import TrainingJob, User
 
@@ -29,7 +30,9 @@ SAFE_FOLDER_NAME = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$"
 
 # Training can take minutes on a CPU.  Keep it off the request thread and let
 # the canvas poll a small status object for real epoch progress.
-_training_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="viper-yolo-train")
+_training_executor = ThreadPoolExecutor(
+    max_workers=env_positive_int("TRAINING_WORKERS", 1), thread_name_prefix="viper-yolo-train"
+)
 # The record of a job is the training_jobs table (todo T5), so it survives a restart. Only the
 # cancel flag of a job that is running now also lives here: the training loop asks for it
 # every batch and must not open a database session each time.

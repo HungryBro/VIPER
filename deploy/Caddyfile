@@ -1,0 +1,19 @@
+# VIPER_SITE_ADDRESS: ":80" without a domain; a domain name makes Caddy serve HTTPS itself.
+{$VIPER_SITE_ADDRESS::80} {
+	# /api/upload takes up to 1 GiB per request (server/main.py); the backend relies on the proxy to cap bodies.
+	request_body {
+		max_size 1100MiB
+	}
+
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+	handle /static/* {
+		reverse_proxy backend:8000
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

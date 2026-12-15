@@ -22,6 +22,12 @@ def _env_bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def env_positive_int(name: str, default: int) -> int:
+    """A whole number of 1 or more from the environment; anything else gives the default."""
+    raw = os.getenv(name, "").strip()
+    return int(raw) if raw.isdecimal() and int(raw) >= 1 else default
+
+
 # Public (it is in git): anyone who knows it can sign a session cookie for any user.
 DEV_SESSION_SECRET = "viper-local-development-session-secret-change-me"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}

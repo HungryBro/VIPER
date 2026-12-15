@@ -4,7 +4,7 @@
 # ใช้: scripts/backup.sh <ไฟล์ปลายทาง.tar.gz>
 # ชื่อฐานมาจาก DATABASE_URL โฟลเดอร์จาก VIPER_STORAGE_DIR และ N2N_OUT/uploads (env หรือ .env เหมือน server)
 # ส่วนอื่นของ outputs/ (ผลประมวลผลชั่วคราว และ private/) ไม่สำรอง
-# ตัว dump ทำใน container viper_postgres ฐานจึงต้องอยู่ใน container นั้น
+# ตัว dump ทำใน container VIPER_DB_CONTAINER (env หรือ .env, ค่าเริ่มต้น viper_postgres) ฐานจึงต้องอยู่ใน container นั้น
 # ไฟล์ที่ได้มีข้อมูลผู้ใช้ทั้งหมด ห้ามวางใต้ outputs/ และเก็บเหมือนข้อมูลลับ
 
 set -euo pipefail
@@ -40,18 +40,20 @@ work = Path(sys.argv[2])
 (work / "db-name").write_text(make_url(config.settings.database_url).database or "")
 (work / "storage-dir").write_text(utils_io.STORAGE_DIR)
 (work / "upload-dir").write_text(os.path.realpath(utils_io.UPLOAD_DIR))
+(work / "db-container").write_text(os.getenv("VIPER_DB_CONTAINER") or "viper_postgres")
 PY
 ) || exit 1
 DB="$(cat "$WORK/db-name")"
 STORAGE="$(cat "$WORK/storage-dir")"
 UPLOADS="$(cat "$WORK/upload-dir")"
+CONTAINER="$(cat "$WORK/db-container")"
 [[ "$DB" =~ ^[A-Za-z0-9_]+$ ]] || die "ชื่อฐานจาก DATABASE_URL ใช้ไม่ได้: '$DB'"
 echo "ฐาน: $DB"
 echo "storage: $STORAGE"
 echo "uploads: $UPLOADS"
 
 # dump ก่อนแล้วค่อยคัดลอกไฟล์: ไฟล์ที่ dump อ้างถึงจึงอยู่ครบ
-docker exec -e DB="$DB" viper_postgres \
+docker exec -e DB="$DB" "$CONTAINER" \
   sh -c 'pg_dump --no-owner --no-privileges -U "$POSTGRES_USER" -d "$DB"' >"$WORK/db.sql" ||
   die "pg_dump ไม่สำเร็จ"
 [ -s "$WORK/db.sql" ] || die "dump ว่าง"
