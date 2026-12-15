@@ -154,7 +154,7 @@ function TrashTable() {
     <div className="page">
       <div className="page-heading">
         <div>
-          <h1>ถังขยะ</h1>
+          <h1>Bin</h1>
           <p>คอร์ส บท และ Lab ที่ลบไป กู้คืนได้จนกว่าจะถูกลบถาวร</p>
         </div>
         <div className="trash-actions">
