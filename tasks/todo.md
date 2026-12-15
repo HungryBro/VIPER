@@ -205,6 +205,11 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 - `viper_course_tmp` มี Template ทดสอบ "T0b …" ค้างอยู่ โดยไฟล์ปกอยู่ในโฟลเดอร์ชั่วคราว ปกของแถวเหล่านี้จะ 404 ในการตรวจครั้งหน้า
 
 
+#### Q249 (15 ธ.ค. 2569): backup/restore รวม `outputs/uploads/` (เตรียม deploy)
+- [x] `backup.sh` ใส่ `uploads/` ใน archive และ `uploads_files` ใน manifest · `restore.sh` มี `--target-uploads` · เทสต์ `tests/test_backup_scripts.py` (docker ปลอม) และลองจริง `viper_course_tmp` → `viper_restore_q249` (ลบฐานแล้ว)
+- ยังไม่ได้ตรวจ: backup ของ `viper_db` กับ `outputs/uploads/` จริง (413 ไฟล์), restore บนเครื่องอื่น, เปิด Template/draft ที่อ้าง `/static/uploads/...` บน server หลัง restore
+- ข้อจำกัด: โฟลเดอร์ปลายทาง uploads ต้องชื่อ `uploads` จึงจะตั้ง `N2N_OUT` ชี้ได้ (สคริปต์ไม่บังคับ แค่พิมพ์บอก) · `outputs/` ส่วนอื่นไม่สำรอง
+
 ### [x] T1 ★ Backend: ไฟล์ของบท
 - เกณฑ์รับ
   - [x] model `LessonAsset` ตาม plan (kind, source, deleted_at) เก็บไฟล์ด้วย `store_bytes` ใน `storage/lesson_assets/<lesson_id>/` (plan ข้อ 24) โดย DB เก็บเฉพาะ key
