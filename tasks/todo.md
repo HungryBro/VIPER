@@ -210,6 +210,11 @@ scripts/backup.sh ~/viper-before-storage.tar.gz
 - ยังไม่ได้ตรวจ: backup ของ `viper_db` กับ `outputs/uploads/` จริง (413 ไฟล์), restore บนเครื่องอื่น, เปิด Template/draft ที่อ้าง `/static/uploads/...` บน server หลัง restore
 - ข้อจำกัด: โฟลเดอร์ปลายทาง uploads ต้องชื่อ `uploads` จึงจะตั้ง `N2N_OUT` ชี้ได้ (สคริปต์ไม่บังคับ แค่พิมพ์บอก) · `outputs/` ส่วนอื่นไม่สำรอง
 
+#### Q268–Q270 (17 ธ.ค. 2569): ก่อน deploy (ผู้ใช้สั่ง)
+- [x] Q268 ช่อง "จำนวนงานเทรน YOLO พร้อมกัน" เตือนว่ามากกว่า 1 ผลเทรนอาจไม่เหมือนเดิม (Q105 ยังไม่แก้) บน VM ใช้ 1
+- [ ] Q269 รันเฉลยใหม่ทุกบทที่ใช้ Template YOLO บน VM หลัง restore (แสดงรายการบทให้ผู้ใช้ดูก่อน)
+- Q270 งานค้างที่ไม่บล็อก deploy ทำหลัง deploy: `/submissions` เดิม (T10), Q101/Q104, Q217, snake MemoryError, เหตุผล 0%, pagination `/submissions`, draft ตอนสลับบัญชี
+
 #### Q250–Q251 (15 ธ.ค. 2569): บัญชีในหน้าผู้ใช้ (ผู้ใช้สั่ง)
 - ปล่อยไว้ก่อน เคลียร์ทีเดียวตอน deploy: บัญชีทดสอบ T23 (แบนอยู่, ลบด้วย SQL หลัง backup) และพิจารณาซ่อนบัญชีระบบ VIPER Official จากรายการ (ห้ามลบ เป็นเจ้าของ template Official)
 - ยังไม่ได้ตรวจ: แถวอื่นใน `viper_db` ที่อ้างบัญชี T23

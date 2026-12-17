@@ -21,7 +21,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
   {
     title: 'การรันและเทรน',
     fields: [
-      { name: 'yolo_train_concurrency', label: 'จำนวนงานเทรน YOLO พร้อมกัน', min: 1, max: 4, note: 'งานที่เทรนอยู่ทำต่อจนจบ' },
+      { name: 'yolo_train_concurrency', label: 'จำนวนงานเทรน YOLO พร้อมกัน', min: 1, max: 4, note: 'งานที่เทรนอยู่ทำต่อจนจบ · มากกว่า 1 ผลเทรนอาจไม่เหมือนเดิมทุกครั้ง (Q105)' },
       { name: 'reference_concurrency', label: 'จำนวนเฉลยที่รันพร้อมกัน', min: 1, max: 4, note: 'งานที่รันอยู่ทำต่อจนจบ' },
       { name: 'train_epochs_max', label: 'Epochs สูงสุดของการเทรนใน Lab', min: 1, max: 1000, note: 'เพดานรายบทที่ผู้สอนตั้งยังใช้ต่างหาก' },
       { name: 'train_image_size_max', label: 'Image size สูงสุดของการเทรนใน Lab', min: 32, max: 2560, note: 'มีผลกับคำขอถัดไป' },
