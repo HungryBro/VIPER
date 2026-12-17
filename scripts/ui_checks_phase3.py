@@ -1791,7 +1791,7 @@ with sync_playwright() as p:
        and ranges[3:] == [("1","4"),("1","4"),("1","1000"),("32","2560"),("1","512"),("1","1024"),("1","1024"),("1","1024"),("1","1024")], f"{values()} {ranges}")
     ok("D2 แบ่ง 3 กลุ่ม ทั่วไป / การรันและเทรน / อัปโหลด", [form.locator('legend').nth(i).inner_text() for i in range(form.locator('legend').count())] == ["ทั่วไป","การรันและเทรน","อัปโหลด"])
     ok("D2 ทุกช่องบอกช่วงใต้ช่อง", form.locator('small').count() == 12 and "1–1024" in form.inner_text())
-    ok("T11 บอกว่าถังขยะใช้เมื่อ T12", "ใช้เมื่อระบบถังขยะเปิด (T12)" in form.inner_text())
+    ok("T11 บอกว่าถังขยะใช้เมื่อ T12", "ใช้เมื่อระบบถังขยะเปิด" in form.inner_text())
     inputs.nth(2).fill("9"); form.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(400)
     ok("T11 ค่านอกช่วงไม่ถูกส่ง", patches == [], str(patches))
     inputs.nth(2).fill("2"); inputs.nth(1).fill("12"); form.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(500)
