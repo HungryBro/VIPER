@@ -10,8 +10,11 @@ VM 8 vCPU / 16 GB / 200 GB ไม่มี GPU, IP ภายใน `172.16.x.x`,
 | ข้อมูล | ที่อยู่ |
 |---|---|
 | ฐานข้อมูล | Docker volume `viper-prod_postgres_data` |
-| ไฟล์ของบทเรียนและปก | `storage/` ในโฟลเดอร์ repo |
-| ไฟล์อัปโหลดและโมเดลที่เทรน | `outputs/` ในโฟลเดอร์ repo |
+| ไฟล์ของบทเรียนและปก | `/data/storage` (ดิสก์ 2 TB, Q271) |
+| ไฟล์อัปโหลดและโมเดลที่เทรน | `/data/outputs` (ดิสก์ 2 TB) |
+| backup รายวัน | `/data/backups` (ดิสก์ 2 TB) |
+
+ดิสก์ `/dev/sdb` ถูก format เป็น ext4 ชื่อ `viper-data` และ mount ที่ `/data` ผ่าน `/etc/fstab` (UUID, `nofail`) แล้ว
 
 **ห้ามรัน `docker compose -f docker-compose.prod.yml down -v`** เพราะ `-v` ลบฐานข้อมูล
 
@@ -35,6 +38,12 @@ sudo timedatectl set-timezone Asia/Bangkok && sudo systemctl restart cron
 
 ```bash
 git clone https://github.com/HungryBro/VIPER.git ~/VIPER && cd ~/VIPER
+```
+
+คัดลอกภาพตัวอย่างและปก Official ที่อยู่ใน repo ไปที่ดิสก์ข้อมูล (ทำซ้ำหลัง `git pull` ทุกครั้ง):
+
+```bash
+mkdir -p /data/outputs && cp -r outputs/samples /data/outputs/
 ```
 
 ## 3. สร้าง `.env`
@@ -91,7 +100,7 @@ sudo docker compose -f docker-compose.prod.yml up -d --wait postgres
 คืนข้อมูล (สคริปต์จะให้พิมพ์ `viper_db` เพื่อยืนยัน):
 
 ```bash
-sudo scripts/restore.sh ~/viper-deploy.tar.gz --target-db viper_db --target-storage storage --target-uploads outputs/uploads
+sudo scripts/restore.sh ~/viper-deploy.tar.gz --target-db viper_db --target-storage /data/storage --target-uploads /data/outputs/uploads
 ```
 
 ถ้าสคริปต์บอกว่าไฟล์สำรองไม่มี `uploads/` ก็ข้ามส่วนนั้นได้ เมื่อคืนสำเร็จแล้ว ลบไฟล์ backup ที่ส่งมา:
@@ -137,13 +146,13 @@ sudo crontab -e
 เพิ่มบรรทัดนี้ (แก้ `<user>`):
 
 ```
-0 3 * * * /home/<user>/VIPER/scripts/backup-cron.sh /var/backups/viper >>/var/log/viper-backup.log 2>&1
+0 3 * * * /home/<user>/VIPER/scripts/backup-cron.sh /data/backups >>/var/log/viper-backup.log 2>&1
 ```
 
 ลองรันครั้งแรกด้วยมือ:
 
 ```bash
-sudo scripts/backup-cron.sh /var/backups/viper
+sudo scripts/backup-cron.sh /data/backups
 ```
 
 backup อยู่บนดิสก์เดียวกับระบบ ถ้าดิสก์เสียจะหายพร้อมกัน ให้คัดลอกออกไปเก็บที่อื่นเป็นระยะ
@@ -172,9 +181,9 @@ sudo docker compose -f docker-compose.prod.yml up -d
 สำรองก่อน แล้วดึงโค้ดและ build ใหม่ งานเทรนที่กำลังรันอยู่จะถูกตัด
 
 ```bash
-sudo scripts/backup.sh /var/backups/viper/viper-before-update-$(date +%F-%H%M).tar.gz
+sudo scripts/backup.sh /data/backups/viper-before-update-$(date +%F-%H%M).tar.gz
 ```
 
 ```bash
-git pull && sudo docker compose -f docker-compose.prod.yml up -d --build
+git pull && cp -r outputs/samples /data/outputs/ && sudo docker compose -f docker-compose.prod.yml up -d --build
 ```

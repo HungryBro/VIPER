@@ -28,10 +28,13 @@ services:
     environment:
       # Refuse to start without it: an empty value would sign cookies anyone can forge.
       SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+      # Paths inside the container. The same names in .env are the folders on the VM (Q271:
+      # the data disk /data), read by the volumes below and by backup.sh/restore.sh on the VM.
+      VIPER_STORAGE_DIR: /app/storage
+      N2N_OUT: /app/outputs
     volumes:
-      # Same folders as a local run, so backup.sh and restore.sh on the VM find them.
-      - ./storage:/app/storage
-      - ./outputs:/app/outputs
+      - ${VIPER_STORAGE_DIR:-./storage}:/app/storage
+      - ${N2N_OUT:-./outputs}:/app/outputs
     depends_on:
       postgres:
         condition: service_healthy
