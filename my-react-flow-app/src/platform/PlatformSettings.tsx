@@ -13,7 +13,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
   {
     title: 'ทั่วไป',
     fields: [
-      { name: 'trash_retention_days', label: 'เก็บของในถังขยะ (วัน)', min: 7, max: 30, note: 'ใช้เมื่อระบบถังขยะเปิด (T12)' },
+      { name: 'trash_retention_days', label: 'เก็บของในถังขยะ (วัน)', min: 7, max: 30, note: 'ใช้เมื่อระบบถังขยะเปิด' },
       { name: 'grading_timeout_minutes', label: 'เวลาตรวจสูงสุด (นาที)', min: 1, max: 30, note: 'ใช้กับ Lab ที่ไม่ได้ตั้งเวลาเอง' },
       { name: 'grading_concurrency', label: 'จำนวนงานที่ตรวจพร้อมกัน', min: 1, max: 8, note: 'มีผลกับงานที่เริ่มตรวจหลังบันทึก' },
     ],
@@ -21,7 +21,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
   {
     title: 'การรันและเทรน',
     fields: [
-      { name: 'yolo_train_concurrency', label: 'จำนวนงานเทรน YOLO พร้อมกัน', min: 1, max: 4, note: 'งานที่เทรนอยู่ทำต่อจนจบ · มากกว่า 1 ผลเทรนอาจไม่เหมือนเดิมทุกครั้ง (Q105)' },
+      { name: 'yolo_train_concurrency', label: 'จำนวนงานเทรน YOLO พร้อมกัน', min: 1, max: 4, note: 'งานที่เทรนอยู่ทำต่อจนจบ · มากกว่า 1 ผลเทรนอาจไม่เหมือนเดิมทุกครั้ง' },
       { name: 'reference_concurrency', label: 'จำนวนเฉลยที่รันพร้อมกัน', min: 1, max: 4, note: 'งานที่รันอยู่ทำต่อจนจบ' },
       { name: 'train_epochs_max', label: 'Epochs สูงสุดของการเทรนใน Lab', min: 1, max: 1000, note: 'เพดานรายบทที่ผู้สอนตั้งยังใช้ต่างหาก' },
       { name: 'train_image_size_max', label: 'Image size สูงสุดของการเทรนใน Lab', min: 32, max: 2560, note: 'มีผลกับคำขอถัดไป' },
