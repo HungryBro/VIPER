@@ -46,12 +46,14 @@ services:
     restart: unless-stopped
     environment:
       VIPER_SITE_ADDRESS: ${VIPER_SITE_ADDRESS:-:80}
+      VIPER_TLS: ${VIPER_TLS:-}
     ports:
       - "80:80"
       - "443:443"
     volumes:
       - caddy_data:/data # certificates
       - caddy_config:/config
+      - ${VIPER_CERT_DIR:-./deploy/certs}:/certs:ro # scripts/renew-cert.sh push
     depends_on:
       - backend
 

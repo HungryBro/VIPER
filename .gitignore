@@ -62,3 +62,6 @@ outputs/*
 docs/*
 !docs/deploy.md
 graphify-out/
+
+# TLS certificate and key copied to the VM by scripts/renew-cert.sh (Q282)
+deploy/certs/

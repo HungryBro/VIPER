@@ -73,6 +73,8 @@ Google Cloud Console → Google Auth Platform → Clients → เลือก cl
 http://localhost:8080/api/auth/google/callback
 ```
 
+เมื่อเปิด HTTPS ด้วยชื่อ DuckDNS (ข้อ 9) เพิ่มอีกอัน: `https://<ชื่อ>.duckdns.org/api/auth/google/callback`
+
 ## 5. ย้ายข้อมูลจากเครื่องเดิม (ทำก่อนเปิดระบบครั้งแรก)
 
 บนเครื่องเดิม สร้าง backup แล้วส่งไป VM ไฟล์นี้มีข้อมูลผู้ใช้ทั้งหมด ให้เก็บเหมือนข้อมูลลับ
@@ -121,7 +123,7 @@ sudo docker compose -f docker-compose.prod.yml up -d --build
 sudo docker compose -f docker-compose.prod.yml logs -f backend
 ```
 
-## 7. ทดลองใช้ระหว่างยังไม่มีโดเมน (SSH tunnel)
+## 7. ทดลองใช้ก่อนเปิด HTTPS (SSH tunnel)
 
 Google ไม่รับ redirect URI ที่เป็น IP ภายใน แต่ยอมให้ `localhost`
 บนเครื่องของผู้ทดลองใช้ เปิดค้างไว้:
@@ -157,24 +159,63 @@ sudo scripts/backup-cron.sh /data/backups
 
 backup อยู่บนดิสก์เดียวกับระบบ ถ้าดิสก์เสียจะหายพร้อมกัน ให้คัดลอกออกไปเก็บที่อื่นเป็นระยะ
 
-## 9. เมื่อได้โดเมน: เปิด HTTPS
+## 9. เปิด HTTPS ด้วยชื่อ DuckDNS (Q282)
 
-แก้ `.env`:
+ยังไม่มีโดเมนของสถาบัน จึงใช้ชื่อฟรีของ DuckDNS เช่น `viper-cdti.duckdns.org` ชี้ไป IP ภายในของ VM
+firewall ของสถาบันบล็อก DuckDNS (หมวด Dynamic DNS) ทั้งจาก VM และเครือข่ายสถาบัน
+Caddy บน VM จึงขอใบรับรองเองไม่ได้ ต้องขอบนเครื่องตัวเองตอนต่อเน็ตนอกสถาบัน แล้วส่งขึ้น VM
+
+### ครั้งแรก
+
+1. ต่อเน็ตนอกสถาบัน เข้า duckdns.org → สมัคร → ตั้งชื่อ → ใส่ IP ของ VM → update ip
+2. ใน OAuth client เดิม เพิ่ม redirect URI `https://<ชื่อ>.duckdns.org/api/auth/google/callback`
+3. บนเครื่องตัวเอง (ต้องมี Docker) เก็บ token ของ DuckDNS ไว้ที่ `~/.viper-cert/duckdns-token`:
+
+```bash
+scripts/renew-cert.sh token
+```
+
+4. ยังต่อเน็ตนอกสถาบันอยู่ ขอใบรับรอง (การรันคือการยอมรับเงื่อนไขของ Let's Encrypt):
+
+```bash
+VIPER_DOMAIN=<ชื่อ>.duckdns.org scripts/renew-cert.sh get
+```
+
+5. บน VM แก้ `.env`:
 
 ```
-FRONTEND_URL=https://viper.example.ac.th
-BACKEND_URL=https://viper.example.ac.th
-VIPER_SITE_ADDRESS=viper.example.ac.th
+FRONTEND_URL=https://<ชื่อ>.duckdns.org
+BACKEND_URL=https://<ชื่อ>.duckdns.org
+VIPER_SITE_ADDRESS=<ชื่อ>.duckdns.org
+VIPER_TLS=tls /certs/cert.pem /certs/key.pem
+VIPER_CERT_DIR=/data/certs
 ```
 
-เพิ่ม `https://viper.example.ac.th/api/auth/google/callback` ใน OAuth client เดิม แล้วสร้าง container ใหม่:
+6. กลับมาต่อเน็ตสถาบัน ส่งใบรับรองขึ้น VM:
+
+```bash
+VIPER_DOMAIN=<ชื่อ>.duckdns.org VIPER_VM=<user>@172.16.x.x scripts/renew-cert.sh push
+```
+
+7. บน VM สร้าง container ใหม่ให้อ่าน `.env` ใหม่:
 
 ```bash
 sudo docker compose -f docker-compose.prod.yml up -d
 ```
 
+### ต่ออายุ (ทุกราว 60 วัน ทำด้วยมือ)
+
+ใบรับรองอายุ 90 วัน ถ้าหมดอายุ browser จะไม่ให้เข้าเว็บเลย ทำข้อ 4 (นอกสถาบัน) แล้วข้อ 6 (ในสถาบัน) ซ้ำ ดูวันหมดอายุ:
+
+```bash
+VIPER_DOMAIN=<ชื่อ>.duckdns.org VIPER_VM=<user>@172.16.x.x scripts/renew-cert.sh status
+```
+
+### หมายเหตุ
+
 - cookie จะเป็นแบบ `https_only` เมื่อ `BACKEND_URL` ขึ้นต้นด้วย `https://` จึงต้องแก้พร้อมกัน ถ้า `BACKEND_URL` เป็น https แต่เปิดเว็บด้วย http จะ login ไม่ได้
-- Caddy ขอใบรับรองเองได้เมื่ออินเทอร์เน็ตเข้าถึงพอร์ต 80/443 ของโดเมนนั้นได้ ถ้าโดเมนชี้ไป IP ภายในอย่างเดียว จะขอไม่สำเร็จ ต้องให้มหาวิทยาลัยเปิดทางเข้า หรือขอใบรับรองจากมหาวิทยาลัยแล้วตั้งใน `deploy/Caddyfile`
+- token ของ DuckDNS อยู่บนเครื่องตัวเองเท่านั้น ไม่ขึ้น VM
+- เมื่อได้โดเมนของสถาบัน: ตั้งสามค่าแรกเป็นโดเมนนั้น ถ้าอินเทอร์เน็ตเข้าถึงพอร์ต 80/443 ได้ ให้ `VIPER_TLS=` ว่าง Caddy จะขอใบรับรองเอง ถ้าเข้าถึงได้เฉพาะภายใน ให้ขอไฟล์ใบรับรองจากสถาบันมาวางใน `VIPER_CERT_DIR` ชื่อ `cert.pem` และ `key.pem`
 
 ## 10. อัปเดตระบบ
 

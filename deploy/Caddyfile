@@ -1,5 +1,9 @@
 # VIPER_SITE_ADDRESS: ":80" without a domain; a domain name makes Caddy serve HTTPS itself.
 {$VIPER_SITE_ADDRESS::80} {
+	# VIPER_TLS: empty = Caddy's default. "tls /certs/cert.pem /certs/key.pem" = a certificate made
+	# outside the VM by scripts/renew-cert.sh (Q282: the campus firewall blocks Caddy from DuckDNS).
+	{$VIPER_TLS}
+
 	# /api/upload takes up to 1 GiB per request (server/main.py); the backend relies on the proxy to cap bodies.
 	request_body {
 		max_size 1100MiB
