@@ -440,7 +440,7 @@ with sync_playwright() as p:
     ]
     pg.route("**/api/templates/mine", lambda r, q: r.fulfill(json=mine))
     pg.goto(BASE+"/templates"); pg.wait_for_timeout(700)
-    pg.get_by_role("button", name="Private").click(); pg.wait_for_timeout(500)
+    pg.get_by_role("button", name="ของฉัน").click(); pg.wait_for_timeout(500)
     ok("T3b-2 ป้ายเฉลยมีคอร์ส/บท", "เฉลย · Course c3 / บทที่ 1" in pg.inner_text('main'))
     ok("T3b-2 ป้ายเฉลยบทถูกลบแล้ว", "เฉลย · บทถูกลบแล้ว" in pg.inner_text('main'))
     pg.locator('[aria-label="แก้ไข เฉลย A"]').click(); pg.wait_for_timeout(300)
