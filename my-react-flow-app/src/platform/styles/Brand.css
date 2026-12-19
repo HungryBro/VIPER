@@ -201,3 +201,125 @@
 .viper-platform .template-frame-edge.right { left: auto; right: 8px; font-weight: 400; color: var(--rebate-muted); }
 .viper-platform .template-frame-initials { font: 600 38px var(--font-mono); letter-spacing: 2px; }
 .viper-platform .template-preview.film:hover .template-frame-inner { color: color-mix(in srgb, var(--on-rebate) 55%, var(--rebate)); }
+
+/* ---- R14: จอแคบ เมนูหลักพับเป็นปุ่ม (แทนแถวเมนูที่เลื่อนแนวนอน) แถบหัวกลับเป็นแถวเดียว ---- */
+.viper-platform .nav-toggle { display: none; }
+@media (max-width: 699px) {
+  .viper-platform .global-header.platform-header,
+  .viper-platform .global-header.platform-header.guest-header {
+    height: 58px !important;
+    min-height: 58px !important;
+    padding: 0 12px !important;
+  }
+  .viper-platform .platform-header .header-tools { margin-left: auto; gap: 6px; }
+  .viper-platform .platform-header .nav-toggle {
+    display: inline-grid;
+    place-items: center;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    border-radius: 4px;
+  }
+  .viper-platform .global-header.platform-header .global-nav { display: none; }
+  .viper-platform .global-header.platform-header .global-nav.open {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    position: absolute;
+    top: 100%;
+    bottom: auto;
+    left: 0;
+    right: 0;
+    height: auto;
+    z-index: 60;
+    padding: 4px 12px 12px;
+    gap: 0;
+    background: var(--rebate);
+    border-top: 1px solid var(--rebate-line);
+  }
+  .viper-platform .global-header.platform-header .global-nav.open a,
+  .viper-platform .global-header.platform-header .global-nav.open button {
+    height: 46px;
+    padding: 0 10px;
+    justify-content: flex-start;
+    font-size: var(--text-md);
+    border-bottom: 1px solid var(--rebate-line);
+  }
+  .viper-platform .global-header.platform-header .global-nav.open a.active,
+  .viper-platform .global-header.platform-header .global-nav.open button.active { box-shadow: inset 3px 0 0 var(--edge); }
+}
+@media (max-width: 420px) {
+  .viper-platform .platform-header .header-brand-caption { display: none; }
+}
+
+/* ---- R15a: ปุ่มในแถวบทของผู้สอนมีป้ายชื่อ ปุ่มลบแยกชิดขวา ---- */
+.viper-platform .row-actions .icon-btn.labeled {
+  width: auto;
+  min-width: 0;
+  padding: 0 10px;
+  gap: 6px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+.viper-platform .row-actions .icon-btn.labeled:hover:not(:disabled) { border-color: var(--ink); }
+.viper-platform .row-actions .icon-btn.row-action-delete { margin-left: auto; color: var(--danger); }
+.viper-platform .row-actions .icon-btn.row-action-delete:hover:not(:disabled) { border-color: var(--danger); }
+
+/* ---- R15: จอแคบ ตารางเป็นการ์ด (ป้ายช่องจาก useStackedTable) หัวตารางยังอยู่ให้โปรแกรมอ่านหน้าจอ
+   ช่องใช้ .page นำหน้าให้ชนะ .page .table-scroll td ใน Density.css ---- */
+@media (max-width: 699px) {
+  .viper-platform table.stack-table { min-width: 0; width: 100%; border: 0; }
+  .viper-platform table.stack-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .viper-platform table.stack-table tbody,
+  .viper-platform table.stack-table tr { display: block; width: 100%; }
+  .viper-platform table.stack-table tr {
+    margin: 0 0 10px;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--panel);
+  }
+  /* ป้ายอยู่คอลัมน์ซ้ายแบบ absolute เนื้อหาทั้งหมดของช่อง (หลายบรรทัดได้) อยู่ทางขวา */
+  .viper-platform .page table.stack-table td {
+    position: relative;
+    display: block;
+    width: 100%;
+    min-height: 36px;
+    padding: 7px 0 7px min(36%, 128px);
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .viper-platform .page table.stack-table td:last-child { border-bottom: 0; }
+  .viper-platform .page table.stack-table td::before {
+    content: attr(data-label);
+    position: absolute;
+    left: 0;
+    top: 7px;
+    width: calc(min(36%, 128px) - 10px);
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .viper-platform .page table.stack-table td[data-label=""],
+  .viper-platform .page table.stack-table td[colspan] { padding-left: 0; }
+  .viper-platform .page table.stack-table td > small { display: block; }
+  .viper-platform .page table.stack-table td[data-label=""]::before,
+  .viper-platform .page table.stack-table td[colspan]::before { content: none; }
+  .viper-platform .table-scroll:has(> table.stack-table) { overflow: visible; border: 0; background: transparent; padding: 0; }
+  .viper-platform table.stack-table select { max-width: 100%; }
+}

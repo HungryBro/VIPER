@@ -427,34 +427,38 @@ function LessonSection({ courseId, onChanged }: { courseId: string; onChanged: (
             </p>
           </div>
           <Badge>{lesson.activitySummary ? `Lab v${lesson.activitySummary.version}` : 'ยังไม่มี Lab'}</Badge>
+          {/* redesign R15a: ปุ่มหลักมีป้ายชื่อ ปุ่มลบแยกไปชิดขวา ห่างจากปุ่มแก้ไข (confirm เดิมอยู่ใน remove) */}
           <div className="row-actions">
             <Link
-              className="icon-btn"
+              className="icon-btn labeled"
               aria-label={`ออกแบบ Lab ของ ${lesson.title}`}
               title="ออกแบบ Lab"
               to={`/teach/${courseId}/lessons/${lesson.id}/lab`}
             >
               <Wrench size={15} />
+              <span className="row-action-label">ออกแบบ Lab</span>
             </Link>
             <button
               type="button"
-              className="icon-btn"
+              className="icon-btn labeled"
               aria-label={`เฉลยใน Lab ของ ${lesson.title}`}
               title="เฉลยใน Lab"
               disabled={openingAnswerFor === lesson.id}
               onClick={() => void openAnswerForLesson(lesson)}
             >
               <Play size={15} />
+              <span className="row-action-label">เฉลย</span>
             </button>
             {lesson.activitySummary && (
               <button
                 type="button"
-                className="icon-btn"
+                className="icon-btn labeled"
                 aria-label={`งานที่ส่งของ ${lesson.title}`}
                 title="งานที่ส่ง"
                 onClick={() => setReviewing(lesson)}
               >
                 <Inbox size={15} />
+                <span className="row-action-label">งานที่ส่ง</span>
               </button>
             )}
             <button
@@ -477,21 +481,23 @@ function LessonSection({ courseId, onChanged }: { courseId: string; onChanged: (
             </button>
             <button
               type="button"
-              className="icon-btn"
+              className="icon-btn labeled"
               aria-label={`แก้ ${lesson.title}`}
               disabled={busy}
               onClick={() => setEditing(lesson)}
             >
               <Pencil size={15} />
+              <span className="row-action-label">แก้ไข</span>
             </button>
             <button
               type="button"
-              className="icon-btn"
+              className="icon-btn labeled row-action-delete"
               aria-label={`ลบ ${lesson.title}`}
               disabled={busy}
               onClick={() => remove(lesson)}
             >
               <Trash2 size={15} />
+              <span className="row-action-label">ลบ</span>
             </button>
           </div>
         </div>

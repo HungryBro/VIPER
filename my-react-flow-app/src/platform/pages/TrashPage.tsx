@@ -17,6 +17,7 @@ import { isAdmin } from '../permissions';
 import { useToast } from '../toast';
 import { TRASH_CHANGED } from '../trashEvents';
 import { Badge, Button, Empty, Modal, time } from '../ui';
+import { useStackedTable } from '../useStackedTable';
 
 const KIND_LABELS: Record<TrashKind, string> = { course: 'คอร์ส', lesson: 'บท', lab: 'Lab' };
 const PICK_LIMIT = 200; // ตรงกับ TRASH_PICK_LIMIT ของ server
@@ -94,6 +95,7 @@ function PurgeDialog({ items, onClose, onConfirm }: { items: TrashItem[]; onClos
 }
 
 function TrashTable() {
+  const stackRef = useStackedTable();
   const notify = useToast();
   const [items, setItems] = useState<TrashItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -192,7 +194,7 @@ function TrashTable() {
         </section>
       ) : (
         <section className="panel table-scroll">
-          <table>
+          <table ref={stackRef} className="stack-table">
             <thead>
               <tr>
                 <th>

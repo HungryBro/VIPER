@@ -16,6 +16,7 @@ import {
 import { AUDIT_CATEGORIES, categoryOfAction, type AuditCategoryKey } from '../../lib/auditCategories';
 import { isAdmin } from '../permissions';
 import { Badge, Button, Empty, Modal, time } from '../ui';
+import { useStackedTable } from '../useStackedTable';
 
 const PAGE_SIZE = 100;
 
@@ -92,6 +93,7 @@ function LogDetail({ log, onClose }: { log: AdminAuditLog; onClose: () => void }
 }
 
 function LogsTable() {
+  const stackRef = useStackedTable();
   const [items, setItems] = useState<AdminAuditLog[]>([]);
   const [total, setTotal] = useState(0);
   const [actions, setActions] = useState<AdminAuditActionCount[]>([]);
@@ -247,7 +249,7 @@ function LogsTable() {
         </section>
       ) : (
         <section className="panel table-scroll platform-log-table">
-          <table>
+          <table ref={stackRef} className="stack-table">
             <thead>
               <tr>
                 <th>วันและเวลา</th>

@@ -373,6 +373,18 @@ with sync_playwright() as p:
     pg.goto(BASE+"/courses/c8"); pg.wait_for_timeout(700)
     badges = pg.locator('.lesson-progress')
     ok("R7 คอร์สที่ลงทะเบียนแล้วมีสถานะทุกบท พร้อมไอคอนและข้อความ", badges.count() == 2 and pg.evaluate("window.__summaryMineCalls || 0") == 1 and all(t.strip() for t in badges.all_inner_texts()) and pg.locator('.lesson-progress svg').count() == 2, str(badges.all_inner_texts()))
+    # redesign R14: จอ 375 เมนูหลักพับเป็นปุ่ม ไม่เลื่อนแนวนอน กดเปิดแล้วเห็นทุกเมนูรวม Lab ; จอกว้างไม่มีปุ่ม
+    toggle = pg.locator('.nav-toggle')
+    ok("R14 จอกว้างไม่แสดงปุ่มเมนู และเมนูครบ", not toggle.is_visible() and "Lab" in nav(pg), nav(pg))
+    pg.set_viewport_size({"width": 375, "height": 800}); pg.goto(BASE+"/"); pg.wait_for_timeout(600)
+    closed = (pg.locator('.global-nav').is_visible(), toggle.get_attribute("aria-expanded"), toggle.get_attribute("aria-label"))
+    toggle.focus(); pg.keyboard.press("Enter"); pg.wait_for_timeout(200)
+    lab_link = pg.locator('.global-nav').get_by_role("link", name="Lab")
+    overflow = pg.evaluate("document.documentElement.scrollWidth > window.innerWidth")
+    ok("R14 375: เมนูพับ เปิดด้วยคีย์บอร์ดได้ เห็น Lab ไม่ล้นแนวนอน", closed == (False, "false", "เปิดเมนูหลัก") and toggle.get_attribute("aria-expanded") == "true" and lab_link.is_visible() and not overflow, f"{closed} {overflow}")
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+    ok("R14 375: Escape ปิดเมนู", not pg.locator('.global-nav').is_visible() and toggle.get_attribute("aria-expanded") == "false")
+    pg.set_viewport_size({"width": 1280, "height": 720})
     ok("learner no errors", not errs, str(errs[:2]))
 
     # T3b-2: "เฉลยใน Lab" บน /teach/:id, แท็บโหมดเฉลยใน /lab, และป้ายเฉลยในหน้า Templates "ของฉัน"

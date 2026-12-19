@@ -580,3 +580,8 @@ input[type="number"] {
 .viper-app [data-lab-theme='light'][data-lab-canvas='theme'][data-lab-nodes='light'] .react-flow__node [role='tooltip'] { background-color: #1f2937; }
 .viper-app .lab-group-dot { background-color: var(--group-dark); }
 .viper-app [data-lab-theme='light'][data-lab-nodes='light'] .lab-group-dot { background-color: var(--group-light); }
+
+/* redesign R16: แถบแจ้งจอแคบของ Lab แสดงเฉพาะ ≤ 699px */
+@media (min-width: 700px) {
+  .viper-app .lab-small-screen-notice { display: none; }
+}

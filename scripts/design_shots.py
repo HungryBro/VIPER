@@ -139,7 +139,10 @@ def make_handler(me):
                           "action": "auth.login", "target_type": "user", "target_id": "21", "details": {}, "request_path": "/api/auth/login",
                           "status_code": 200, "created_at": iso(i * 7)} for i in range(1, 30)], headers={"X-Total-Count": "29"})
         if path == "/api/admin/trash":
-            return send({"items": [], "retention_days": 30})
+            return send([{"kind": "course", "id": 4, "name": "ประมวลผลภาพขั้นกลาง", "context": "IP102 · 1 บท", "deleted_by": "อ.วิภาวรรณ",
+                          "reason": "สร้างซ้ำ", "deleted_at": iso(3000), "days_left": 28},
+                         {"kind": "lesson", "id": 15, "name": "บทที่ทดลองไว้", "context": "พื้นฐานการประมวลผลภาพ", "deleted_by": "อ.วิภาวรรณ",
+                          "reason": None, "deleted_at": iso(9000), "days_left": 24}])
         if path == "/api/upload-limits":
             return send({"max_upload_mb": 20})
         return send({"detail": f"unmocked {path}"}, 404)
