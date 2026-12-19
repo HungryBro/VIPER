@@ -16,7 +16,7 @@ import {
   type TemplateSummary,
 } from '../lib/templateApi';
 import './styles/Templates.css';
-import { Avatar, VisibilityBadge } from './TemplateBadges';
+import { Avatar, TemplateFrame, VisibilityBadge } from './TemplateBadges';
 import { loginPathFor } from './safeNext';
 import { canManageTemplate, canWriteComment, kindOf } from './templateAccess';
 import { useToast } from './toast';
@@ -106,11 +106,11 @@ export default function TemplateDetail({
   return (
     <Modal title={template.name} onClose={onClose} wide>
       <div className="template-detail-content">
-        <div className="template-detail-visual blue">
+        <div className={template.cover_url ? 'template-detail-visual blue' : 'template-detail-visual film'}>
           {template.cover_url ? (
             <img className="template-cover" src={apiUrl(template.cover_url)} alt={`ปกของ ${template.name}`} />
           ) : (
-            <Workflow size={48} aria-hidden="true" />
+            <TemplateFrame name={template.name} />
           )}
         </div>
         <div className="template-detail-meta">

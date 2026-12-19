@@ -1,46 +1,63 @@
 /* คัดลอกจาก outputs/viper-learning-v2/src/Theme.css แล้วครอบทุก selector ด้วย .viper-platform (T5) */
-/* VIPER visual system: Persevere reference palette with quiet workspace surfaces.
+/* redesign R11 (20 ธ.ค. 2569): ค่าสีเปลี่ยนเป็น Contact Sheet ห้องมืด ตาม .impeccable/surfaces/ ชื่อตัวแปรเดิมทั้งหมด
+   เดิม: VIPER visual system: Persevere reference palette with quiet workspace surfaces.
    The sampled reference blue is retained; darker shades make small text readable. */
 .viper-platform {
-  --bg: #f2f3f7;
-  --panel: #ffffff;
-  --subtle: #f8f9fc;
-  --canvas: #f4f5f9;
-  --ink: #252831;
-  --muted: #677080;
-  --line: #e1e4ec;
-  --blue: #4b78f5;
-  --blue-soft: #edf2ff;
-  --blue-ink: #365bc2;
-  --action: #436bdc;
-  --action-hover: #365bc2;
-  --teal: #207653;
-  --teal-soft: #edf7f1;
-  --amber: #936214;
-  --amber-soft: #fff6e4;
-  --danger: #b74646;
+  --bg: #f0f0ed;
+  --panel: #fafaf8;
+  --subtle: #f4f4f1;
+  --canvas: #ededea;
+  --ink: #18181b;
+  --muted: #5b6470;
+  --line: #dadad6;
+  --blue: #18181b;
+  --blue-soft: #e9e9e4;
+  --blue-ink: #18181b;
+  --action: #18181b;
+  --action-hover: #33333a;
+  --teal: #2a7347;
+  --teal-soft: #e7f1ea;
+  --amber: #8a5207;
+  --amber-soft: #fbf0dc;
+  /* redesign R11 Contact Sheet: ตัวอักษรบนปุ่มหลัก, แถบหัวแบบขอบฟิล์ม, เลขเฟรมสีอำพัน, ดินสอเขียนฟิล์ม (วงบทที่ส่งแล้ว) */
+  --on-action: #fafaf8;
+  --rebate: #18181b;
+  --on-rebate: #fafaf8;
+  --rebate-muted: #b9b9be;
+  --rebate-line: #3a3a40;
+  --edge: #e9a23b;
+  --mark: #d6302a;
+  --danger: #b42318;
   --shadow: none;
   color-scheme: light;
 }
 .viper-platform[data-theme=dark] {
-  --bg: #151821;
-  --panel: #1c202b;
-  --subtle: #222735;
-  --canvas: #171b25;
-  --ink: #e8ebf3;
-  --muted: #a3adbf;
-  --line: #333b4d;
-  --blue: #94b0ff;
-  --blue-soft: #283653;
-  --blue-ink: #adc1ff;
+  --bg: #111113;
+  --panel: #1a1a1d;
+  --subtle: #202024;
+  --canvas: #141416;
+  --ink: #ecece9;
+  --muted: #a4a8b0;
+  --line: #2e2e33;
+  --blue: #ecece9;
+  --blue-soft: #26262b;
+  --blue-ink: #ecece9;
   /* T24: เดิม #526fe0 / #5a73dc (ตาม mockup) ตัวอักษรขาวบนปุ่มได้ 4.46:1 / 4.27:1 ต่ำกว่า WCAG AA 4.5:1 เข้มขึ้นเล็กน้อยให้ผ่าน */
-  --action: #506ddf;
-  --action-hover: #546fd6;
-  --teal: #8ed3ad;
-  --teal-soft: #233c32;
-  --amber: #ebc378;
-  --amber-soft: #413622;
-  --danger: #f2a1a1;
+  --action: #ecece9;
+  --action-hover: #d4d4d0;
+  --teal: #7fcb9b;
+  --teal-soft: #1e2e24;
+  --amber: #f0b860;
+  --amber-soft: #33281a;
+  /* redesign R11 Contact Sheet: ตัวอักษรบนปุ่มหลัก, แถบหัวแบบขอบฟิล์ม, เลขเฟรมสีอำพัน, ดินสอเขียนฟิล์ม (วงบทที่ส่งแล้ว) */
+  --on-action: #18181b;
+  --rebate: #000000;
+  --on-rebate: #ecece9;
+  --rebate-muted: #a4a8b0;
+  --rebate-line: #2e2e33;
+  --edge: #e9a23b;
+  --mark: #f0544a;
+  --danger: #ff8a80;
   color-scheme: dark;
 }
 /* scrollbar ทุกจุดในแพลตฟอร์ม: พื้น track โปร่งใส เห็นสีพื้นของบริเวณนั้น แท่งใช้สี muted จางๆ ตามธีม */
@@ -55,7 +72,7 @@
 .viper-platform .page-heading p { line-height: 1.9; }
 .viper-platform .panel { border-color: var(--line); border-radius: 10px; box-shadow: none; }
 .viper-platform .btn { border-radius: 6px; min-height: 37px; font-weight: 600; box-shadow: none; }
-.viper-platform .btn.primary { background: var(--action); box-shadow: none; color: #fff; }
+.viper-platform .btn.primary { background: var(--action); box-shadow: none; color: var(--on-action); }
 .viper-platform .btn.primary:hover:not(:disabled) { background: var(--action-hover); transform: none; }
 .viper-platform .btn.secondary { background: var(--panel); border-color: var(--line); }
 .viper-platform .btn.secondary:hover:not(:disabled) { background: var(--subtle); border-color: var(--blue); }

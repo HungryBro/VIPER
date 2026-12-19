@@ -64,7 +64,7 @@ export default function AdminDashboard() {
           <Library size={21} />
           <span>
             <strong>คลัง Template</strong>
-            <small>สร้างและจัดการ Official Template</small>
+            <small>สร้างและจัดการ Template ทางการ</small>
           </span>
           <ArrowRight size={17} />
         </button>

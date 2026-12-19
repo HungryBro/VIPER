@@ -1,4 +1,5 @@
 // หน้าแรกของผู้เยี่ยมชม (ย้ายจาก GuestHome ใน mockup) ส่วนคอร์สยังว่างจนกว่าจะมีข้อมูลคอร์ส (T18/T19)
+// redesign R13: ส่วน "คอร์สที่เปิดสอน" โหลดคอร์สจริงจาก /api/courses (เดิมเขียน Empty ตายตัว)
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -11,11 +12,18 @@ import {
 } from 'lucide-react';
 
 import { useAuth } from '../../auth/AuthContext';
+import { listCourses } from '../../lib/learningApi';
+import { useLoaded } from '../useLoaded';
+import { CourseCard } from './CoursesPage';
 import { Badge, Empty } from '../ui';
 import homeDetection from '../assets/home-detection.jpg';
 
+const GUEST_COURSES = 3;
+
 export default function GuestHome() {
   const { error } = useAuth();
+  const courses = useLoaded(listCourses, 'โหลดรายการคอร์สไม่สำเร็จ');
+  const shown = (courses.data?.items ?? []).slice(0, GUEST_COURSES);
   return (
     <div className="page guest-home">
       {error && (
@@ -25,7 +33,10 @@ export default function GuestHome() {
       )}
       <div className="page-heading">
         <div>
-          <h1>VIPER - Image Processing Learning Platform</h1>
+          {/* redesign R13: จอแคบย่อส่วนหลังของชื่อเป็นบรรทัดรอง ชื่อเต็มเหมือนเดิม */}
+          <h1>
+            VIPER <span className="guest-title-rest"><span className="guest-title-dash">- </span>Image Processing Learning Platform</span>
+          </h1>
         </div>
         <Badge tone="blue">
           <GraduationCap size={14} />
@@ -83,9 +94,20 @@ export default function GuestHome() {
             <ArrowRight size={15} />
           </Link>
         </div>
-        <Empty icon={BookOpen} title="ยังไม่มีคอร์สที่เปิดสอน">
-          คอร์สที่เปิดสอนจะแสดงที่นี่
-        </Empty>
+        {courses.loading && <p className="muted small" role="status">กำลังโหลด...</p>}
+        {courses.error && <p className="muted small" role="alert">{courses.error}</p>}
+        {shown.length > 0 && (
+          <div className="course-catalog-grid">
+            {shown.map((course) => (
+              <CourseCard key={course.id} course={course} />
+            ))}
+          </div>
+        )}
+        {courses.data && !shown.length && (
+          <Empty icon={BookOpen} title="ยังไม่มีคอร์สที่เปิดสอน">
+            คอร์สที่เปิดสอนจะแสดงที่นี่
+          </Empty>
+        )}
       </section>
       <section className="panel guest-account-callout">
         <span className="course-icon blue">

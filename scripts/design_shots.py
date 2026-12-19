@@ -15,6 +15,7 @@ ap.add_argument("--roles", default="guest,learner,teacher,admin,labempty")
 ap.add_argument("--sizes", default="1440light,375dark", help="comma list of <width><light|dark>")
 ap.add_argument("--css", help="extra stylesheet injected after load (previews only)")
 ap.add_argument("--base", default="http://localhost:5173")
+ap.add_argument("--audit", action="store_true", help="print text below WCAG AA contrast (4.5:1, large text 3:1) on every page")
 args = ap.parse_args()
 BASE = args.base
 OUT = args.out
@@ -144,6 +145,30 @@ def make_handler(me):
         return send({"detail": f"unmocked {path}"}, 404)
     return handle
 
+# WCAG contrast of every visible text element against its composited background (gradients and images are ignored;
+# disabled controls and React Flow nodes, whose colors are node categories, are skipped)
+AUDIT_JS = r"""(() => {
+  const parse = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
+  const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const blend = (t, b) => [0, 1, 2].map((i) => t[i] * t[3] + b[i] * (1 - t[3])).concat(1);
+  const bgOf = (el) => { const stack = []; for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c && c[3] > 0) { stack.push(c); if (c[3] >= 1) break; } } let b = [255, 255, 255, 1]; for (let i = stack.length - 1; i >= 0; i--) b = blend(stack[i], b); return b; };
+  const out = new Map();
+  for (const el of document.querySelectorAll('body *')) {
+    if (!el.childNodes || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    if (el.closest(':disabled, [aria-disabled=true], .react-flow__node, [aria-hidden=true], .sr-only')) continue;
+    const cs = getComputedStyle(el); const r = el.getBoundingClientRect();
+    if (cs.visibility === 'hidden' || r.width === 0 || r.height === 0) continue;
+    const bg = bgOf(el); let fg = parse(cs.color); let op = 1;
+    for (let e = el; e; e = e.parentElement) op *= +getComputedStyle(e).opacity;
+    if (op === 0) continue;
+    fg = blend([fg[0], fg[1], fg[2], fg[3] * op], bg);
+    const a = lum(fg), b = lum(bg); const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const size = parseFloat(cs.fontSize); const large = size >= 24 || (size >= 18.66 && +cs.fontWeight >= 700);
+    if (ratio < (large ? 3 : 4.5)) { const key = el.tagName.toLowerCase() + '.' + [...el.classList].slice(0, 2).join('.'); if (!out.has(key)) out.set(key, ratio.toFixed(2) + ' ' + el.textContent.trim().slice(0, 24)); }
+  }
+  return [...out.entries()].map(([k, v]) => k + ' ' + v);
+})()"""
+
 # Lab tabs seeded from two official workflows so /lab shows real nodes (R4b checks node sizing)
 _OFFICIAL = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server", "official_templates.json")))
 LAB_TABS = [{"id": f"tab-{i}", "name": name, "viewport": {"x": 40, "y": 40, "zoom": 0.8},
@@ -196,6 +221,9 @@ with sync_playwright() as p:
                     pg.add_style_tag(content=CSS)
                     pg.wait_for_timeout(1200)
                 name = f"{role}_{path.strip('/').replace('/', '-') or 'home'}_{w}{scheme}.png"
+                if args.audit:
+                    for line in pg.evaluate(AUDIT_JS):
+                        print("LOW", name, line)
                 tall = w == 1440 and path != "/lab"
                 if tall:  # the platform scrolls inside its own container, so grow the viewport to the content
                     need = pg.evaluate("Math.max(...[...document.querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 4 && getComputedStyle(e).overflowY !== 'visible').map(e => e.scrollHeight - e.clientHeight), 0)")

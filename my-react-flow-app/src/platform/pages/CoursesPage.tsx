@@ -65,7 +65,23 @@ export function CourseTabs({ active }: { active: 'courses' | 'teach' }) {
   );
 }
 
-function CourseCard({ course }: { course: Course }) {
+// redesign R12: แถบฟิล์มบนการ์ดคอร์ส เฟรมตามจำนวนบท (สูงสุด 8) รหัสคอร์สอยู่ใน Badge ใต้แถบแล้ว จากข้อมูลรายการคอร์สที่มีอยู่ ไม่เพิ่ม field ฝั่ง server
+const STRIP_FRAMES = 8;
+function CourseStrip({ course }: { course: Course }) {
+  const frames = Math.min(Math.max(course.lessonCount, 1), STRIP_FRAMES);
+  return (
+    <div className="course-strip" aria-hidden="true">
+      <span className="course-strip-frames">
+        {Array.from({ length: frames }, (_, index) => (
+          <span key={index}>{String(index + 1).padStart(2, '0')}</span>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+// หน้า Courses และหน้าแรกของผู้เยี่ยมชม (R13) ใช้การ์ดเดียวกัน
+export function CourseCard({ course }: { course: Course }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const notify = useToast();
@@ -86,6 +102,7 @@ function CourseCard({ course }: { course: Course }) {
   if (!user) {
     return (
       <article className="panel catalog-course">
+        <CourseStrip course={course} />
         <div className="section-title">
           <Badge tone="blue">{course.code}</Badge>
         </div>
@@ -107,6 +124,7 @@ function CourseCard({ course }: { course: Course }) {
   const [statusLabel, tone] = courseStatusBadge(course.status);
   return (
     <article className="panel catalog-course">
+      <CourseStrip course={course} />
       <div className="section-title">
         <Badge tone="blue">{course.code}</Badge>
         {course.enrolled ? (

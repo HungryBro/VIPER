@@ -166,7 +166,7 @@ export default function ImportWorkflowPanel({
           <LayoutTemplate size={24} aria-hidden="true" />
           <span>
             <strong>เปิดจากหน้า Templates</strong>
-            <small className="muted">Official, Public และของฉัน กด 'เปิดใน Lab'</small>
+            <small className="muted">ทางการ สาธารณะ และของฉัน กด 'เปิดใน Lab'</small>
           </span>
           <ExternalLink size={16} aria-hidden="true" />
         </Link>

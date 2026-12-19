@@ -858,3 +858,50 @@
   padding-inline:22px;
   font-size:var(--text-md)
 }
+/* redesign R13: การ์ดบทถัดไปใน Dashboard ผู้เรียน แถบความคืบหน้ายาวตาม % จริง */
+.viper-platform .continue-lesson {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:20px;
+  margin:4px 0 8px;
+  padding:20px;
+  border:1px solid var(--line);
+  border-left:4px solid var(--edge);
+  border-radius:4px;
+  background:var(--subtle)
+}
+.viper-platform .continue-lesson > div {
+  min-width:0;
+  flex:1
+}
+.viper-platform .continue-lesson h3 {
+  margin:6px 0 2px;
+  font-size:var(--text-lg)
+}
+.viper-platform .continue-lesson p {
+  margin:0;
+  color:var(--muted)
+}
+.viper-platform .continue-progress {
+  height:6px;
+  margin:12px 0 6px;
+  max-width:360px;
+  background:var(--line);
+  border-radius:1px;
+  overflow:hidden
+}
+.viper-platform .continue-progress span {
+  display:block;
+  height:100%;
+  background:var(--ink)
+}
+.viper-platform .continue-lesson small {
+  font-variant-numeric:tabular-nums
+}
+@media (max-width:640px) {
+  .viper-platform .continue-lesson {
+    flex-direction:column;
+    align-items:stretch
+  }
+}

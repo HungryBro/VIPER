@@ -226,7 +226,7 @@ export default function ProfilePage() {
           <div className="section-title">
             <div>
               <h2>Workflow และ Template ของฉัน</h2>
-              <p>ทั้งผลงาน Public และร่าง Private ของบัญชีนี้</p>
+              <p>ทั้งผลงานสาธารณะและร่างส่วนตัว ของบัญชีนี้</p>
             </div>
             <Button kind="secondary" onClick={() => navigate('/templates')}>
               <Library size={14} />

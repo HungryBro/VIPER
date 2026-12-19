@@ -407,7 +407,7 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
                               if (window.matchMedia(COMPACT_MOBILE_QUERY).matches || window.matchMedia('(pointer: coarse)').matches) addNodeFromLibrary(alg.type);
                             }}
                             aria-label={`เพิ่ม ${alg.label} ลง canvas`}
-                            className="block min-h-11 w-full touch-manipulation rounded-[5px] border border-[var(--lab-line)] bg-[var(--lab-blue-soft)] px-[9px] py-2 text-center text-xs font-bold uppercase tracking-[0.03em] text-[var(--lab-blue-ink)] hover:bg-[var(--lab-action)] hover:text-white focus-visible:bg-[var(--lab-action)] focus-visible:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lab-blue)] active:bg-[var(--lab-action)] active:text-white md:min-h-[34px] [@media(pointer:coarse)]:min-h-11 md:cursor-grab md:active:cursor-grabbing"
+                            className="block min-h-11 w-full touch-manipulation rounded-[5px] border border-[var(--lab-line)] bg-[var(--lab-blue-soft)] px-[9px] py-2 text-center text-xs font-bold uppercase tracking-[0.03em] text-[var(--lab-blue-ink)] hover:bg-[var(--lab-action)] hover:text-[color:var(--lab-on-action)] focus-visible:bg-[var(--lab-action)] focus-visible:text-[color:var(--lab-on-action)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lab-blue)] active:bg-[var(--lab-action)] active:text-[color:var(--lab-on-action)] md:min-h-[34px] [@media(pointer:coarse)]:min-h-11 md:cursor-grab md:active:cursor-grabbing"
                           >
                             {/* a name with a bracket, such as "Snake (Active Contour)", keeps the bracket on a second line */}
                             {alg.label.split(/ (?=\()/).map((part, i) => <React.Fragment key={i}>{i > 0 && <br />}{part}</React.Fragment>)}
@@ -488,7 +488,7 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
         <div
           aria-hidden="true"
           style={{ left: ghost.x, top: ghost.y }}
-          className="pointer-events-none fixed z-[200] -translate-x-1/2 -translate-y-[130%] rounded-[5px] border border-[var(--lab-line)] bg-[var(--lab-action)] px-3 py-2 text-xs font-bold uppercase tracking-[0.03em] text-white shadow-lg"
+          className="pointer-events-none fixed z-[200] -translate-x-1/2 -translate-y-[130%] rounded-[5px] border border-[var(--lab-line)] bg-[var(--lab-action)] px-3 py-2 text-xs font-bold uppercase tracking-[0.03em] text-[color:var(--lab-on-action)] shadow-lg"
         >
           {ghost.label}
         </div>

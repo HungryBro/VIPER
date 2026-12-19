@@ -172,7 +172,7 @@
   padding: 8px 12px;
   border-radius: 4px;
   background: var(--lab-action);
-  color: #fff;
+  color: var(--lab-on-action);
   font-weight: 600;
   text-decoration: none;
 }

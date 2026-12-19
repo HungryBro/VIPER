@@ -956,7 +956,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
           type="button"
           onClick={isRunning ? handleStop : handleStart}
           aria-label={isRunning ? 'หยุดรัน' : 'เริ่มรัน'}
-          className={`flex h-8 min-w-8 shrink-0 touch-manipulation items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-semibold sm:min-w-[82px] ${isRunning ? 'bg-[var(--lab-danger)] text-[color:var(--lab-on-danger)] hover:brightness-95' : 'bg-[var(--lab-action)] text-white hover:bg-[var(--lab-action-hover)]'}`}
+          className={`flex h-8 min-w-8 shrink-0 touch-manipulation items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-semibold sm:min-w-[82px] ${isRunning ? 'bg-[var(--lab-danger)] text-[color:var(--lab-on-danger)] hover:brightness-95' : 'bg-[var(--lab-action)] text-[color:var(--lab-on-action)] hover:bg-[var(--lab-action-hover)]'}`}
         >
           {isRunning ? <Square size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
           <span className="workflow-control-label">{isRunning ? 'หยุด' : 'เริ่มรัน'}</span>
@@ -965,7 +965,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
       <WorkflowTabs tabs={tabs.map(t => ({ id: t.id, name: t.name }))} activeTabId={activeTabId} onSwitch={handleSwitchTab} onAdd={handleAddTab} onClose={handleCloseTab} onRename={handleRenameTab} />
       <div className="viper-canvas-toolbar flex items-center border-b border-[var(--lab-line)] bg-[var(--lab-panel)] px-3 py-1">
         <span className="rounded-[5px] border border-[var(--lab-line)] px-2 py-0.5 text-[12px] font-medium text-[var(--lab-muted)]">{activeTab?.nodes.length ?? 0} โหนด</span>
-        <a href="https://reactflow.dev" target="_blank" rel="noopener noreferrer" aria-label="React Flow attribution" className="viper-flow-attribution ml-auto text-[12px] text-[var(--lab-muted)] opacity-60 hover:text-[var(--lab-ink)] hover:opacity-100">React Flow</a>
+        <a href="https://reactflow.dev" target="_blank" rel="noopener noreferrer" aria-label="React Flow attribution" className="viper-flow-attribution ml-auto text-[12px] text-[var(--lab-muted)] hover:text-[var(--lab-ink)]">React Flow</a>
       </div>
       <div className="flex flex-grow overflow-hidden relative">
         <LessonLabReactContext.Provider value={activeLessonContext}>
