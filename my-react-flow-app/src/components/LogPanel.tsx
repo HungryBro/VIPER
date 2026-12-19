@@ -87,7 +87,7 @@ export default function LogPanel({ logs, onClear }: LogPanelProps) {
           >
             <FileText size={14} aria-hidden="true" />
             บันทึกการทดลอง
-            <span className="rounded-full bg-[var(--lab-subtle)] px-1.5 text-[10px] font-medium text-[var(--lab-muted)]" title="System Logs">{logs.length}</span>
+            <span className="rounded-full bg-[var(--lab-subtle)] px-1.5 text-[12px] font-medium text-[var(--lab-muted)]" title="System Logs">{logs.length}</span>
           </button>
         </div>
 

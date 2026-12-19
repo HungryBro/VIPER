@@ -58,7 +58,7 @@ const SsimNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
       <div className="p-4 space-y-2">
         <p className="text-sm text-gray-300">{caption}</p>
         {typeof val === 'number' && (
-          <div className="text-[10px] text-gray-400">Closer to 1.0 is better</div>
+          <div className="text-[11px] text-gray-400">Closer to 1.0 is better</div>
         )}
       </div>
 

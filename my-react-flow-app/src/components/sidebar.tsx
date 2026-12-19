@@ -342,7 +342,7 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
                     key={view}
                     type="button"
                     onClick={() => setTemplateView(view)}
-                    className={`min-h-9 touch-manipulation rounded-md px-1 py-1.5 text-[9px] font-black uppercase transition-colors ${templateView === view ? 'bg-teal-600/20 text-teal-300 ring-1 ring-teal-500/40' : 'text-gray-500 hover:bg-gray-800 hover:text-gray-300'}`}
+                    className={`min-h-9 touch-manipulation rounded-md px-1 py-1.5 text-[12px] font-black uppercase transition-colors ${templateView === view ? 'bg-teal-600/20 text-teal-300 ring-1 ring-teal-500/40' : 'text-gray-500 hover:bg-gray-800 hover:text-gray-300'}`}
                   >
                     {view}
                   </button>
@@ -412,7 +412,7 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
                     <div key={job.name} className="rounded-lg overflow-hidden border border-gray-800/50 bg-gray-800/30 mb-2">
                       <button type="button" aria-expanded={Boolean(isOpen)} className={`flex min-h-11 w-full touch-manipulation items-center justify-between p-2.5 text-left transition-colors ${isOpen ? 'bg-gray-800 text-gray-200' : 'text-gray-400 hover:bg-gray-800'}`} onClick={() => toggleTemplateGroup(job.name)}>
                         <div className="flex items-center gap-2">
-                            <span className={`text-[10px] font-bold uppercase tracking-tight ${isOpen ? job.headerColor : ''}`}>{job.name}</span>
+                            <span className={`text-[12px] font-bold uppercase tracking-tight ${isOpen ? job.headerColor : ''}`}>{job.name}</span>
                         </div>
                         <svg className={`w-3 h-3 text-gray-500 transform transition-transform duration-200 ${isOpen ? 'rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
                       </button>
@@ -423,8 +423,8 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
                             return (
                               <button type="button" key={idx} onClick={() => loadOfficialTemplate(t.name)} onContextMenu={(e) => openContextMenu(e, t)} className={`group w-full touch-manipulation rounded-lg border border-gray-700 bg-gray-800/50 p-2 text-left hover:bg-gray-800 ${style.border} relative overflow-hidden shadow-md transition`}>
                                 <div className={`absolute left-0 top-0 bottom-0 w-1 ${style.stripe} opacity-0 group-hover:opacity-100 transition`} />
-                                <h3 className={`text-[10px] font-black uppercase ${style.text} ${style.hoverText} mb-0.5`}>{t.name}</h3>
-                                <p className="text-[9px] text-gray-500 leading-tight line-clamp-2">{t.description}</p>
+                                <h3 className={`text-[12px] font-black uppercase ${style.text} ${style.hoverText} mb-0.5`}>{t.name}</h3>
+                                <p className="text-[12px] text-gray-500 leading-tight line-clamp-2">{t.description}</p>
                               </button>
                             );
                           })}
@@ -450,7 +450,7 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
       </aside>
 
       {contextMenu.visible && (
-        <div className="fixed z-[9999] bg-gray-800 border border-gray-700 text-[11px] font-bold uppercase rounded-md shadow-2xl py-1 w-48 overflow-hidden" style={{ top: contextMenu.y, left: contextMenu.x }}>
+        <div className="fixed z-[9999] bg-gray-800 border border-gray-700 text-[12px] font-bold uppercase rounded-md shadow-2xl py-1 w-48 overflow-hidden" style={{ top: contextMenu.y, left: contextMenu.x }}>
           <button className="w-full text-left px-3 py-2 hover:bg-teal-600 text-white transition-colors flex items-center gap-2" onClick={() => { loadOfficialTemplate(contextMenu.template!.name); setContextMenu((c) => ({ ...c, visible: false })); }}>
              <span className="text-xs">▶</span> Load Template
           </button>

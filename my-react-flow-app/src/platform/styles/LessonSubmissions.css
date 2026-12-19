@@ -5,7 +5,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  font-size: 13px;
+  font-size: var(--text-ui);
 }
 .viper-platform .lesson-submissions-actions {
   display: flex;

@@ -21,7 +21,7 @@ function number(value: unknown, digits = 0): string {
 
 function Metric({ label, value }: { label: string; value: string }) {
   return <div className="rounded bg-gray-900 p-2 text-center">
-    <p className="text-[9px] uppercase tracking-wide text-gray-500">{label}</p>
+    <p className="text-[10px] uppercase tracking-wide text-gray-500">{label}</p>
     <p className="mt-1 text-sm font-semibold text-amber-200">{value}</p>
   </div>;
 }
@@ -88,7 +88,7 @@ const DetectionEvaluationNode = memo(({ id, data, selected }: NodeProps<CustomNo
       </div>
 
       <div className="space-y-3 p-3">
-        <div className="space-y-1 rounded border border-dashed border-amber-700 bg-gray-900/70 p-2 text-[10px]">
+        <div className="space-y-1 rounded border border-dashed border-amber-700 bg-gray-900/70 p-2 text-[11px]">
           <p className={datasetReady ? 'text-emerald-300' : 'text-gray-400'}>Dataset: {datasetReady ? 'ready' : 'connect a built YOLO Dataset Builder'}</p>
           <p className={modelReady ? 'text-emerald-300' : 'text-gray-400'}>Model: {modelReady ? 'ready' : 'connect a completed YOLO Train'}</p>
           {modelReady && <p className="break-all text-emerald-300" title={train?.data.payload?.best_model_path}>From YOLO Train: {compactPath(train?.data.payload?.best_model_path)}</p>}
@@ -96,16 +96,16 @@ const DetectionEvaluationNode = memo(({ id, data, selected }: NodeProps<CustomNo
         </div>
 
         <div className="grid grid-cols-2 gap-2">
-          <label className="block text-[10px] text-gray-400">Confidence
+          <label className="block text-[11px] text-gray-400">Confidence
             <input className="nodrag nowheel mt-1 w-full rounded border border-gray-600 bg-gray-900 px-2 py-1 text-xs text-gray-100 outline-none focus:border-amber-400" type="number" min="0" max="1" step="0.05" value={params.confidence_threshold} onKeyDown={(event) => event.stopPropagation()} onChange={(event) => setParam('confidence_threshold', Number(event.target.value))} />
           </label>
-          <label className="block text-[10px] text-gray-400">Match IoU
+          <label className="block text-[11px] text-gray-400">Match IoU
             <input className="nodrag nowheel mt-1 w-full rounded border border-gray-600 bg-gray-900 px-2 py-1 text-xs text-gray-100 outline-none focus:border-amber-400" type="number" min="0.01" max="1" step="0.05" value={params.iou_threshold} onKeyDown={(event) => event.stopPropagation()} onChange={(event) => setParam('iou_threshold', Number(event.target.value))} />
           </label>
-          <label className="block text-[10px] text-gray-400">NMS IoU
+          <label className="block text-[11px] text-gray-400">NMS IoU
             <input className="nodrag nowheel mt-1 w-full rounded border border-gray-600 bg-gray-900 px-2 py-1 text-xs text-gray-100 outline-none focus:border-amber-400" type="number" min="0.01" max="1" step="0.05" value={params.nms_iou_threshold} onKeyDown={(event) => event.stopPropagation()} onChange={(event) => setParam('nms_iou_threshold', Number(event.target.value))} />
           </label>
-          <label className="block text-[10px] text-gray-400">Image size
+          <label className="block text-[11px] text-gray-400">Image size
             <input className="nodrag nowheel mt-1 w-full rounded border border-gray-600 bg-gray-900 px-2 py-1 text-xs text-gray-100 outline-none focus:border-amber-400" type="number" min="32" step="32" value={params.image_size} onKeyDown={(event) => event.stopPropagation()} onChange={(event) => setParam('image_size', Number(event.target.value))} />
           </label>
         </div>
@@ -123,7 +123,7 @@ const DetectionEvaluationNode = memo(({ id, data, selected }: NodeProps<CustomNo
             <div className="rounded bg-amber-500/15 p-2 text-amber-200">FN <strong className="block text-sm">{number(metrics.fn)}</strong></div>
           </div>
           <div className="overflow-x-auto rounded border border-gray-700">
-            <table className="w-full min-w-[22rem] text-center text-[10px]">
+            <table className="w-full min-w-[22rem] text-center text-[11px]">
               <thead className="bg-gray-900 text-gray-400"><tr><th className="px-2 py-1 text-left">Class</th><th>Rate</th><th>Precision</th><th>TP</th><th>FP</th><th>FN</th></tr></thead>
               <tbody>{Array.isArray(result.per_class) && result.per_class.map((row: any) => <tr key={row.class_id} className="border-t border-gray-700"><th className="px-2 py-1 text-left font-medium text-gray-300">{row.class_name || row.class_id}</th><td>{percent(row.detection_rate)}</td><td>{percent(row.precision)}</td><td className="text-emerald-300">{number(row.tp)}</td><td className="text-red-300">{number(row.fp)}</td><td className="text-amber-200">{number(row.fn)}</td></tr>)}</tbody>
             </table>
@@ -133,7 +133,7 @@ const DetectionEvaluationNode = memo(({ id, data, selected }: NodeProps<CustomNo
         {data.status !== 'success' && <p className={`text-xs ${data.status === 'fault' ? 'text-red-400' : 'text-gray-400'}`}>{data.description || 'Connect the completed Dataset Builder and YOLO Train nodes, then run evaluation.'}</p>}
       </div>
 
-      <div className="border-t border-gray-700 px-3 py-2 text-[10px] text-gray-500">Detection Rate = TP / (TP + FN) · False Detection Rate = FP / (TP + FP)</div>
+      <div className="border-t border-gray-700 px-3 py-2 text-[11px] text-gray-500">Detection Rate = TP / (TP + FN) · False Detection Rate = FP / (TP + FP)</div>
       <div className="grid grid-cols-4 border-t-2 border-gray-700 px-1 pb-2 pt-1.5 text-xs font-medium">
         <div className="flex flex-col-reverse items-center gap-1 py-1"><span className="text-red-400">start</span><div className={statusDot(data?.status === 'start', 'bg-red-500')} /></div>
         <div className="flex flex-col-reverse items-center gap-1 py-1"><span className="text-cyan-400">running</span><div className={statusDot(data?.status === 'running', 'bg-cyan-400 animate-pulse')} /></div>

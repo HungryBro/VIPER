@@ -55,7 +55,7 @@ const BrisqueNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => 
       <div className="p-4 space-y-2">
         <p className="text-sm text-gray-300">{caption}</p>
         {typeof data?.payload?.quality_score === 'number' && (
-          <div className="text-[10px] text-gray-400">
+          <div className="text-[11px] text-gray-400">
             Lower is better (0=Best, 100=Worst)
           </div>
         )}

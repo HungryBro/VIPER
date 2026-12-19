@@ -180,7 +180,7 @@ const AffineAlignNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>)
 
       <div className="p-4 space-y-3">
         {displaySize && (
-          <div className="text-[10px] text-gray-400 mb-2">
+          <div className="text-[11px] text-gray-400 mb-2">
             Output: {displaySize}
           </div>
         )}
@@ -224,7 +224,7 @@ const AffineAlignNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>)
       <Modal open={open} title="Affine Settings" onClose={onClose}>
         <div className="space-y-3 text-xs text-gray-300">
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Model</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Model</label>
             <select
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-purple-500"
               value={form.model}
@@ -236,7 +236,7 @@ const AffineAlignNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>)
           </div>
 
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Warp Mode</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Warp Mode</label>
             <select
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-purple-500"
               value={form.warp_mode}
@@ -258,7 +258,7 @@ const AffineAlignNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>)
           </label>
 
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">RANSAC Thresh</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">RANSAC Thresh</label>
             <input
               type="number" step="0.1" min={0.1}
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-purple-500"
@@ -272,7 +272,7 @@ const AffineAlignNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>)
           </div>
 
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Confidence (0.1 - 1.0)</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Confidence (0.1 - 1.0)</label>
             <input
               type="number" step="0.01" min={0} max={1}
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-purple-500"
@@ -288,7 +288,7 @@ const AffineAlignNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>)
           </div>
 
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Refine Iters</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Refine Iters</label>
             <input
               type="number" min={0}
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-purple-500"

@@ -10,7 +10,7 @@
   border-left: 1px solid var(--lab-line);
   background: var(--lab-panel);
   color: var(--lab-ink);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .lesson-lab-panel:not(.lesson-lab-panel--open) {
   width: 44px;
@@ -65,7 +65,7 @@
   border: 1px solid var(--lab-blue);
   border-radius: 999px;
   color: var(--lab-blue);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .lesson-lab-panel-button {
   display: flex;

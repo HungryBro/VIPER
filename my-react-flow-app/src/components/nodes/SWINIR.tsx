@@ -135,13 +135,13 @@ const SwinIRNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
 
       <div className="p-4 space-y-3">
         {(originalShape && enhancedShape) ? (
-           <div className="flex items-center gap-2 text-[10px] text-gray-400 font-semibold tracking-tight">
+           <div className="flex items-center gap-2 text-[11px] text-gray-400 font-semibold tracking-tight">
               <span>{originalShape[1]}x{originalShape[0]}</span>
               <span className="text-gray-600">➜</span>
               <span className="text-red-300">{enhancedShape[1]}x{enhancedShape[0]}</span>
            </div>
         ) : enhancedShape && (
-           <div className="text-[10px] text-gray-400 font-semibold tracking-tight">
+           <div className="text-[11px] text-gray-400 font-semibold tracking-tight">
               Dimensions: {enhancedShape[1]} x {enhancedShape[0]}
            </div>
         )}
@@ -166,7 +166,7 @@ const SwinIRNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
         <div className="grid grid-cols-1 gap-4 text-xs text-gray-300">
           <div className="space-y-4">
             <div className="flex justify-between items-center">
-              <label className="uppercase font-bold text-gray-400 text-[10px] tracking-wider">Scale Factor</label>
+              <label className="uppercase font-bold text-gray-400 text-[11px] tracking-wider">Scale Factor</label>
               <input 
                 type="number" min="1" max="4" step="1"
                 className="nodrag w-16 bg-gray-900 border border-gray-700 rounded px-2 py-1 text-white font-mono text-right outline-none focus:border-red-500"

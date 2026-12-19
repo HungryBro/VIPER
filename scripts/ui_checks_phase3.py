@@ -436,7 +436,7 @@ with sync_playwright() as p:
     constant = int(_os_re.search(r"width: 200, height: (\d+)", open(_os_root + "/my-react-flow-app/src/platform/compactPositions.ts").read()).group(1))
     ok("Q162 ความสูงการ์ดพรีวิวไม่เกินค่าที่ใช้คิดอัตราย่อ", max(heights) <= constant <= max(heights) + 8, f"{heights} {constant}")
     placed = pg.locator('.answer-preview .react-flow__node').evaluate_all("els => els.map((e) => { const m = new DOMMatrix(getComputedStyle(e).transform); return [m.m41, m.m42]; })")
-    ok("Q158 พรีวิวจัดคอลัมน์ตามการไหล คอลัมน์สั้นอยู่กลาง", placed == [[0, 0], [0, 111], [240, 0], [240, 111], [480, 55.5], [720, 55.5]], str(placed))
+    ok("Q158 พรีวิวจัดคอลัมน์ตามการไหล คอลัมน์สั้นอยู่กลาง", placed == [[0, 0], [0, 116], [240, 0], [240, 116], [480, 58], [720, 58]], str(placed))
     node = pg.locator('.answer-preview-node').first
     ok("T4 โหนดเริ่มที่สถานะซ่อน", "ซ่อน" in node.inner_text())
     node.click(); pg.wait_for_timeout(150)

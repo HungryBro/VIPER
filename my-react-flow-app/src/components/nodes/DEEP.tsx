@@ -95,7 +95,7 @@ const DeepLabNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => 
 
       <div className="p-4 space-y-3">
         {displaySize && (
-          <div className="text-[10px] text-gray-400 font-semibold tracking-tight">
+          <div className="text-[11px] text-gray-400 font-semibold tracking-tight">
             Dimensions: {displaySize}
           </div>
         )}
@@ -125,7 +125,7 @@ const DeepLabNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => 
             <div className="grid grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-gray-600">
                 {VOC_CLASSES.map((label, index) => (
                     label !== 'background' && (
-                      <div key={index} className="bg-gray-900 border border-gray-700 rounded px-2 py-1 text-center text-yellow-500/90 font-mono text-[10px]">
+                      <div key={index} className="bg-gray-900 border border-gray-700 rounded px-2 py-1 text-center text-yellow-500/90 font-mono text-[11px]">
                           {label}
                       </div>
                     )

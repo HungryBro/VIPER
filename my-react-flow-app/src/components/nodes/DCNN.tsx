@@ -128,7 +128,7 @@ const DnCNNNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
 
       <div className="p-4 space-y-3">
         {enhancedShape && (
-          <div className="text-[10px] text-gray-400 font-semibold tracking-tight">
+          <div className="text-[11px] text-gray-400 font-semibold tracking-tight">
              Dimensions: {enhancedShape[1]} x {enhancedShape[0]}
           </div>
         )}
@@ -138,7 +138,7 @@ const DnCNNNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
              <img src={displayUrl} className="w-full rounded-lg border border-gray-700 shadow-md object-contain max-h-56" draggable={false} />
              
              {usedParams.model_loaded && (
-                <div className="absolute bottom-1 right-1 bg-black/60 text-white text-[9px] px-1.5 py-0.5 rounded backdrop-blur-sm border border-white/10">
+                <div className="absolute bottom-1 right-1 bg-black/60 text-white text-[10px] px-1.5 py-0.5 rounded backdrop-blur-sm border border-white/10">
                    {usedParams.model_loaded}
                 </div>
              )}
@@ -164,7 +164,7 @@ const DnCNNNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
           
           <div className="space-y-2">
             <div className="flex justify-between items-center">
-              <label className="uppercase font-bold text-gray-400 text-[10px] tracking-wider">
+              <label className="uppercase font-bold text-gray-400 text-[11px] tracking-wider">
                 Noise Level (Sigma)
               </label>
               <input 
@@ -182,7 +182,7 @@ const DnCNNNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
               onChange={(e) => setForm(s => ({ ...s, sigma: Number(e.target.value) }))} 
             />
             
-            <p className="text-[10px] text-gray-500 italic text-right">
+            <p className="text-[11px] text-gray-500 italic text-right">
               Higher sigma = Stronger denoising
             </p>
           </div>

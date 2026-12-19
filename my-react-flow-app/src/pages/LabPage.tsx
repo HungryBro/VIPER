@@ -900,7 +900,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
             aria-expanded={platformMenu.open}
             aria-label={platformMenu.open ? 'ซ่อนเมนูแพลตฟอร์ม' : 'เมนูแพลตฟอร์ม (บัญชี หน้าอื่น ออกจากระบบ)'}
             title="เมนูแพลตฟอร์ม"
-            className="flex h-8 shrink-0 touch-manipulation items-center justify-center rounded-md border border-[var(--lab-line)] bg-[var(--lab-panel)] px-2 text-[11px] font-semibold text-[var(--lab-muted)] hover:border-[var(--lab-blue)]"
+            className="flex h-8 shrink-0 touch-manipulation items-center justify-center rounded-md border border-[var(--lab-line)] bg-[var(--lab-panel)] px-2 text-[12px] font-semibold text-[var(--lab-muted)] hover:border-[var(--lab-blue)]"
           >
             {platformMenu.open ? 'ซ่อนเมนู' : 'เมนู'}
           </button>
@@ -964,8 +964,8 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
       </div>
       <WorkflowTabs tabs={tabs.map(t => ({ id: t.id, name: t.name }))} activeTabId={activeTabId} onSwitch={handleSwitchTab} onAdd={handleAddTab} onClose={handleCloseTab} onRename={handleRenameTab} />
       <div className="viper-canvas-toolbar flex items-center border-b border-[var(--lab-line)] bg-[var(--lab-panel)] px-3 py-1">
-        <span className="rounded-[5px] border border-[var(--lab-line)] px-2 py-0.5 text-[11px] font-medium text-[var(--lab-muted)]">{activeTab?.nodes.length ?? 0} โหนด</span>
-        <a href="https://reactflow.dev" target="_blank" rel="noopener noreferrer" aria-label="React Flow attribution" className="viper-flow-attribution ml-auto text-[10px] text-[var(--lab-muted)] hover:text-[var(--lab-ink)]">React Flow</a>
+        <span className="rounded-[5px] border border-[var(--lab-line)] px-2 py-0.5 text-[12px] font-medium text-[var(--lab-muted)]">{activeTab?.nodes.length ?? 0} โหนด</span>
+        <a href="https://reactflow.dev" target="_blank" rel="noopener noreferrer" aria-label="React Flow attribution" className="viper-flow-attribution ml-auto text-[12px] text-[var(--lab-muted)] hover:text-[var(--lab-ink)]">React Flow</a>
       </div>
       <div className="flex flex-grow overflow-hidden relative">
         <LessonLabReactContext.Provider value={activeLessonContext}>

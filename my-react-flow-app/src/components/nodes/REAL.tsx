@@ -103,16 +103,16 @@ const RealESRGANNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) 
 
     if (w_in && h_in && w_out && h_out) {
         return (
-            <div className="flex items-center justify-between w-full text-[10px] bg-slate-900/40 p-1.5 rounded border border-gray-700/50">
+            <div className="flex items-center justify-between w-full text-[11px] bg-slate-900/40 p-1.5 rounded border border-gray-700/50">
                 <div className="flex flex-col">
-                    <span className="text-[9px] text-gray-500 uppercase font-bold">Input</span>
+                    <span className="text-[10px] text-gray-500 uppercase font-bold">Input</span>
                     <span className="text-gray-300 font-mono">{w_in}x{h_in}</span>
                 </div>
                 
                 <span className="text-gray-500 mx-1">➜</span>
                 
                 <div className="flex flex-col text-right">
-                    <span className="text-[9px] text-red-400 uppercase font-bold">Output</span>
+                    <span className="text-[10px] text-red-400 uppercase font-bold">Output</span>
                     <span className="text-red-300 font-mono font-bold">{w_out}x{h_out}</span>
                 </div>
             </div>
@@ -120,7 +120,7 @@ const RealESRGANNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) 
     }
     
     if (w_out && h_out) {
-        return <span className="text-[10px] text-gray-400">Output: {w_out} x {h_out}</span>;
+        return <span className="text-[11px] text-gray-400">Output: {w_out} x {h_out}</span>;
     }
 
     return null;
@@ -184,7 +184,7 @@ const RealESRGANNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) 
         {displayUrl && (
           <div className="space-y-2">
             <img src={displayUrl} className="w-full rounded-lg border border-gray-700 shadow-md object-contain max-h-56" draggable={false} />
-            {psnr && <div className="text-[10px] text-green-400 text-center font-bold">PSNR: {psnr} dB</div>}
+            {psnr && <div className="text-[11px] text-green-400 text-center font-bold">PSNR: {psnr} dB</div>}
           </div>
         )}
         
@@ -203,7 +203,7 @@ const RealESRGANNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) 
       <Modal open={open} title="Real-ESRGAN Settings" onClose={handleClose}>
         <div className="grid grid-cols-1 gap-3 text-xs text-gray-300">
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Model Weights</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Model Weights</label>
             <div className="w-full bg-gray-900 rounded border border-gray-700 p-2 text-red-400 font-mono opacity-80 select-none">
               {FIXED_MODEL}
             </div>
@@ -211,7 +211,7 @@ const RealESRGANNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) 
           
           <div className="grid grid-cols-2 gap-3 mt-1">
             <div>
-              <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Scale (min 1)</label>
+              <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Scale (min 1)</label>
               <input 
                 type="number" step="0.5" min="1"
                 className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-red-500" 
@@ -221,7 +221,7 @@ const RealESRGANNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) 
               />
             </div>
             <div>
-              <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Denoise (0-1)</label>
+              <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Denoise (0-1)</label>
               <input 
                 type="number" step="0.1" min="0" max="1"
                 className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-red-500" 

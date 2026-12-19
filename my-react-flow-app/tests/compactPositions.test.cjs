@@ -37,9 +37,9 @@ test('one node, or none, stays where it is', () => {
 });
 
 test('nodes in one column or one row use the other axis', () => {
-  assert.equal(compactScale([{ x: 0, y: 0 }, { x: 0, y: 444 }]), 0.25);
+  assert.equal(compactScale([{ x: 0, y: 0 }, { x: 0, y: 464 }]), 0.25); // 464 = 4 แถว × (ความสูงการ์ด 92 + ช่องไฟ 24)
   assert.equal(compactScale([{ x: 0, y: 0 }, { x: 960, y: 0 }]), 0.25);
-  assert.equal(compactScale([{ x: 5, y: 5 }, { x: 5, y: 5 }, { x: 5, y: 449 }]), 0.25);
+  assert.equal(compactScale([{ x: 5, y: 5 }, { x: 5, y: 5 }, { x: 5, y: 469 }]), 0.25);
 });
 
 // ---- จัดคอลัมน์ตามการไหล (Q158, Q159) ----

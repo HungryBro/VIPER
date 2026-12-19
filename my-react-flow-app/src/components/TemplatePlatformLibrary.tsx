@@ -440,7 +440,7 @@ export default function TemplatePlatformLibrary({
           <button
             type="button"
             onClick={beginSave}
-            className="min-h-10 flex-1 touch-manipulation rounded-md bg-teal-600 px-2 py-2 text-[10px] font-black text-white transition-colors hover:bg-teal-500 sm:text-[9px]"
+            className="min-h-10 flex-1 touch-manipulation rounded-md bg-teal-600 px-2 py-2 text-[12px] font-black text-white transition-colors hover:bg-teal-500 sm:text-[12px]"
           >
             ＋ SAVE CURRENT
           </button>
@@ -461,13 +461,13 @@ export default function TemplatePlatformLibrary({
 
       {saveOpen && (
         <div className="space-y-2 rounded-lg border border-teal-500/30 bg-gray-800/60 p-2">
-          <div className="text-[9px] font-black uppercase tracking-wider text-teal-300">Save current workflow</div>
+          <div className="text-[12px] font-black uppercase tracking-wider text-teal-300">Save current workflow</div>
           <input
             value={draft.name}
             maxLength={160}
             onChange={(event) => setDraft((value) => ({ ...value, name: event.target.value }))}
             placeholder="Template name"
-            className="w-full rounded-md border border-gray-700 bg-gray-950 px-2 py-1.5 text-[10px] text-white outline-none focus:border-teal-500"
+            className="w-full rounded-md border border-gray-700 bg-gray-950 px-2 py-1.5 text-[12px] text-white outline-none focus:border-teal-500"
           />
           <textarea
             value={draft.description}
@@ -475,19 +475,19 @@ export default function TemplatePlatformLibrary({
             rows={3}
             onChange={(event) => setDraft((value) => ({ ...value, description: event.target.value }))}
             placeholder="Short description"
-            className="w-full resize-none rounded-md border border-gray-700 bg-gray-950 px-2 py-1.5 text-[10px] text-white outline-none focus:border-teal-500"
+            className="w-full resize-none rounded-md border border-gray-700 bg-gray-950 px-2 py-1.5 text-[12px] text-white outline-none focus:border-teal-500"
           />
           <select
             value={draft.visibility}
             onChange={(event) => setDraft((value) => ({ ...value, visibility: event.target.value as TemplateVisibility }))}
-            className="w-full rounded-md border border-gray-700 bg-gray-950 px-2 py-1.5 text-[10px] text-gray-200"
+            className="w-full rounded-md border border-gray-700 bg-gray-950 px-2 py-1.5 text-[12px] text-gray-200"
           >
             <option value="public">Public</option>
             <option value="private">Private</option>
           </select>
           <div className="flex gap-1.5">
-            <button type="button" disabled={loading} onClick={() => void saveCurrent()} className="flex-1 rounded-md bg-teal-600 px-2 py-1.5 text-[9px] font-bold text-white disabled:opacity-50">SAVE</button>
-            <button type="button" onClick={() => setSaveOpen(false)} className="flex-1 rounded-md border border-gray-700 px-2 py-1.5 text-[9px] font-bold text-gray-400">CANCEL</button>
+            <button type="button" disabled={loading} onClick={() => void saveCurrent()} className="flex-1 rounded-md bg-teal-600 px-2 py-1.5 text-[12px] font-bold text-white disabled:opacity-50">SAVE</button>
+            <button type="button" onClick={() => setSaveOpen(false)} className="flex-1 rounded-md border border-gray-700 px-2 py-1.5 text-[12px] font-bold text-gray-400">CANCEL</button>
           </div>
         </div>
       )}
@@ -519,7 +519,7 @@ export default function TemplatePlatformLibrary({
             maxLength={160}
             onChange={(event) => setEditDraft((current) => (current ? { ...current, name: event.target.value } : current))}
             placeholder="Template name"
-            className="w-full rounded-md border border-gray-700 bg-gray-950 px-2 py-1.5 text-[10px] text-white outline-none focus:border-indigo-400"
+            className="w-full rounded-md border border-gray-700 bg-gray-950 px-2 py-1.5 text-[12px] text-white outline-none focus:border-indigo-400"
           />
           <textarea
             value={editDraft.description}
@@ -527,14 +527,14 @@ export default function TemplatePlatformLibrary({
             rows={3}
             onChange={(event) => setEditDraft((current) => (current ? { ...current, description: event.target.value } : current))}
             placeholder="Short description"
-            className="w-full resize-none rounded-md border border-gray-700 bg-gray-950 px-2 py-1.5 text-[10px] text-white outline-none focus:border-indigo-400"
+            className="w-full resize-none rounded-md border border-gray-700 bg-gray-950 px-2 py-1.5 text-[12px] text-white outline-none focus:border-indigo-400"
           />
           {!editDraft.isOfficial && (
             <>
               <select
                 value={editDraft.visibility}
                 onChange={(event) => setEditDraft((current) => (current ? { ...current, visibility: event.target.value as TemplateVisibility } : current))}
-                className="w-full rounded-md border border-gray-700 bg-gray-950 px-2 py-1.5 text-[10px] text-gray-200"
+                className="w-full rounded-md border border-gray-700 bg-gray-950 px-2 py-1.5 text-[12px] text-gray-200"
               >
                 <option value="public">Public</option>
                 <option value="private">Private</option>
@@ -548,32 +548,32 @@ export default function TemplatePlatformLibrary({
               className="h-20 w-full rounded-md border border-gray-700 object-cover"
             />
           )}
-          <label className="block rounded-md border border-dashed border-gray-600 bg-gray-950 px-2 py-1.5 text-[8px] font-bold text-gray-400 hover:border-indigo-400 hover:text-gray-200">
+          <label className="block rounded-md border border-dashed border-gray-600 bg-gray-950 px-2 py-1.5 text-[10px] font-bold text-gray-400 hover:border-indigo-400 hover:text-gray-200">
             <span>UPLOAD COVER · JPEG, PNG, WEBP · MAX {uploadLimits.template_cover_mb} MB</span>
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
               onChange={(event) => selectCoverFile(event.target.files?.[0] ?? null)}
-              className="mt-1 block w-full text-[8px] text-gray-400 file:mr-2 file:rounded file:border-0 file:bg-indigo-500/20 file:px-2 file:py-1 file:text-[8px] file:font-bold file:text-indigo-200"
+              className="mt-1 block w-full text-[10px] text-gray-400 file:mr-2 file:rounded file:border-0 file:bg-indigo-500/20 file:px-2 file:py-1 file:text-[10px] file:font-bold file:text-indigo-200"
             />
           </label>
-          {editDraft.coverFile && <div className="truncate text-[8px] text-indigo-200">New cover: {editDraft.coverFile.name}</div>}
+          {editDraft.coverFile && <div className="truncate text-[10px] text-indigo-200">New cover: {editDraft.coverFile.name}</div>}
           <div className="flex gap-1.5">
-            <button type="button" disabled={busyId === editDraft.templateId} onClick={() => void saveTemplateEdits()} className="flex-1 rounded-md bg-indigo-600 px-2 py-1.5 text-[9px] font-bold text-white disabled:opacity-50">SAVE CHANGES</button>
-            <button type="button" disabled={busyId === editDraft.templateId} onClick={() => setEditDraft(null)} className="flex-1 rounded-md border border-gray-700 px-2 py-1.5 text-[9px] font-bold text-gray-400 disabled:opacity-50">CANCEL</button>
+            <button type="button" disabled={busyId === editDraft.templateId} onClick={() => void saveTemplateEdits()} className="flex-1 rounded-md bg-indigo-600 px-2 py-1.5 text-[12px] font-bold text-white disabled:opacity-50">SAVE CHANGES</button>
+            <button type="button" disabled={busyId === editDraft.templateId} onClick={() => setEditDraft(null)} className="flex-1 rounded-md border border-gray-700 px-2 py-1.5 text-[12px] font-bold text-gray-400 disabled:opacity-50">CANCEL</button>
           </div>
             </div>
           </div>
         </div>
       )}
 
-      {error && <div className="rounded-md border border-red-500/30 bg-red-500/10 px-2 py-1.5 text-[9px] leading-relaxed text-red-300">{error}</div>}
-      {notice && <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1.5 text-[9px] leading-relaxed text-emerald-300">{notice}</div>}
+      {error && <div className="rounded-md border border-red-500/30 bg-red-500/10 px-2 py-1.5 text-[12px] leading-relaxed text-red-300">{error}</div>}
+      {notice && <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1.5 text-[12px] leading-relaxed text-emerald-300">{notice}</div>}
 
       {loading && templates.length === 0 ? (
-        <div className="py-10 text-center text-[10px] text-gray-500">Loading templates…</div>
+        <div className="py-10 text-center text-[12px] text-gray-500">Loading templates…</div>
       ) : templates.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-gray-700 px-3 py-10 text-center text-[10px] leading-relaxed text-gray-500">
+        <div className="rounded-lg border border-dashed border-gray-700 px-3 py-10 text-center text-[12px] leading-relaxed text-gray-500">
           {view === 'official' ? 'No Official templates are available.' : view === 'public' ? 'No public templates yet.' : 'You have no private templates yet.'}
         </div>
       ) : (
@@ -598,7 +598,7 @@ export default function TemplatePlatformLibrary({
           return (
             <div key={template.id} className="space-y-1.5">
               {category !== null && category !== previousCategory && (
-                <div className="px-1 pt-2 text-[9px] font-black uppercase tracking-wider text-teal-300">
+                <div className="px-1 pt-2 text-[12px] font-black uppercase tracking-wider text-teal-300">
                   {category}
                 </div>
               )}
@@ -612,8 +612,8 @@ export default function TemplatePlatformLibrary({
               )}
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <h3 className="truncate text-[10px] font-black uppercase text-teal-300">{template.name}</h3>
-                  <p className="mt-0.5 truncate text-[8px] text-gray-500">by {template.owner.display_name}</p>
+                  <h3 className="truncate text-[12px] font-black uppercase text-teal-300">{template.name}</h3>
+                  <p className="mt-0.5 truncate text-[10px] text-gray-500">by {template.owner.display_name}</p>
                 </div>
                 <div className="relative flex shrink-0 items-center gap-1">
                   {canManageSettings && (
@@ -636,7 +636,7 @@ export default function TemplatePlatformLibrary({
                       </svg>
                     </button>
                   )}
-                  <span className={`rounded px-1.5 py-0.5 text-[7px] font-black uppercase ${template.is_official ? 'bg-amber-500/15 text-amber-300' : template.visibility === 'public' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-indigo-500/15 text-indigo-300'}`}>
+                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-black uppercase ${template.is_official ? 'bg-amber-500/15 text-amber-300' : template.visibility === 'public' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-indigo-500/15 text-indigo-300'}`}>
                     {template.is_official ? 'official' : template.visibility}
                   </span>
 
@@ -648,7 +648,7 @@ export default function TemplatePlatformLibrary({
                             type="button"
                             disabled={busy}
                             onClick={() => beginEdit(template)}
-                            className="w-full rounded px-2 py-1.5 text-left text-[8px] font-bold text-teal-300 transition-colors hover:bg-teal-500/10 disabled:opacity-50"
+                            className="w-full rounded px-2 py-1.5 text-left text-[10px] font-bold text-teal-300 transition-colors hover:bg-teal-500/10 disabled:opacity-50"
                           >
                             EDIT COVER
                           </button>
@@ -659,7 +659,7 @@ export default function TemplatePlatformLibrary({
                               setOpenSettingsId(null);
                               void updateFromCanvas(template.id, true);
                             }}
-                            className="w-full rounded px-2 py-1.5 text-left text-[8px] font-bold text-gray-300 transition-colors hover:bg-gray-800 disabled:opacity-50"
+                            className="w-full rounded px-2 py-1.5 text-left text-[10px] font-bold text-gray-300 transition-colors hover:bg-gray-800 disabled:opacity-50"
                           >
                             UPDATE CANVAS
                           </button>
@@ -671,7 +671,7 @@ export default function TemplatePlatformLibrary({
                             type="button"
                             disabled={busy}
                             onClick={() => beginEdit(template)}
-                            className="w-full rounded px-2 py-1.5 text-left text-[8px] font-bold text-teal-300 transition-colors hover:bg-teal-500/10 disabled:opacity-50"
+                            className="w-full rounded px-2 py-1.5 text-left text-[10px] font-bold text-teal-300 transition-colors hover:bg-teal-500/10 disabled:opacity-50"
                           >
                             EDIT TEMPLATE
                           </button>
@@ -682,7 +682,7 @@ export default function TemplatePlatformLibrary({
                               setOpenSettingsId(null);
                               void changeVisibility(template.id, template.visibility === 'public' ? 'private' : 'public');
                             }}
-                            className="w-full rounded px-2 py-1.5 text-left text-[8px] font-bold text-indigo-300 transition-colors hover:bg-indigo-500/10 disabled:opacity-50"
+                            className="w-full rounded px-2 py-1.5 text-left text-[10px] font-bold text-indigo-300 transition-colors hover:bg-indigo-500/10 disabled:opacity-50"
                           >
                             MAKE {template.visibility === 'public' ? 'PRIVATE' : 'PUBLIC'}
                           </button>
@@ -693,7 +693,7 @@ export default function TemplatePlatformLibrary({
                               setOpenSettingsId(null);
                               void updateFromCanvas(template.id);
                             }}
-                            className="w-full rounded px-2 py-1.5 text-left text-[8px] font-bold text-gray-300 transition-colors hover:bg-gray-800 disabled:opacity-50"
+                            className="w-full rounded px-2 py-1.5 text-left text-[10px] font-bold text-gray-300 transition-colors hover:bg-gray-800 disabled:opacity-50"
                           >
                             UPDATE CANVAS
                           </button>
@@ -707,7 +707,7 @@ export default function TemplatePlatformLibrary({
                             setOpenSettingsId(null);
                             void deleteSelected(template);
                           }}
-                          className="w-full rounded px-2 py-1.5 text-left text-[8px] font-bold text-red-300 transition-colors hover:bg-red-500/10 disabled:opacity-50"
+                          className="w-full rounded px-2 py-1.5 text-left text-[10px] font-bold text-red-300 transition-colors hover:bg-red-500/10 disabled:opacity-50"
                         >
                           DELETE
                         </button>
@@ -721,7 +721,7 @@ export default function TemplatePlatformLibrary({
                             setOpenSettingsId(null);
                             void changeCommentsEnabled(template.id, !template.comments_enabled);
                           }}
-                          className={`w-full rounded px-2 py-1.5 text-left text-[8px] font-bold transition-colors disabled:opacity-50 ${template.comments_enabled ? 'text-red-300 hover:bg-red-500/10' : 'text-emerald-300 hover:bg-emerald-500/10'}`}
+                          className={`w-full rounded px-2 py-1.5 text-left text-[10px] font-bold transition-colors disabled:opacity-50 ${template.comments_enabled ? 'text-red-300 hover:bg-red-500/10' : 'text-emerald-300 hover:bg-emerald-500/10'}`}
                         >
                           {template.comments_enabled ? 'CLOSE COMMENTS' : 'OPEN COMMENTS'}
                         </button>
@@ -730,22 +730,22 @@ export default function TemplatePlatformLibrary({
                   )}
                 </div>
               </div>
-              <p className="mt-2 line-clamp-3 text-[9px] leading-relaxed text-gray-400">{template.description || 'No description provided.'}</p>
-              <p className="mt-1.5 text-[8px] text-gray-600">Updated {formatDate(template.updated_at)}</p>
+              <p className="mt-2 line-clamp-3 text-[12px] leading-relaxed text-gray-400">{template.description || 'No description provided.'}</p>
+              <p className="mt-1.5 text-[10px] text-gray-600">Updated {formatDate(template.updated_at)}</p>
 
               <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => void loadSelected(template)}
-                  className="min-h-10 touch-manipulation rounded-md bg-teal-600/20 px-2 py-1.5 text-[10px] font-black text-teal-300 hover:bg-teal-600/30 disabled:opacity-50 sm:min-h-0 sm:text-[8px]"
+                  className="min-h-10 touch-manipulation rounded-md bg-teal-600/20 px-2 py-1.5 text-[12px] font-black text-teal-300 hover:bg-teal-600/30 disabled:opacity-50 sm:min-h-0 sm:text-[10px]"
                 >
                   {busy ? 'WORKING…' : 'LOAD NEW TAB'}
                 </button>
                 <button
                   type="button"
                   onClick={() => void toggleCommentPanel(template.id)}
-                  className={`min-h-10 touch-manipulation rounded-md border px-2 py-1.5 text-[10px] font-black sm:min-h-0 sm:text-[8px] ${commentsOpen ? 'border-indigo-400/50 bg-indigo-500/20 text-indigo-200' : 'border-gray-700 bg-gray-800 text-gray-300 hover:border-indigo-500/40'}`}
+                  className={`min-h-10 touch-manipulation rounded-md border px-2 py-1.5 text-[12px] font-black sm:min-h-0 sm:text-[10px] ${commentsOpen ? 'border-indigo-400/50 bg-indigo-500/20 text-indigo-200' : 'border-gray-700 bg-gray-800 text-gray-300 hover:border-indigo-500/40'}`}
                 >
                   COMMENTS{comments ? ` (${comments.length})` : ''}
                 </button>
@@ -754,15 +754,15 @@ export default function TemplatePlatformLibrary({
               {commentsOpen && (
                 <div className="mt-2 space-y-2 border-t border-gray-700/70 pt-2">
                   {commentsLoading ? (
-                    <div className="py-3 text-center text-[9px] text-gray-500">Loading comments…</div>
+                    <div className="py-3 text-center text-[12px] text-gray-500">Loading comments…</div>
                   ) : comments && comments.length > 0 ? (
                     <div className="max-h-44 space-y-1.5 overflow-y-auto pr-0.5 custom-scrollbar">
                       {comments.map((comment) => (
                         <div key={comment.id} className="rounded-md bg-gray-950/70 p-2">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="truncate text-[8px] font-bold text-indigo-300">{comment.author.display_name}</span>
+                            <span className="truncate text-[10px] font-bold text-indigo-300">{comment.author.display_name}</span>
                             <span className="flex shrink-0 items-center gap-1.5">
-                              <span className="text-[7px] text-gray-600">{formatCommentDate(comment.created_at)}</span>
+                              <span className="text-[10px] text-gray-600">{formatCommentDate(comment.created_at)}</span>
                               {user?.id === comment.author_id && (
                                 <button
                                   type="button"
@@ -773,7 +773,7 @@ export default function TemplatePlatformLibrary({
                                   className="flex h-5 w-5 items-center justify-center rounded text-gray-500 transition-colors hover:bg-gray-800 hover:text-gray-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gray-500 disabled:opacity-50"
                                 >
                                   {commentDeleteBusyId === comment.id ? (
-                                    <span aria-hidden="true" className="text-[9px]">…</span>
+                                    <span aria-hidden="true" className="text-[12px]">…</span>
                                   ) : (
                                     <svg
                                       aria-hidden="true"
@@ -795,16 +795,16 @@ export default function TemplatePlatformLibrary({
                               )}
                             </span>
                           </div>
-                          <p className="mt-1 whitespace-pre-wrap break-words text-[9px] leading-relaxed text-gray-300">{comment.body}</p>
+                          <p className="mt-1 whitespace-pre-wrap break-words text-[12px] leading-relaxed text-gray-300">{comment.body}</p>
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <div className="py-2 text-center text-[9px] text-gray-600">No comments yet.</div>
+                    <div className="py-2 text-center text-[12px] text-gray-600">No comments yet.</div>
                   )}
 
                   {!template.comments_enabled ? (
-                    <div className="rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-1.5 text-[8px] leading-relaxed text-amber-300">
+                    <div className="rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-1.5 text-[10px] leading-relaxed text-amber-300">
                       Comments are closed. Existing comments remain readable.
                     </div>
                   ) : (
@@ -818,13 +818,13 @@ export default function TemplatePlatformLibrary({
                           [template.id]: event.target.value,
                         }))}
                         placeholder="Write a comment…"
-                        className="w-full resize-none rounded-md border border-gray-700 bg-gray-950 px-2 py-1.5 text-[9px] text-white outline-none focus:border-indigo-500"
+                        className="w-full resize-none rounded-md border border-gray-700 bg-gray-950 px-2 py-1.5 text-[12px] text-white outline-none focus:border-indigo-500"
                       />
                       <button
                         type="button"
                         disabled={commentBusy}
                         onClick={() => void submitComment(template.id)}
-                        className="w-full rounded-md bg-indigo-600/30 px-2 py-1.5 text-[8px] font-black text-indigo-200 hover:bg-indigo-600/40 disabled:opacity-50"
+                        className="w-full rounded-md bg-indigo-600/30 px-2 py-1.5 text-[10px] font-black text-indigo-200 hover:bg-indigo-600/40 disabled:opacity-50"
                       >
                         {commentBusy ? 'POSTING…' : 'POST COMMENT'}
                       </button>

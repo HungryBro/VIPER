@@ -172,7 +172,7 @@ const OtsuNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
 
       <div className="p-4 space-y-3">
         {imgSize && (
-            <div className="text-[10px] text-gray-400 font-semibold tracking-tight">
+            <div className="text-[11px] text-gray-400 font-semibold tracking-tight">
                 Dimensions: {imgSize.w} x {imgSize.h}
             </div>
         )}
@@ -211,7 +211,7 @@ const OtsuNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
           </label>
 
           <label className="block">
-            <span className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Blur Kernel Size (odd)</span>
+            <span className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Blur Kernel Size (odd)</span>
             <input 
               type="number" min={1} step={2} 
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-pink-500" 

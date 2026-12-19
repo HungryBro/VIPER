@@ -140,7 +140,7 @@ const ZeroDCENode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => 
       </div>
 
       <div className="p-4 space-y-3">
-        {displaySize && <div className="text-[10px] text-gray-400 font-semibold tracking-tight">Dimensions: {displaySize}</div>}
+        {displaySize && <div className="text-[11px] text-gray-400 font-semibold tracking-tight">Dimensions: {displaySize}</div>}
         {displayUrl && <img src={displayUrl} className="w-full rounded-lg border border-gray-700 shadow-md object-contain max-h-56" draggable={false} />}
         <p className="text-sm text-gray-300 break-words leading-relaxed">{caption}</p>
       </div>
@@ -156,7 +156,7 @@ const ZeroDCENode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => 
         <div className="space-y-6 text-xs text-gray-300">
           <div className="space-y-4">
             <div className="flex justify-between items-center">
-              <label className="uppercase font-bold text-gray-400 text-[10px] tracking-wider">Iterations</label>
+              <label className="uppercase font-bold text-gray-400 text-[11px] tracking-wider">Iterations</label>
               <span className="text-indigo-400 font-mono font-bold text-sm">{form.iterations}</span>
             </div>
             <input 

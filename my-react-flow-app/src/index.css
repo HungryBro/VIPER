@@ -3,11 +3,59 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ฟอนต์ host เอง (redesign R3): เครื่องจริงอยู่หลัง firewall สถาบัน ห้ามโหลดจาก Google Fonts หรือ CDN
+   Anuphan (ไทย + ละติน) และ Martian Mono (ตัวเลขและป้ายละตินเท่านั้น ไม่มีอักษรไทย) เป็น variable font, OFL 1.1: public/fonts/FONTS-LICENSE.md */
+@font-face {
+  font-family: 'Anuphan';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/anuphan-thai.woff2') format('woff2');
+  unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC;
+}
+@font-face {
+  font-family: 'Anuphan';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/anuphan-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Anuphan';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/anuphan-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Martian Mono';
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('/fonts/martian-mono-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+:root {
+  --font-sans: 'Anuphan', 'Thonburi', 'Tahoma', sans-serif;
+  /* mono ใช้กับตัวเลขและป้ายละตินเท่านั้น ห้ามใช้กับข้อความไทย (ไม่มีอักษรไทย จึงตกไปใช้ฟอนต์อื่นและเพี้ยน) */
+  --font-mono: 'Martian Mono', ui-monospace, monospace;
+  /* สเกลตัวอักษร (redesign R4): ขั้นต่ำ 12px เพื่อให้สระและวรรณยุกต์ไทยไม่เบียด เนื้อหาหลัก 15px */
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-ui: 14px;
+  --text-base: 15px;
+  --text-md: 16px;
+  --text-lg: 18px;
+  --text-xl: 21px;
+  --text-2xl: 25px;
+  --text-3xl: 32px;
+}
+
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -294,7 +342,7 @@ input[type="number"] {
   border-radius: 6px;
   background: var(--lab-panel);
   color: var(--lab-muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
   touch-action: manipulation;
 }
 .viper-app .viper-minimap-label {

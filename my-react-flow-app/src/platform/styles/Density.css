@@ -6,8 +6,8 @@
 .viper-platform .subject-heading+.page-heading .eyebrow{display:none}
 .viper-platform .page .page-heading{gap:var(--space-4);margin-bottom:var(--space-4)}
 .viper-platform .page .page-heading>div{min-width:0}
-.viper-platform .page .page-heading h1{font-size:26px;line-height:1.4;letter-spacing:-.5px;text-wrap:balance;overflow-wrap:anywhere}
-.viper-platform .page .page-heading p{margin-top:var(--space-2);font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.viper-platform .page .page-heading h1{font-size:var(--text-2xl);line-height:1.4;letter-spacing:-.5px;text-wrap:balance;overflow-wrap:anywhere}
+.viper-platform .page .page-heading p{margin-top:var(--space-2);font-size:var(--text-ui);line-height:1.65;overflow-wrap:anywhere}
 .viper-platform .management-row h3,.viper-platform .management-row p,.viper-platform .catalog-course h2,.viper-platform .catalog-course p{overflow-wrap:anywhere}
 .viper-platform .page .course-status-panel{margin-bottom:var(--space-4)}
 .viper-platform .page .course-roster-panel{margin-top:var(--space-4)}
@@ -35,7 +35,7 @@
 .viper-platform .page .learning-timeline>button{padding:var(--space-3) 0}
 .viper-platform .page .continue-card{padding:var(--space-6);min-height:240px}
 .viper-platform .page .overview-stats{gap:var(--space-4);margin-bottom:var(--section-gap)}
-.viper-platform .page .overview-stat>strong{font-size:30px;margin-top:var(--space-2)}
+.viper-platform .page .overview-stat>strong{font-size:var(--text-3xl);margin-top:var(--space-2)}
 .viper-platform .page .outline-intro{gap:var(--space-5);margin-bottom:var(--space-4)}
 .viper-platform .page .lesson-outline{gap:var(--space-4)}
 .viper-platform .page .outline-lesson>header{gap:var(--space-3);margin-bottom:var(--space-4)}
@@ -59,7 +59,7 @@
 .viper-platform .page .rubric-panel h2{margin-bottom:var(--space-4)}
 .viper-platform .page .rubric-field{margin-bottom:var(--space-4)}
 .viper-platform .page .profile-hero{padding:var(--space-5);gap:var(--space-5);margin-bottom:var(--space-4)}
-.viper-platform .page .profile-hero>.profile-avatar{width:64px;height:64px;font-size:22px}
+.viper-platform .page .profile-hero>.profile-avatar{width:64px;height:64px;font-size:var(--text-xl)}
 .viper-platform .page .profile-hero-copy>.profile-bio{margin-top:var(--space-2)}
 .viper-platform .page .profile-tabs,.viper-platform .page .admin-tabs{margin-bottom:var(--space-4)}
 .viper-platform .page .expanded-profile-form{padding:var(--space-6)}
@@ -69,7 +69,7 @@
 .viper-platform .page .field{margin-bottom:var(--space-4)}
 .viper-platform .page .form-footer{margin-top:var(--space-5)}
 .viper-platform .page .guest-welcome-card{padding:var(--space-6);min-height:300px;gap:var(--space-8)}
-.viper-platform .page .guest-welcome-card h2{font-size:28px;line-height:1.4}
+.viper-platform .page .guest-welcome-card h2{font-size:var(--text-3xl);line-height:1.4}
 .viper-platform .page .guest-hero-actions{margin-top:var(--space-5)}
 .viper-platform .page .guest-account-callout{margin-top:var(--space-5)}
 .viper-platform .page .guest-lesson-card>p{min-height:0;line-height:1.8}
@@ -78,19 +78,19 @@
 .viper-platform button,.viper-platform a,.viper-platform input,.viper-platform select,.viper-platform textarea{touch-action:manipulation;-webkit-tap-highlight-color:color-mix(in srgb,var(--blue) 15%,transparent)}
 .viper-platform .modal,.viper-platform .notification-list,.viper-platform .account-menu,.viper-platform .real-library-scroll{overscroll-behavior:contain}
 .viper-platform .page h1,.viper-platform .page h2,.viper-platform .page h3{scroll-margin-top:var(--space-4)}
-@media(max-width:1199px){.viper-platform{--page-gutter:24px;--panel-padding:20px}.viper-platform .page .page-heading h1{font-size:25px}}
-@media(max-width:699px){.viper-platform{--page-gutter:16px;--page-top:16px;--panel-padding:16px;--section-gap:16px}.viper-platform .page .page-heading{gap:var(--space-3)}.viper-platform .page .page-heading h1{font-size:24px}.viper-platform .page .subject-heading{margin-bottom:var(--space-3)}.viper-platform .page .page-heading p{font-size:13px}.viper-platform .page .continue-card{min-height:0;padding:var(--space-5)}.viper-platform .page .lesson-page-layout{gap:var(--space-4)}.viper-platform .page .lesson-reading,.viper-platform .page .expanded-profile-form{padding:var(--space-5)}.viper-platform .page .guest-welcome-card{padding:var(--space-5);gap:var(--space-5);min-height:0}.viper-platform .page .profile-hero{gap:var(--space-4)}.viper-platform .page .guest-profile-card{padding:var(--space-6)}.viper-platform .page .table-scroll td{padding:var(--space-3)}.viper-platform .page .table-scroll th{padding:var(--space-3)}.viper-platform .page button:not(.icon-btn):not(.template-preview){min-height:36px}.viper-platform .page input:not([type=checkbox]):not([type=radio]):not([type=range]),.viper-platform .page select{min-height:40px;font-size:16px}}
+@media(max-width:1199px){.viper-platform{--page-gutter:24px;--panel-padding:20px}.viper-platform .page .page-heading h1{font-size:var(--text-2xl)}}
+@media(max-width:699px){.viper-platform{--page-gutter:16px;--page-top:16px;--panel-padding:16px;--section-gap:16px}.viper-platform .page .page-heading{gap:var(--space-3)}.viper-platform .page .page-heading h1{font-size:var(--text-2xl)}.viper-platform .page .subject-heading{margin-bottom:var(--space-3)}.viper-platform .page .page-heading p{font-size:var(--text-ui)}.viper-platform .page .continue-card{min-height:0;padding:var(--space-5)}.viper-platform .page .lesson-page-layout{gap:var(--space-4)}.viper-platform .page .lesson-reading,.viper-platform .page .expanded-profile-form{padding:var(--space-5)}.viper-platform .page .guest-welcome-card{padding:var(--space-5);gap:var(--space-5);min-height:0}.viper-platform .page .profile-hero{gap:var(--space-4)}.viper-platform .page .guest-profile-card{padding:var(--space-6)}.viper-platform .page .table-scroll td{padding:var(--space-3)}.viper-platform .page .table-scroll th{padding:var(--space-3)}.viper-platform .page button:not(.icon-btn):not(.template-preview){min-height:36px}.viper-platform .page input:not([type=checkbox]):not([type=radio]):not([type=range]),.viper-platform .page select{min-height:40px;font-size:var(--text-md)}}
 
 /* Continue learning: information and one action, without workflow artwork. */
 .viper-platform .page.dashboard .continue-card-compact{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:20px;min-height:0;background:var(--panel)}
 .viper-platform .continue-summary{min-width:0;flex:1}
 .viper-platform .continue-context{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-bottom:12px}
-.viper-platform .continue-card-compact h2{font-size:24px;line-height:1.4;overflow-wrap:anywhere}
-.viper-platform .continue-summary>p{font-size:13px;color:var(--muted);margin-top:4px;line-height:1.7}
+.viper-platform .continue-card-compact h2{font-size:var(--text-2xl);line-height:1.4;overflow-wrap:anywhere}
+.viper-platform .continue-summary>p{font-size:var(--text-ui);color:var(--muted);margin-top:4px;line-height:1.7}
 .viper-platform .continue-card-compact .lesson-meta{margin-top:12px;gap:16px}
 .viper-platform .continue-card-compact>.btn{flex-shrink:0;align-self:center}
 @media(max-width:979px){.viper-platform .page.dashboard .continue-card-compact{align-items:flex-start;flex-direction:column;gap:16px}.viper-platform .continue-card-compact>.btn{align-self:flex-start}}
-@media(max-width:699px){.viper-platform .page.dashboard .continue-card-compact{padding:16px}.viper-platform .continue-card-compact h2{font-size:22px}.viper-platform .continue-card-compact .lesson-meta{gap:12px}.viper-platform .continue-context{gap:8px}.viper-platform .continue-card-compact>.btn{width:100%}}
+@media(max-width:699px){.viper-platform .page.dashboard .continue-card-compact{padding:16px}.viper-platform .continue-card-compact h2{font-size:var(--text-xl)}.viper-platform .continue-card-compact .lesson-meta{gap:12px}.viper-platform .continue-context{gap:8px}.viper-platform .continue-card-compact>.btn{width:100%}}
 
 /* Submissions and grades share one navigation destination. */
 .viper-platform .submissions-hub-tabs { margin-bottom: 16px; }
@@ -145,7 +145,7 @@
   .viper-platform .global-header.platform-header{height:96px!important;min-height:96px!important;padding:6px 16px 42px;gap:8px;align-items:center}
   .viper-platform .global-header.platform-header.guest-header{height:92px!important;min-height:92px!important;padding:6px 16px 42px}
   .viper-platform .global-header.platform-header .global-nav{left:8px;right:8px;bottom:3px;height:36px;max-width:none;gap:2px;justify-content:flex-start}
-  .viper-platform .global-header.platform-header .global-nav button,.viper-platform .global-header.platform-header .global-nav a{height:32px;padding:0 10px;font-size:12px}
+  .viper-platform .global-header.platform-header .global-nav button,.viper-platform .global-header.platform-header .global-nav a{height:32px;padding:0 10px;font-size:var(--text-sm)}
   .viper-platform .platform-header .notification-popup,.viper-platform .platform-header .account-menu{top:50px}
 }
 
@@ -163,18 +163,18 @@
 .viper-platform .log-row:focus-visible{box-shadow:inset 0 0 0 2px var(--blue)}
 .viper-platform .log-open{width:64px;text-align:right}
 .viper-platform .log-detail-summary{display:grid;gap:6px;margin-bottom:12px}
-.viper-platform .log-detail-summary h3{font-size:16px;margin:0;overflow-wrap:anywhere}
-.viper-platform .log-detail-summary p{margin:0;color:var(--muted);font-size:13px;line-height:1.6}
+.viper-platform .log-detail-summary h3{font-size:var(--text-md);margin:0;overflow-wrap:anywhere}
+.viper-platform .log-detail-summary p{margin:0;color:var(--muted);font-size:var(--text-ui);line-height:1.6}
 .viper-platform .log-detail dl{margin:0;display:grid;border-top:1px solid var(--line)}
-.viper-platform .log-detail dl>div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
+.viper-platform .log-detail dl>div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line);font-size:var(--text-ui)}
 .viper-platform .log-detail dt{color:var(--muted);flex-shrink:0}
 .viper-platform .log-detail dd{margin:0;text-align:right;overflow-wrap:anywhere}
 .viper-platform .log-code{margin-top:12px;border:1px solid var(--line);border-radius:8px;background:var(--subtle)}
-.viper-platform .log-code>summary{cursor:pointer;padding:9px 12px;font-size:12px;font-weight:500;color:var(--muted);list-style:none}
+.viper-platform .log-code>summary{cursor:pointer;padding:9px 12px;font-size:var(--text-sm);font-weight:500;color:var(--muted);list-style:none}
 .viper-platform .log-code>summary::-webkit-details-marker{display:none}
 .viper-platform .log-code>summary:before{content:'▸';display:inline-block;margin-right:6px;transition:transform .15s}
 .viper-platform .log-code[open]>summary:before{transform:rotate(90deg)}
-.viper-platform .log-code pre{margin:0;padding:10px 12px;border-top:1px solid var(--line);max-height:220px;overflow:auto;font-size:12px;line-height:1.6}
+.viper-platform .log-code pre{margin:0;padding:10px 12px;border-top:1px solid var(--line);max-height:220px;overflow:auto;font-size:var(--text-sm);line-height:1.6}
 .viper-platform .log-code code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 
 /* tokens for shadows + touch targets */
@@ -189,7 +189,7 @@
 .viper-platform .lab-heading .lab-breadcrumb{flex:1;min-width:0;overflow:hidden}
 .viper-platform .lab-heading .lab-subject-label,.viper-platform .lab-heading .lab-breadcrumb>.badge,.viper-platform .lab-heading .compact-lab-title small{display:none}
 .viper-platform .lab-heading .compact-lab-title{min-width:0}
-.viper-platform .lab-heading .compact-lab-title strong{font-size:14px;overflow:hidden;text-overflow:ellipsis;flex-shrink:1}
+.viper-platform .lab-heading .compact-lab-title strong{font-size:var(--text-base);overflow:hidden;text-overflow:ellipsis;flex-shrink:1}
 .viper-platform .lab-heading .lab-actions{flex:0 0 auto;width:auto;margin-left:auto;justify-content:flex-end;gap:6px}
 .viper-platform .lab-heading .lab-breadcrumb{flex:1 1 auto;align-items:center;align-self:center}
 .viper-platform .lab-heading{align-items:center!important}
@@ -204,23 +204,23 @@
 
 /* Notification popup: กระชับขึ้น, จุดแดงที่แท็บยังไม่อ่าน */
 .viper-platform .notification-popup>header{padding:10px 12px 10px 16px}
-.viper-platform .notification-popup h2{font-size:14px}
+.viper-platform .notification-popup h2{font-size:var(--text-base)}
 .viper-platform .notification-popup>header .icon-btn{width:28px;height:28px;min-width:28px;min-height:28px;padding:0;border-radius:6px}
 .viper-platform .notification-toolbar{padding:8px 12px;gap:4px}
 .viper-platform .notification-toolbar>button:not(.text-btn){display:inline-flex;align-items:center;gap:6px;min-height:28px!important;padding:4px 8px}
-.viper-platform .unread-dot{display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#d96763;color:#fff;font-size:11px;font-weight:700;line-height:1}
+.viper-platform .unread-dot{display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#d96763;color:#fff;font-size:var(--text-xs);font-weight:700;line-height:1}
 
 /* ไฟล์ของบท (T2): ชื่อและ URL ยาวติดกันต้องตัดบรรทัด ปุ่มอยู่คอลัมน์ของตัวเองจึงไม่ซ้อนชื่อ */
 .viper-platform .lesson-assets{margin-top:var(--space-4);padding-top:var(--space-4);border-top:1px solid var(--line);min-width:0}
 .viper-platform .lesson-assets-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.viper-platform .lesson-assets-heading h3{margin:0;font-size:15px}
-.viper-platform .asset-group h4{margin:14px 0 6px;font-size:13px;font-weight:700}
+.viper-platform .lesson-assets-heading h3{margin:0;font-size:var(--text-md)}
+.viper-platform .asset-group h4{margin:14px 0 6px;font-size:var(--text-ui);font-weight:700}
 .viper-platform .asset-group ul{list-style:none;margin:0;padding:0}
-.viper-platform .asset-history summary{cursor:pointer;margin-top:14px;font-size:13px;font-weight:700}
+.viper-platform .asset-history summary{cursor:pointer;margin-top:14px;font-size:var(--text-ui);font-weight:700}
 .viper-platform .asset-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;margin:0;padding:8px 0;border-bottom:1px solid var(--line)}
 .viper-platform .asset-text{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;overflow-wrap:anywhere}
-.viper-platform .asset-name{font-size:13px;font-weight:600;max-width:100%}
-.viper-platform .asset-text small{font-size:11px;max-width:100%}
+.viper-platform .asset-name{font-size:var(--text-ui);font-weight:600;max-width:100%}
+.viper-platform .asset-text small{font-size:var(--text-xs);max-width:100%}
 .viper-platform .asset-text small.asset-url{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .viper-platform .lesson-reading.lesson-documents{margin-top:var(--space-4)}
 .viper-platform .lesson-documents h2{margin-top:0}

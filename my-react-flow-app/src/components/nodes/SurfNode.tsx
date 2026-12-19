@@ -135,7 +135,7 @@ const SurfNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
       </div>
 
       <div className="p-4 space-y-3">
-        {displaySize && <div className="text-[10px] text-gray-400 font-semibold tracking-tight">Dimensions: {displaySize}</div>}
+        {displaySize && <div className="text-[11px] text-gray-400 font-semibold tracking-tight">Dimensions: {displaySize}</div>}
         {displayUrl && <img src={displayUrl} className="w-full rounded-lg border border-gray-700 shadow-md object-contain max-h-56" draggable={false} />}
         <p className="text-sm text-gray-300 break-words leading-relaxed">{caption}</p>
       </div>
@@ -150,7 +150,7 @@ const SurfNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
       <Modal open={open} title="SURF Settings" onClose={() => setOpen(false)}>
         <div className="grid grid-cols-2 gap-4 text-xs text-gray-300">
           <div className="col-span-2">
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Hessian Threshold</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Hessian Threshold</label>
             <input 
               type="number" min="1"
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-green-500" 
@@ -160,7 +160,7 @@ const SurfNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
             />
           </div>
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Octaves</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Octaves</label>
             <input 
               type="number" min="1"
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-green-500" 
@@ -170,7 +170,7 @@ const SurfNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
             />
           </div>
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Layers</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Layers</label>
             <input 
               type="number" min="1"
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-green-500" 
@@ -179,7 +179,7 @@ const SurfNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
               onBlur={(e) => { if(Number(e.target.value) < 1) setForm(s=>({...s, nOctaveLayers: 1})) }}
             />
           </div>
-          <div className="col-span-2 space-y-2 pt-2 text-[10px] font-bold text-gray-300">
+          <div className="col-span-2 space-y-2 pt-2 text-[11px] font-bold text-gray-300">
             <label className="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={form.extended} onChange={(e) => setForm((s: Params) => ({ ...s, extended: e.target.checked }))} className="accent-green-500" /> 
               Extended (128-d)

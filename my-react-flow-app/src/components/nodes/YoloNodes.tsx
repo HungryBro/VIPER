@@ -45,7 +45,7 @@ function Field({ label, value, type = 'text', onChange, readOnly = false, path =
   const [focused, setFocused] = useState(false);
   return (
     <label className="block">
-      <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">{label}</span>
+      <span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-gray-400">{label}</span>
       <input
         className={`nodrag nowheel w-full rounded border border-gray-700 bg-gray-900 p-2 font-mono text-xs text-white outline-none ${readOnly ? 'cursor-not-allowed opacity-75' : 'focus:border-cyan-400'}`}
         type={type}
@@ -74,7 +74,7 @@ function ModelSelect({ value, models, onChange, loading, error }: {
     : [{ path: value, name: `${value.split(/[\\/]/).pop()} (saved selection)` }, ...models];
 
   return <label className="block">
-    <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">Base model</span>
+    <span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-gray-400">Base model</span>
     <select
       className="nodrag nowheel w-full rounded border border-gray-700 bg-gray-900 p-2 font-mono text-xs text-white outline-none focus:border-cyan-400"
       value={value}
@@ -85,8 +85,8 @@ function ModelSelect({ value, models, onChange, loading, error }: {
       {!value && <option value="">{loading ? 'Loading models…' : 'Choose a model'}</option>}
       {options.map((model) => <option key={model.path} value={model.path}>{model.name} · {model.path}</option>)}
     </select>
-    {error && <span className="mt-1 block text-[10px] text-amber-300">Could not load model list: {error}</span>}
-    {!loading && !error && models.length === 0 && <span className="mt-1 block text-[10px] text-gray-500">No .pt models found in models/.</span>}
+    {error && <span className="mt-1 block text-[11px] text-amber-300">Could not load model list: {error}</span>}
+    {!loading && !error && models.length === 0 && <span className="mt-1 block text-[11px] text-gray-500">No .pt models found in models/.</span>}
   </label>;
 }
 
@@ -201,7 +201,7 @@ function YoloNode({ id, data, selected, mode }: NodeProps<CustomNodeData> & { mo
           </div>
         )}
         {mode !== 'train' && model.source && (
-          <p className="break-all text-[10px] text-cyan-300">
+          <p className="break-all text-[11px] text-cyan-300">
             From: {model.source.data.label || model.source.type} · {model.path ? 'connected output (read-only)' : 'run YOLO Train first'}
           </p>
         )}
@@ -215,7 +215,7 @@ function YoloNode({ id, data, selected, mode }: NodeProps<CustomNodeData> & { mo
         {/* โหนดที่เปิดจาก draft มีแค่ job_id: ไม่มีความคืบหน้าให้แสดง */}
         {mode === 'train' && (isRunning || trainingProgress?.progress != null) && (
           <div className="rounded border border-cyan-400/40 bg-gray-900/70 p-2">
-            <div className="mb-1 flex justify-between text-[10px] text-cyan-200">
+            <div className="mb-1 flex justify-between text-[11px] text-cyan-200">
               <span>{trainingProgress?.message || 'Preparing training…'}</span>
               <span>{Math.round(Number(trainingProgress?.progress || 0))}%</span>
             </div>
@@ -225,7 +225,7 @@ function YoloNode({ id, data, selected, mode }: NodeProps<CustomNodeData> & { mo
                 style={{ width: `${Math.min(100, Math.max(0, Number(trainingProgress?.progress || 0)))}%` }}
               />
             </div>
-            <p className="mt-1 text-[10px] text-gray-400">
+            <p className="mt-1 text-[11px] text-gray-400">
               Epoch {Number(trainingProgress?.current_epoch || 0)} / {Number(trainingProgress?.total_epochs || params.epochs || 0)}
             </p>
           </div>
@@ -274,12 +274,12 @@ function YoloNode({ id, data, selected, mode }: NodeProps<CustomNodeData> & { mo
                 <Field label="Image size" type="number" value={form.image_size} onChange={(v) => setParam('image_size', v)} />
                 <Field label="Batch" type="number" value={form.batch} onChange={(v) => setParam('batch', v)} />
               </div>
-              <p className="text-[10px] text-gray-500">Set Epochs to the number of training rounds you want.</p>
+              <p className="text-[11px] text-gray-500">Set Epochs to the number of training rounds you want.</p>
               {epochLimit != null && (
-                <p className="text-[10px] text-gray-300">บทนี้ตั้งได้สูงสุด {epochLimit} epoch</p>
+                <p className="text-[11px] text-gray-300">บทนี้ตั้งได้สูงสุด {epochLimit} epoch</p>
               )}
               {epochLimit != null && Number(form.epochs) > epochLimit && (
-                <p role="alert" className="text-[10px] font-semibold text-yellow-400">
+                <p role="alert" className="text-[11px] font-semibold text-yellow-400">
                   ⚠ epoch เกินเพดานของบทนี้ ({epochLimit}) server จะไม่ยอมให้เทรน
                 </p>
               )}
@@ -301,7 +301,7 @@ function YoloNode({ id, data, selected, mode }: NodeProps<CustomNodeData> & { mo
             <>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block">
-                  <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">CAM method</span>
+                  <span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-gray-400">CAM method</span>
                   <select
                     className="nodrag nowheel w-full rounded border border-gray-700 bg-gray-900 p-2 font-mono text-xs text-white outline-none focus:border-cyan-400"
                     value={form.method}

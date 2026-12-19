@@ -24,7 +24,9 @@ def check(name, ok, detail=""):
 def new_page(browser, w, h, touch=True):
     ctx = browser.new_context(viewport={"width": w, "height": h}, has_touch=touch, is_mobile=touch, device_scale_factor=2 if touch else 1)
     ctx.add_init_script("try{localStorage.setItem('n2n_app_tabs'," + json.dumps(json.dumps(u.LAB_TABS)) +
-                        ");localStorage.setItem('n2n_active_tab_id','tab-1')}catch(e){}")
+                        ");localStorage.setItem('n2n_active_tab_id','tab-1')"
+                        # Q201: the tabs belong to the signed-in user, or LabPage starts empty (same fix as ui_checks.py 84881eac)
+                        ";localStorage.setItem('n2n_tabs_owner'," + json.dumps(str(u.ADMIN["id"])) + ")}catch(e){}")
     page = ctx.new_page()
     page.route("**/api/**", u.Api().handle)
     page.goto(u.BASE + "/lab")
