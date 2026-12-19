@@ -11,7 +11,7 @@ import { isAdmin, navItemsFor, roleLabel } from './permissions';
 import type { PlatformTheme } from './theme';
 import { TRASH_CHANGED } from './trashEvents';
 import { useLoaded } from './useLoaded';
-import { Badge, Empty, cx, time } from './ui';
+import { Badge, Empty, cx, initialsOf, time } from './ui';
 
 // แผง Admin Control Center เดิม (AdminUserPanel) ซ่อนไว้ ผู้ใช้สั่งเอาออก 27 พ.ย. 2569 เพราะหน้า /users และ /logs ทำได้ครบแล้ว
 // โค้ดของแผงยังอยู่ เปิดกลับได้ด้วยค่านี้
@@ -79,7 +79,7 @@ export function Header({ theme, onToggleTheme }: { theme: PlatformTheme; onToggl
   const allNotifications = (notifications.data?.items ?? []).map((item) => ({ ...item, read: item.read || readIds.includes(item.id) }));
   const unread = allNotifications.filter((item) => !item.read).length;
   const shownNotifications = unreadOnly ? allNotifications.filter((item) => !item.read) : allNotifications;
-  const initials = user.display_name.slice(0, 2).toUpperCase();
+  const initials = initialsOf(user.display_name);
 
   return (
     <>

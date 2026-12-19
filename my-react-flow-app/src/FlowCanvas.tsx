@@ -648,7 +648,7 @@ const FlowCanvas = forwardRef<FlowCanvasHandle, FlowCanvasProps>(
             <div className="lab-empty-hint pointer-events-none absolute inset-0 z-[4] flex items-center justify-center p-6 pl-[68px] md:pl-6">
               <div className="max-w-[380px] rounded-[4px] border border-dashed border-[var(--lab-line)] bg-[var(--lab-panel)] px-5 py-4 text-center">
                 <p className="text-[15px] font-semibold text-[var(--lab-ink)]">เริ่มจากวางภาพก่อน</p>
-                <p className="mt-1 text-[13px] leading-relaxed text-[var(--lab-muted)]">ลากโหนด Image Input จากหมวด “นำเข้าภาพ” ในคลังทางซ้ายมาวางที่นี่ หรือเปิด workflow สำเร็จรูปจากแท็บ TEMPLATES</p>
+                <p className="mt-1 text-[13px] leading-relaxed text-[var(--lab-muted)]">ลากโหนด Image Input จากหมวด “นำเข้าภาพ” ในคลังทางซ้ายมาวางที่นี่ หรือเลือก workflow สำเร็จรูปในหน้า Templates แล้วกด “เปิดใน Lab”</p>
               </div>
             </div>
           )}

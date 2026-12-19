@@ -208,7 +208,7 @@ function lessonProgress(lesson: Lesson, row: SubmissionSummary | undefined): { s
   const best = row.bestScore === null ? null : `${row.bestScore}/${row.maxScore}`;
   if (row.status === 'queued' || row.status === 'running') return { state: 'pending', label: best ? `รอตรวจ · ดีที่สุด ${best}` : 'รอตรวจ' };
   if (best) return { state: 'passed', label: `ส่งแล้ว ${best}` };
-  return { state: 'failed', label: 'ตรวจไม่สำเร็จ' };
+  return { state: 'failed', label: 'ตรวจไม่สำเร็จ · ส่งใหม่ได้' };
 }
 const PROGRESS_ICON = { read: BookOpen, passed: CheckCircle2, pending: Clock3, failed: AlertTriangle, todo: Circle } as const;
 
@@ -398,6 +398,42 @@ export function CourseRoute() {
 }
 
 // ปุ่มเปิด Lab ของบท (T6): เปิดได้เมื่อบทมี activity (server ส่งสรุปให้เฉพาะผู้ที่อ่านบทได้ คือผู้ลงทะเบียน active หรือผู้จัดการ)
+// redesign R17: หน้าบทบอกตำแหน่งในคอร์ส สถานะของตัวเอง และลิงก์บทก่อน/ถัดไป (หน้าบทเปิดได้เฉพาะผู้ลงทะเบียนและผู้จัดการ)
+function LessonNav({ lesson }: { lesson: Lesson }) {
+  const loaded = useLoaded(
+    () => Promise.all([listLessons(lesson.courseId), listSubmissionSummaries('mine').catch(() => [] as SubmissionSummary[])]),
+    'โหลดตำแหน่งบทไม่สำเร็จ',
+  );
+  if (!loaded.data) return null;
+  const [lessons, rows] = loaded.data;
+  const index = lessons.findIndex((one) => one.id === lesson.id);
+  if (index < 0) return null;
+  const prev = lessons[index - 1];
+  const next = lessons[index + 1];
+  return (
+    <nav className="lesson-nav" aria-label="ตำแหน่งบทในคอร์ส">
+      <span className="lesson-nav-position">
+        บทที่ {index + 1} จาก {lessons.length}
+      </span>
+      <LessonProgressBadge lesson={lesson} row={rows.find((row) => row.courseId === lesson.courseId && row.lessonId === lesson.id)} />
+      <span className="lesson-nav-links">
+        {prev && (
+          <Link to={`/lessons/${prev.id}`}>
+            <ArrowLeft size={14} aria-hidden="true" />
+            บทก่อน
+          </Link>
+        )}
+        {next && (
+          <Link to={`/lessons/${next.id}`}>
+            บทถัดไป
+            <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+        )}
+      </span>
+    </nav>
+  );
+}
+
 // redesign R8: โจทย์กับปุ่มเปิด Lab อยู่ในการ์ดเดียว ปุ่มเป็นจุดเด่นของหน้า
 function LessonLabEntry({ lessonId, lessonTitle, courseId, hasLab, activity }: { lessonId: string; lessonTitle: string; courseId: string; hasLab: boolean; activity: Lesson['activity'] }) {
   const navigate = useNavigate();
@@ -487,14 +523,16 @@ function LessonView({ lessonId }: { lessonId: string }) {
               <p>{found.subtitle}</p>
             </div>
           </div>
+          <LessonNav lesson={found} />
           <section className="panel lesson-reading">
             <Badge tone="blue">
               เนื้อหาบทเรียน{SHOW_LESSON_MINUTES_LEVEL && ` · ${found.minutes} นาที · ${found.level}`}
             </Badge>
             <RichContent html={found.contentHtml} md={found.contentMd} empty={<p className="muted">ผู้สอนยังไม่ได้เขียนเนื้อหา</p>} />
           </section>
-          <LessonDocuments lessonId={found.id} />
+          {/* R17: การ์ด Lab อยู่ต่อจากเนื้อหาทันที (เดิมอยู่หลังรายการไฟล์ 2 ชุด) */}
           <LessonLabEntry lessonId={found.id} lessonTitle={found.title} courseId={found.courseId} hasLab={Boolean(found.activitySummary)} activity={found.activity} />
+          <LessonDocuments lessonId={found.id} />
         </div>
       </div>
     </div>

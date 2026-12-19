@@ -802,7 +802,12 @@
   color:var(--amber)
 }
 .viper-platform .lesson-progress.failed {
-  color:var(--danger)
+  color:var(--ink);
+  border-style:dashed
+}
+/* R17: แดงใช้กับวงดินสอ (ส่งแล้ว) อย่างเดียว ตรวจไม่สำเร็จเป็นหมึก เส้นประ ไอคอนอำพัน */
+.viper-platform .lesson-progress.failed svg {
+  color:var(--amber)
 }
 @media (max-width:760px) {
   .viper-platform .course-lesson-list .lesson-progress {

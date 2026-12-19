@@ -1,0 +1,463 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-19T19:55:47.406992+00:00",
+  "title": "Design System: VIPER Image Processing Learning Platform",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "oklch(98.5% 0.003 106.4)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242423",
+          "#40403f",
+          "#5e5e5c",
+          "#80807f",
+          "#a5a5a3",
+          "#cacac9",
+          "#eeeeed"
+        ]
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Ground",
+        "canonical": "oklch(95.4% 0.004 106.5)",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#242423",
+          "#40403e",
+          "#5e5e5b",
+          "#80807e",
+          "#a5a5a2",
+          "#cacac9",
+          "#eeeeed"
+        ]
+      },
+      "subtle": {
+        "role": "neutral",
+        "displayName": "Subtle",
+        "canonical": "oklch(96.6% 0.004 106.5)",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#242423",
+          "#40403e",
+          "#5e5e5b",
+          "#80807e",
+          "#a5a5a2",
+          "#cacac9",
+          "#eeeeed"
+        ]
+      },
+      "ink": {
+        "role": "primary",
+        "displayName": "Ink",
+        "canonical": "oklch(21.0% 0.006 285.9)",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242426",
+          "#3f3f42",
+          "#5d5d61",
+          "#808083",
+          "#a4a4a7",
+          "#cacacd",
+          "#eeeef0"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "canonical": "oklch(50.0% 0.022 255.6)",
+        "tonalRamp": [
+          "#080b10",
+          "#20242b",
+          "#3a4049",
+          "#565e69",
+          "#78818d",
+          "#9ea5b0",
+          "#c5cbd4",
+          "#eaeff6"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "oklch(88.7% 0.005 106.5)",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#242422",
+          "#40403d",
+          "#5e5e5b",
+          "#80807d",
+          "#a5a5a2",
+          "#cbcbc8",
+          "#eeeeec"
+        ]
+      },
+      "rebate": {
+        "role": "neutral",
+        "displayName": "Rebate",
+        "canonical": "oklch(21.0% 0.006 285.9)",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242426",
+          "#3f3f42",
+          "#5d5d61",
+          "#808083",
+          "#a4a4a7",
+          "#cacacd",
+          "#eeeef0"
+        ]
+      },
+      "edge-amber": {
+        "role": "secondary",
+        "displayName": "Edge Amber",
+        "canonical": "oklch(76.4% 0.142 72.2)",
+        "tonalRamp": [
+          "#1b0400",
+          "#3d1900",
+          "#623300",
+          "#894e00",
+          "#b07100",
+          "#cf9950",
+          "#efc289",
+          "#ffe8bc"
+        ]
+      },
+      "grease-red": {
+        "role": "secondary",
+        "displayName": "Grease Red",
+        "canonical": "oklch(57.4% 0.203 27.9)",
+        "tonalRamp": [
+          "#280000",
+          "#520000",
+          "#7e0001",
+          "#ae1515",
+          "#da4339",
+          "#f8786b",
+          "#ffa99c",
+          "#ffd5c9"
+        ]
+      },
+      "teal": {
+        "role": "tertiary",
+        "displayName": "Teal",
+        "canonical": "oklch(49.8% 0.101 153.8)",
+        "tonalRamp": [
+          "#001103",
+          "#022d15",
+          "#164b2c",
+          "#2c6d45",
+          "#4f9166",
+          "#7db48e",
+          "#abd7b8",
+          "#d6f9e0"
+        ]
+      },
+      "teal-soft": {
+        "role": "neutral",
+        "displayName": "Teal Soft",
+        "canonical": "oklch(94.9% 0.014 155.6)",
+        "tonalRamp": [
+          "#090c0a",
+          "#212522",
+          "#3b423d",
+          "#58605a",
+          "#7a837d",
+          "#9fa7a2",
+          "#c6ccc8",
+          "#ebf0ec"
+        ]
+      },
+      "amber": {
+        "role": "tertiary",
+        "displayName": "Amber",
+        "canonical": "oklch(49.2% 0.108 65.0)",
+        "tonalRamp": [
+          "#190500",
+          "#3a1b00",
+          "#5d3500",
+          "#835014",
+          "#a97339",
+          "#ca9a6b",
+          "#eac29c",
+          "#ffe8ca"
+        ]
+      },
+      "amber-soft": {
+        "role": "neutral",
+        "displayName": "Amber Soft",
+        "canonical": "oklch(95.8% 0.029 82.6)",
+        "tonalRamp": [
+          "#0e0b05",
+          "#28231a",
+          "#463f32",
+          "#655c4d",
+          "#887f6e",
+          "#aca495",
+          "#d0cabe",
+          "#f3eee4"
+        ]
+      },
+      "danger": {
+        "role": "tertiary",
+        "displayName": "Danger",
+        "canonical": "oklch(50.0% 0.182 29.5)",
+        "tonalRamp": [
+          "#260000",
+          "#4e0000",
+          "#790f08",
+          "#a7271c",
+          "#d24e3f",
+          "#f17f6f",
+          "#ffae9f",
+          "#ffd9cc"
+        ]
+      },
+      "dark-ground": {
+        "role": "neutral",
+        "displayName": "Dark Ground",
+        "canonical": "oklch(17.9% 0.004 286.0)",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242425",
+          "#3f3f41",
+          "#5d5d60",
+          "#808082",
+          "#a4a4a6",
+          "#cacacc",
+          "#eeeef0"
+        ]
+      },
+      "dark-panel": {
+        "role": "neutral",
+        "displayName": "Dark Panel",
+        "canonical": "oklch(21.9% 0.006 285.9)",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242426",
+          "#3f3f42",
+          "#5d5d60",
+          "#808083",
+          "#a4a4a7",
+          "#cacacd",
+          "#eeeef0"
+        ]
+      },
+      "dark-subtle": {
+        "role": "neutral",
+        "displayName": "Dark Subtle",
+        "canonical": "oklch(24.5% 0.008 285.8)",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#242426",
+          "#3f3f43",
+          "#5d5d61",
+          "#808084",
+          "#a4a4a8",
+          "#cacacd",
+          "#eeeef1"
+        ]
+      },
+      "dark-line": {
+        "role": "neutral",
+        "displayName": "Dark Line",
+        "canonical": "oklch(30.3% 0.009 285.9)",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#242427",
+          "#3f3f43",
+          "#5d5d62",
+          "#7f8085",
+          "#a4a4a9",
+          "#cacace",
+          "#eeeef1"
+        ]
+      },
+      "dark-ink": {
+        "role": "neutral",
+        "displayName": "Dark Ink",
+        "canonical": "oklch(94.2% 0.004 106.5)",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#242423",
+          "#40403e",
+          "#5e5e5b",
+          "#80807e",
+          "#a5a5a2",
+          "#cacac9",
+          "#eeeeed"
+        ]
+      },
+      "dark-muted": {
+        "role": "neutral",
+        "displayName": "Dark Muted",
+        "canonical": "oklch(73.1% 0.012 264.5)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#222428",
+          "#3d4045",
+          "#5a5e64",
+          "#7d8087",
+          "#a1a5ab",
+          "#c8cad0",
+          "#eceef3"
+        ]
+      },
+      "dark-grease-red": {
+        "role": "neutral",
+        "displayName": "Dark Grease Red",
+        "canonical": "oklch(65.6% 0.194 27.4)",
+        "tonalRamp": [
+          "#270000",
+          "#500000",
+          "#7c0208",
+          "#ab1e1d",
+          "#d7483f",
+          "#f57b6f",
+          "#ffab9f",
+          "#ffd7cc"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "h1 ของหน้า"
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "หัวแผงและการ์ด"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "เนื้อหาและแบบฟอร์ม"
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "คำรอง ป้ายตาราง"
+      },
+      "edge-print": {
+        "displayName": "Edge print",
+        "purpose": "เลขเฟรมและป้ายละตินเท่านั้น ห้ามใช้กับข้อความไทย"
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "state",
+        "value": "background .15s",
+        "purpose": "เปลี่ยนสีปุ่มและแถวเมื่อชี้"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow",
+        "value": "699px"
+      },
+      {
+        "name": "phone-caption",
+        "value": "420px"
+      },
+      {
+        "name": "lab-compact",
+        "value": "767px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "ปุ่มหลักทึบสีหมึก หนึ่งหน้ามีปุ่มเดียว",
+      "html": "<button class=\"ds-btn-primary\">เรียนต่อ</button>",
+      "css": ".ds-btn-primary{background:#18181b;color:#fafaf8;border:0;border-radius:4px;padding:8px 16px;min-height:37px;font:600 15px Anuphan,Tahoma,sans-serif;transition:background .15s}.ds-btn-primary:hover{background:#33333a}.ds-btn-primary:focus-visible{outline:2px solid #e9a23b;outline-offset:2px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "ปุ่มรอง โปร่ง เส้นหมึก",
+      "html": "<button class=\"ds-btn-secondary\">ดูคอร์ส</button>",
+      "css": ".ds-btn-secondary{background:transparent;color:#18181b;border:1px solid #18181b;border-radius:4px;padding:8px 16px;min-height:37px;font:600 15px Anuphan,Tahoma,sans-serif;transition:background .15s}.ds-btn-secondary:hover{background:#f4f4f1}.ds-btn-secondary:focus-visible{outline:2px solid #e9a23b;outline-offset:2px}"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "ป้ายสถานะภาษาไทย มุม 2px",
+      "html": "<span class=\"ds-badge ds-badge-teal\">เผยแพร่แล้ว</span> <span class=\"ds-badge ds-badge-amber\">ฉบับร่าง</span>",
+      "css": ".ds-badge{display:inline-block;border-radius:2px;padding:1px 8px;font:600 13px Anuphan,Tahoma,sans-serif}.ds-badge-teal{color:#2a7347;background:#e7f1ea}.ds-badge-amber{color:#8a5207;background:#fbf0dc}"
+    },
+    {
+      "name": "Rebate Header",
+      "kind": "nav",
+      "refersTo": "header-rebate",
+      "description": "แถบหัวสีหมึก รูหนามเตย เมนูที่เลือกขีดอำพัน",
+      "html": "<nav class=\"ds-rebate\"><b>VIPER</b><a class=\"on\">Courses</a><a>Templates</a><a>Lab</a></nav>",
+      "css": ".ds-rebate{position:relative;display:flex;gap:20px;align-items:center;height:58px;padding:0 20px;background:#18181b;color:#fafaf8;font:500 15px Anuphan,Tahoma,sans-serif}.ds-rebate:before,.ds-rebate:after{content:'';position:absolute;left:0;right:0;height:4px;background:repeating-linear-gradient(90deg,transparent 0 14px,rgba(250,250,248,.14) 14px 24px)}.ds-rebate:before{top:3px}.ds-rebate:after{bottom:3px}.ds-rebate b{letter-spacing:1px;font-weight:800;font-size:21px}.ds-rebate a{color:#b9b9be;padding:6px 0;cursor:pointer}.ds-rebate a:hover{color:#fafaf8}.ds-rebate a.on{color:#fafaf8;box-shadow:inset 0 -2px 0 #e9a23b}"
+    },
+    {
+      "name": "Film Strip Lesson Row",
+      "kind": "custom",
+      "description": "แถวบทในหน้าคอร์ส เลขเฟรมอำพันในขอบหมึก บทที่ส่งแล้ววงดินสอแดง",
+      "html": "<div class=\"ds-strip\"><div class=\"ds-frame\"><span class=\"ds-no\">02</span><span class=\"ds-t\">แปลงภาพเป็นขาวดำด้วย Otsu</span><span class=\"ds-mark\">ส่งแล้ว 8/10</span></div></div>",
+      "css": ".ds-strip{background:#18181b;padding:10px;border-radius:4px}.ds-frame{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fafaf8;color:#18181b;padding:16px 18px 16px 74px;border-radius:2px;font:600 15px Anuphan,Tahoma,sans-serif}.ds-no{position:absolute;left:0;top:0;bottom:0;width:56px;display:grid;place-items:center;background:#18181b;color:#e9a23b;font:600 16px 'Martian Mono',monospace}.ds-mark{color:#d6302a;border:2px solid #d6302a;border-radius:48% 52% 46% 54%/55% 45% 55% 45%;padding:4px 14px;transform:rotate(-2deg);font-size:13px}"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "แผงกระดาษ เส้น 1px ไม่มีเงา",
+      "html": "<section class=\"ds-panel\"><h3>เส้นทางการเรียน</h3><p>ลำดับบทเรียนและความคืบหน้าของคุณ</p></section>",
+      "css": ".ds-panel{background:#fafaf8;border:1px solid #dadad6;border-radius:4px;padding:20px;color:#18181b;font:400 15px/1.7 Anuphan,Tahoma,sans-serif}.ds-panel h3{margin:0 0 4px;font-size:21px;font-weight:650}.ds-panel p{margin:0;color:#5b6470;font-size:13px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Contact Sheet ห้องมืด",
+    "overview": "ผลของทุกขั้นคือเฟรมบนแถบฟิล์ม ผู้เรียนเห็นภาพก่อนตัวเลข VIPER เป็นเครื่องมือเรียน (โหมด Operate) หน้าอ่านบทเรียนเป็นโหมด Read โครงหน้าเดิมคงไว้อย่างน้อยครึ่งหนึ่งตามที่ผู้ใช้กำหนด โลกใหม่มาแค่ ฟอนต์ สี ความแน่น และ signature move หนึ่งอย่าง คือขอบฟิล์ม",
+    "keyCharacteristics": [
+      "กระดาษอัดรูปบนพื้นเทาอุ่น เส้น 1px แทนเงา มุม 4px",
+      "แถบหัวสีหมึกเต็มความกว้าง มีรูหนามเตยจางบนล่าง เมนูที่เลือกขีดอำพัน",
+      "เลขเฟรม 01, 02 สีอำพันแบบ Martian Mono ตัวเลขทุกที่เป็น tabular",
+      "ดินสอเขียนฟิล์มสีแดงใช้วงบทที่ส่งแล้วพร้อมคะแนนเท่านั้น",
+      "ธีมมืดคือห้องมืด ไม่ใช่ธีมสว่างกลับสี"
+    ],
+    "rules": [
+      {
+        "name": "The 4.5 Rule",
+        "body": "ตัวอักษรทุกจุดผ่าน 4.5:1 (ตัวใหญ่ 3:1) ทั้งสองธีม ตรวจด้วย design_shots.py --audit ต้องไม่มีบรรทัด LOW",
+        "section": "colors"
+      },
+      {
+        "name": "The One Red Rule",
+        "body": "สีแดงดินสอมีความหมายเดียว: ส่งแล้วพร้อมคะแนน สถานะผิดพลาดใช้ --danger พร้อมไอคอนและข้อความเสมอ",
+        "section": "colors"
+      },
+      {
+        "name": "The Node Palette Rule",
+        "body": "สีหมวดโหนดใน Lab เป็นความหมายของหมวด ไม่ใช่สีแบรนด์ ห้ามเปลี่ยนตามธีม",
+        "section": "colors"
+      },
+      {
+        "name": "The Thai Spacing Rule",
+        "body": "ห้ามใส่ letter-spacing หรือ Martian Mono ให้ข้อความไทย สระและวรรณยุกต์จะแตกออกจากพยัญชนะ",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "ใช้ token (var(--ink), var(--on-action), var(--lab-on-action)) แทนค่าสีตายตัว",
+      "ให้ทุกสถานะมีไอคอนหรือข้อความ ไม่ใช้สีอย่างเดียว",
+      "รัน design_shots.py --audit หลังแก้สีหรือ layout",
+      "ใช้ตัวเลข tabular ในตาราง คะแนน และเวลา"
+    ],
+    "donts": [
+      "ใส่ letter-spacing หรือ Martian Mono ให้ข้อความไทย",
+      "ใช้ text-white หรือ color: #fff บนปุ่มหลัก ในธีมมืดปุ่มเป็นสีอ่อน",
+      "ใส่ลายฟิล์มทุกการ์ด ใช้เฉพาะ shell, ความคืบหน้า, การ์ดคอร์ส/Template และผลภาพ",
+      "ใช้สีแดงดินสอกับข้อผิดพลาด",
+      "โหลดฟอนต์หรือ asset จาก CDN"
+    ]
+  }
+}

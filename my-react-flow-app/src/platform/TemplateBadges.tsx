@@ -1,7 +1,7 @@
 // ป้ายการมองเห็นของ template (VisibilityBadge ของ mockup) และตัวย่อชื่อเจ้าของ
 import { Globe2, LockKeyhole, ShieldCheck, Workflow } from 'lucide-react';
 
-import { Badge } from './ui';
+import { Badge, initialsOf } from './ui';
 import type { TemplateKind } from './templateAccess';
 
 export function VisibilityBadge({ kind }: { kind: TemplateKind }) {
@@ -34,5 +34,5 @@ export function TemplateFrame({ name, frame }: { name: string; frame?: number })
 }
 
 export function Avatar({ name }: { name: string }) {
-  return <span className="mini-avatar">{name.slice(0, 2).toUpperCase()}</span>;
+  return <span className="mini-avatar">{initialsOf(name)}</span>;
 }

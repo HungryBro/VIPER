@@ -373,6 +373,10 @@ with sync_playwright() as p:
     pg.goto(BASE+"/courses/c8"); pg.wait_for_timeout(700)
     badges = pg.locator('.lesson-progress')
     ok("R7 คอร์สที่ลงทะเบียนแล้วมีสถานะทุกบท พร้อมไอคอนและข้อความ", badges.count() == 2 and pg.evaluate("window.__summaryMineCalls || 0") == 1 and all(t.strip() for t in badges.all_inner_texts()) and pg.locator('.lesson-progress svg').count() == 2, str(badges.all_inner_texts()))
+    # redesign R17: หน้าบทบอกตำแหน่งในคอร์สและมีลิงก์บทก่อน/ถัดไป (คอร์ส c3: l1, l2)
+    pg.goto(BASE+"/lessons/l2"); pg.wait_for_timeout(700)
+    lnav = pg.locator('.lesson-nav')
+    ok("R17 หน้าบทบอกบทที่ 2 จาก 2 มีบทก่อน ไม่มีบทถัดไป", lnav.count() == 1 and "บทที่ 2 จาก 2" in lnav.inner_text() and (lnav.get_by_role("link", name="บทก่อน").get_attribute('href') or '').endswith('/lessons/l1') and lnav.get_by_role("link", name="บทถัดไป").count() == 0, lnav.inner_text() if lnav.count() else 'none')
     # redesign R14: จอ 375 เมนูหลักพับเป็นปุ่ม ไม่เลื่อนแนวนอน กดเปิดแล้วเห็นทุกเมนูรวม Lab ; จอกว้างไม่มีปุ่ม
     toggle = pg.locator('.nav-toggle')
     ok("R14 จอกว้างไม่แสดงปุ่มเมนู และเมนูครบ", not toggle.is_visible() and "Lab" in nav(pg), nav(pg))

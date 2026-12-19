@@ -323,3 +323,54 @@
   .viper-platform .table-scroll:has(> table.stack-table) { overflow: visible; border: 0; background: transparent; padding: 0; }
   .viper-platform table.stack-table select { max-width: 100%; }
 }
+
+/* ---- R17 polish (ผล critique ส่วน B) ---- */
+/* The Thai Spacing Rule: หัวเรื่องและป้ายที่เป็นไทยไม่มี letter-spacing (selector เท่ากับต้นทาง ไฟล์นี้มาทีหลังจึงชนะ) */
+.viper-platform h1,
+.viper-platform h2,
+.viper-platform h3,
+.viper-platform .page .page-heading h1,
+.viper-platform .login-story>h1,
+.viper-platform .login-card>h2,
+.viper-platform .login-story>.badge,
+.viper-platform .guest-welcome-card h2,
+.viper-platform .eyebrow { letter-spacing: 0; }
+/* ไอคอนบนพื้น --action: ธีมมืดพื้นเป็นสีอ่อน จึงใช้ --on-action แทนสีขาว */
+.viper-platform .login-story .brand-mark { color: var(--on-action); }
+/* ตัวเลขแจ้งเตือน: ขาวบน #d96763 ได้แค่ 3.46:1 ใช้แดงเข้มคงที่ทั้งสองธีม (6.3:1) */
+.viper-platform .notification-count,
+.viper-platform .unread-dot { background: #b42318; }
+@media (max-width: 979px) {
+  /* เดิม 7px อ่านไม่ออก ขั้นต่ำของแพลตฟอร์มคือ 12px */
+  .viper-platform .brand small { font-size: var(--text-xs); letter-spacing: .5px; }
+}
+
+/* ---- R17 polish (ผล critique ส่วน A) ---- */
+/* แถบตำแหน่งบทในหน้าบทเรียน */
+.viper-platform .lesson-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: -12px 0 16px;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.viper-platform .lesson-nav-position { color: var(--muted); font-weight: 600; }
+.viper-platform .lesson-nav-links { display: inline-flex; gap: 14px; margin-left: auto; }
+.viper-platform .lesson-nav-links a { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font-weight: 600; text-decoration: none; }
+.viper-platform .lesson-nav-links a:hover { text-decoration: underline; }
+/* เฟรม Template ที่ไม่มีภาพปกเตี้ยลง ไม่ให้กล่องว่างดึงสายตาก่อนชื่อ */
+.viper-platform .template-card .template-preview.film { height: 128px; aspect-ratio: auto; padding: 14px 12px; }
+.viper-platform .template-preview.film .template-frame-initials { font-size: 28px; }
+/* สวิตช์สิทธิ์ผู้สอน: กฎ min-height 44px ของปุ่มจอแคบ (Density.css) บีบสวิตช์เป็นวงรี */
+@media (max-width: 699px) {
+  .viper-platform .page button.toggle-switch:not(.icon-btn) { min-height: 25px; height: 25px; }
+}
+/* จอ ≤ 480px: แถวบทในแถบฟิล์มให้ชื่อบทได้ความกว้างเต็ม สถานะและปุ่มลงบรรทัดถัดไป */
+@media (max-width: 480px) {
+  .viper-platform .course-lesson-list .management-row { flex-wrap: wrap; gap: 8px 10px; padding-right: 12px; }
+  .viper-platform .course-lesson-list .management-row .course-icon { display: none; }
+  .viper-platform .course-lesson-list .management-row > div:nth-child(2) { flex: 1 1 100%; min-width: 0; }
+  .viper-platform .lesson-nav-links { margin-left: 0; }
+}
