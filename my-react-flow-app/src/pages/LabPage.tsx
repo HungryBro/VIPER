@@ -978,11 +978,11 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
         <button
           type="button"
           onClick={isRunning ? handleStop : handleStart}
-          aria-label={isRunning ? 'หยุดรัน' : 'เริ่มรัน'}
+          aria-label={isRunning ? 'Stop' : 'Start'}
           className={`flex h-8 min-w-8 shrink-0 touch-manipulation items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-semibold sm:min-w-[82px] ${isRunning ? 'bg-[var(--lab-danger)] text-[color:var(--lab-on-danger)] hover:brightness-95' : 'bg-[var(--lab-action)] text-[color:var(--lab-on-action)] hover:bg-[var(--lab-action-hover)]'}`}
         >
           {isRunning ? <Square size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
-          <span className="workflow-control-label">{isRunning ? 'หยุด' : 'เริ่มรัน'}</span>
+          <span className="workflow-control-label">{isRunning ? 'Stop' : 'Start'}</span>
         </button>
       </div>
       <WorkflowTabs tabs={tabs.map(t => ({ id: t.id, name: t.name }))} activeTabId={activeTabId} onSwitch={handleSwitchTab} onAdd={handleAddTab} onClose={handleCloseTab} onRename={handleRenameTab} />

@@ -68,7 +68,7 @@ def open_library(page):
     if page.evaluate("!!document.querySelector('button[aria-label=\"Open library\"]')"):
         page.evaluate("document.querySelector('button[aria-label=\"Open library\"]').click()")
         page.wait_for_timeout(400)
-    page.evaluate("[...document.querySelectorAll('.viper-sidebar button')].find(b=>b.textContent.trim()==='เปิดทั้งหมด')?.click()")
+    page.evaluate("[...document.querySelectorAll('.viper-sidebar button')].find(b=>b.textContent.trim()==='Open all')?.click()")
     page.wait_for_timeout(300)
 
 

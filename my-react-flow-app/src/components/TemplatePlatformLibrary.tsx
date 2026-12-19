@@ -482,8 +482,8 @@ export default function TemplatePlatformLibrary({
             onChange={(event) => setDraft((value) => ({ ...value, visibility: event.target.value as TemplateVisibility }))}
             className="w-full rounded-md border border-gray-700 bg-gray-950 px-2 py-1.5 text-[12px] text-gray-200"
           >
-            <option value="public">สาธารณะ</option>
-            <option value="private">ส่วนตัว</option>
+            <option value="public">Public</option>
+            <option value="private">Private</option>
           </select>
           <div className="flex gap-1.5">
             <button type="button" disabled={loading} onClick={() => void saveCurrent()} className="flex-1 rounded-md bg-teal-600 px-2 py-1.5 text-[12px] font-bold text-white disabled:opacity-50">SAVE</button>
@@ -536,8 +536,8 @@ export default function TemplatePlatformLibrary({
                 onChange={(event) => setEditDraft((current) => (current ? { ...current, visibility: event.target.value as TemplateVisibility } : current))}
                 className="w-full rounded-md border border-gray-700 bg-gray-950 px-2 py-1.5 text-[12px] text-gray-200"
               >
-                <option value="public">สาธารณะ</option>
-                <option value="private">ส่วนตัว</option>
+                <option value="public">Public</option>
+                <option value="private">Private</option>
               </select>
             </>
           )}

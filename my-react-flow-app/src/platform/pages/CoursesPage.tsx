@@ -67,6 +67,8 @@ export function CourseTabs({ active }: { active: 'courses' | 'teach' }) {
 
 // redesign R12: แถบฟิล์มบนการ์ดคอร์ส เฟรมตามจำนวนบท (สูงสุด 8) รหัสคอร์สอยู่ใน Badge ใต้แถบแล้ว จากข้อมูลรายการคอร์สที่มีอยู่ ไม่เพิ่ม field ฝั่ง server
 const STRIP_FRAMES = 8;
+// R19: ผู้ใช้สั่งเอาแถบฟิล์มบนการ์ดคอร์สออก ตั้งเป็น true เพื่อแสดงอีกครั้ง
+const SHOW_COURSE_STRIP: boolean = false;
 function CourseStrip({ course }: { course: Course }) {
   const frames = Math.min(Math.max(course.lessonCount, 1), STRIP_FRAMES);
   return (
@@ -102,7 +104,7 @@ export function CourseCard({ course, submitted }: { course: Course; submitted?: 
   if (!user) {
     return (
       <article className="panel catalog-course">
-        <CourseStrip course={course} />
+        {SHOW_COURSE_STRIP && <CourseStrip course={course} />}
         <div className="section-title">
           <Badge tone="blue">{course.code}</Badge>
         </div>
@@ -124,7 +126,7 @@ export function CourseCard({ course, submitted }: { course: Course; submitted?: 
   const [statusLabel, tone] = courseStatusBadge(course.status);
   return (
     <article className="panel catalog-course">
-      <CourseStrip course={course} />
+      {SHOW_COURSE_STRIP && <CourseStrip course={course} />}
       <div className="section-title">
         <Badge tone="blue">{course.code}</Badge>
         {course.enrolled ? (

@@ -1,127 +1,187 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-19T19:55:47.406992+00:00",
+  "generatedAt": "2026-12-19T22:20:14.043064+00:00",
   "title": "Design System: VIPER Image Processing Learning Platform",
   "extensions": {
     "colorMeta": {
       "paper": {
         "role": "neutral",
         "displayName": "Paper",
-        "canonical": "oklch(98.5% 0.003 106.4)",
+        "canonical": "oklch(100.0% 0.000 89.9)",
         "tonalRamp": [
           "#0b0b0b",
-          "#242423",
-          "#40403f",
-          "#5e5e5c",
-          "#80807f",
-          "#a5a5a3",
-          "#cacac9",
-          "#eeeeed"
+          "#242424",
+          "#404040",
+          "#5d5d5d",
+          "#808080",
+          "#a4a4a4",
+          "#cacaca",
+          "#eeeeee"
         ]
       },
       "ground": {
         "role": "neutral",
         "displayName": "Ground",
-        "canonical": "oklch(95.4% 0.004 106.5)",
+        "canonical": "oklch(96.5% 0.005 275.0)",
         "tonalRamp": [
-          "#0b0b0a",
-          "#242423",
-          "#40403e",
-          "#5e5e5b",
-          "#80807e",
-          "#a5a5a2",
-          "#cacac9",
-          "#eeeeed"
+          "#0b0b0c",
+          "#232426",
+          "#3f4042",
+          "#5d5d60",
+          "#7f8083",
+          "#a4a4a7",
+          "#cacacd",
+          "#eeeef0"
         ]
       },
       "subtle": {
         "role": "neutral",
         "displayName": "Subtle",
-        "canonical": "oklch(96.6% 0.004 106.5)",
+        "canonical": "oklch(98.2% 0.004 271.4)",
         "tonalRamp": [
-          "#0b0b0a",
-          "#242423",
-          "#40403e",
-          "#5e5e5b",
-          "#80807e",
-          "#a5a5a2",
-          "#cacac9",
-          "#eeeeed"
+          "#0b0b0c",
+          "#232425",
+          "#3f4041",
+          "#5d5d60",
+          "#7f8082",
+          "#a4a4a7",
+          "#cacacc",
+          "#eeeef0"
         ]
       },
       "ink": {
-        "role": "primary",
+        "role": "neutral",
         "displayName": "Ink",
-        "canonical": "oklch(21.0% 0.006 285.9)",
+        "canonical": "oklch(27.8% 0.017 270.7)",
         "tonalRamp": [
-          "#0b0b0c",
-          "#242426",
-          "#3f3f42",
-          "#5d5d61",
-          "#808083",
-          "#a4a4a7",
-          "#cacacd",
-          "#eeeef0"
+          "#0a0b0f",
+          "#222429",
+          "#3d3f47",
+          "#5a5d67",
+          "#7c808a",
+          "#a1a4ad",
+          "#c8cad2",
+          "#eceef4"
         ]
       },
       "muted": {
         "role": "neutral",
         "displayName": "Muted",
-        "canonical": "oklch(50.0% 0.022 255.6)",
+        "canonical": "oklch(54.3% 0.027 262.0)",
         "tonalRamp": [
-          "#080b10",
-          "#20242b",
-          "#3a4049",
-          "#565e69",
-          "#78818d",
-          "#9ea5b0",
-          "#c5cbd4",
-          "#eaeff6"
+          "#080b11",
+          "#1f242d",
+          "#3a404b",
+          "#565e6c",
+          "#788190",
+          "#9da5b2",
+          "#c4cbd6",
+          "#eaeff8"
         ]
       },
       "hairline": {
         "role": "neutral",
         "displayName": "Hairline",
-        "canonical": "oklch(88.7% 0.005 106.5)",
+        "canonical": "oklch(91.9% 0.011 269.5)",
         "tonalRamp": [
-          "#0b0b0a",
-          "#242422",
-          "#40403d",
-          "#5e5e5b",
-          "#80807d",
-          "#a5a5a2",
-          "#cbcbc8",
-          "#eeeeec"
+          "#0a0b0e",
+          "#232428",
+          "#3e4044",
+          "#5b5d64",
+          "#7e8087",
+          "#a2a4aa",
+          "#c8cacf",
+          "#edeef2"
+        ]
+      },
+      "persevere-blue": {
+        "role": "primary",
+        "displayName": "Persevere Blue",
+        "canonical": "oklch(60.8% 0.194 265.9)",
+        "tonalRamp": [
+          "#010232",
+          "#081a5e",
+          "#1a358d",
+          "#2e52bf",
+          "#4c77eb",
+          "#77a0ff",
+          "#a5c9ff",
+          "#d1eeff"
+        ]
+      },
+      "action-blue": {
+        "role": "primary",
+        "displayName": "Action Blue",
+        "canonical": "oklch(56.1% 0.179 266.1)",
+        "tonalRamp": [
+          "#01032f",
+          "#0a1c59",
+          "#1d3787",
+          "#3254b8",
+          "#5179e3",
+          "#7ba1fc",
+          "#a8c9ff",
+          "#d3eeff"
+        ]
+      },
+      "blue-ink": {
+        "role": "neutral",
+        "displayName": "Blue Ink",
+        "canonical": "oklch(50.4% 0.167 265.7)",
+        "tonalRamp": [
+          "#01052d",
+          "#0b1d56",
+          "#1f3983",
+          "#3456b2",
+          "#537add",
+          "#7da2f7",
+          "#aac9ff",
+          "#d5eeff"
+        ]
+      },
+      "blue-soft": {
+        "role": "neutral",
+        "displayName": "Blue Soft",
+        "canonical": "oklch(96.1% 0.018 269.1)",
+        "tonalRamp": [
+          "#0a0b0f",
+          "#22242a",
+          "#3d4047",
+          "#5a5d67",
+          "#7c808b",
+          "#a1a4ae",
+          "#c7cad2",
+          "#eceef5"
         ]
       },
       "rebate": {
-        "role": "neutral",
+        "role": "secondary",
         "displayName": "Rebate",
-        "canonical": "oklch(21.0% 0.006 285.9)",
+        "canonical": "oklch(24.5% 0.022 269.2)",
         "tonalRamp": [
-          "#0b0b0c",
-          "#242426",
-          "#3f3f42",
-          "#5d5d61",
-          "#808083",
-          "#a4a4a7",
-          "#cacacd",
-          "#eeeef0"
+          "#090b10",
+          "#21242b",
+          "#3c4049",
+          "#595d69",
+          "#7b808d",
+          "#a0a4b0",
+          "#c7cad4",
+          "#ebeef6"
         ]
       },
-      "edge-amber": {
+      "edge-blue": {
         "role": "secondary",
-        "displayName": "Edge Amber",
-        "canonical": "oklch(76.4% 0.142 72.2)",
+        "displayName": "Edge Blue",
+        "canonical": "oklch(76.7% 0.118 268.6)",
         "tonalRamp": [
-          "#1b0400",
-          "#3d1900",
-          "#623300",
-          "#894e00",
-          "#b07100",
-          "#cf9950",
-          "#efc289",
-          "#ffe8bc"
+          "#030823",
+          "#152148",
+          "#2c3c6f",
+          "#44599a",
+          "#657dc2",
+          "#8ca2df",
+          "#b6c9fc",
+          "#deeeff"
         ]
       },
       "grease-red": {
@@ -217,90 +277,120 @@
       "dark-ground": {
         "role": "neutral",
         "displayName": "Dark Ground",
-        "canonical": "oklch(17.9% 0.004 286.0)",
+        "canonical": "oklch(21.0% 0.018 270.4)",
         "tonalRamp": [
-          "#0b0b0c",
-          "#242425",
-          "#3f3f41",
-          "#5d5d60",
-          "#808082",
-          "#a4a4a6",
-          "#cacacc",
-          "#eeeef0"
+          "#0a0b0f",
+          "#22242a",
+          "#3d3f48",
+          "#5a5d67",
+          "#7c808b",
+          "#a1a4ae",
+          "#c7cad2",
+          "#eceef5"
         ]
       },
       "dark-panel": {
         "role": "neutral",
         "displayName": "Dark Panel",
-        "canonical": "oklch(21.9% 0.006 285.9)",
+        "canonical": "oklch(24.5% 0.022 269.2)",
         "tonalRamp": [
-          "#0b0b0c",
-          "#242426",
-          "#3f3f42",
-          "#5d5d60",
-          "#808083",
-          "#a4a4a7",
-          "#cacacd",
-          "#eeeef0"
+          "#090b10",
+          "#21242b",
+          "#3c4049",
+          "#595d69",
+          "#7b808d",
+          "#a0a4b0",
+          "#c7cad4",
+          "#ebeef6"
         ]
       },
       "dark-subtle": {
         "role": "neutral",
         "displayName": "Dark Subtle",
-        "canonical": "oklch(24.5% 0.008 285.8)",
+        "canonical": "oklch(27.4% 0.027 269.3)",
         "tonalRamp": [
-          "#0b0b0d",
-          "#242426",
-          "#3f3f43",
-          "#5d5d61",
-          "#808084",
-          "#a4a4a8",
-          "#cacacd",
-          "#eeeef1"
+          "#090b11",
+          "#21242d",
+          "#3b3f4b",
+          "#585d6c",
+          "#7a8090",
+          "#9fa4b2",
+          "#c6cad6",
+          "#ebeef8"
         ]
       },
       "dark-line": {
         "role": "neutral",
         "displayName": "Dark Line",
-        "canonical": "oklch(30.3% 0.009 285.9)",
+        "canonical": "oklch(35.3% 0.033 266.0)",
         "tonalRamp": [
-          "#0b0b0d",
-          "#242427",
-          "#3f3f43",
-          "#5d5d62",
-          "#7f8085",
-          "#a4a4a9",
-          "#cacace",
-          "#eeeef1"
+          "#080b12",
+          "#1f242e",
+          "#39404e",
+          "#565e6f",
+          "#778093",
+          "#9da5b6",
+          "#c4cbd9",
+          "#e9effa"
         ]
       },
       "dark-ink": {
         "role": "neutral",
         "displayName": "Dark Ink",
-        "canonical": "oklch(94.2% 0.004 106.5)",
+        "canonical": "oklch(94.0% 0.011 269.5)",
         "tonalRamp": [
-          "#0b0b0a",
-          "#242423",
-          "#40403e",
-          "#5e5e5b",
-          "#80807e",
-          "#a5a5a2",
-          "#cacac9",
-          "#eeeeed"
+          "#0a0b0e",
+          "#232428",
+          "#3e4044",
+          "#5b5d64",
+          "#7e8087",
+          "#a2a4aa",
+          "#c8cacf",
+          "#edeef2"
         ]
       },
       "dark-muted": {
         "role": "neutral",
         "displayName": "Dark Muted",
-        "canonical": "oklch(73.1% 0.012 264.5)",
+        "canonical": "oklch(74.6% 0.028 262.3)",
+        "tonalRamp": [
+          "#080b11",
+          "#1f242d",
+          "#3a404c",
+          "#565e6d",
+          "#788191",
+          "#9da5b3",
+          "#c4cbd7",
+          "#e9eff8"
+        ]
+      },
+      "dark-action": {
+        "role": "neutral",
+        "displayName": "Dark Action",
+        "canonical": "oklch(57.4% 0.176 269.4)",
+        "tonalRamp": [
+          "#03032f",
+          "#101b59",
+          "#253686",
+          "#3b52b7",
+          "#5977e2",
+          "#829ffb",
+          "#adc7ff",
+          "#d7edff"
+        ]
+      },
+      "dark-rebate": {
+        "role": "neutral",
+        "displayName": "Dark Rebate",
+        "canonical": "oklch(18.2% 0.013 264.2)",
         "tonalRamp": [
           "#0a0b0e",
           "#222428",
           "#3d4045",
-          "#5a5e64",
-          "#7d8087",
+          "#5a5e65",
+          "#7c8088",
           "#a1a5ab",
-          "#c8cad0",
+          "#c8cbd0",
           "#eceef3"
         ]
       },
@@ -372,7 +462,7 @@
       "refersTo": "button-primary",
       "description": "ปุ่มหลักทึบสีหมึก หนึ่งหน้ามีปุ่มเดียว",
       "html": "<button class=\"ds-btn-primary\">เรียนต่อ</button>",
-      "css": ".ds-btn-primary{background:#18181b;color:#fafaf8;border:0;border-radius:4px;padding:8px 16px;min-height:37px;font:600 15px Anuphan,Tahoma,sans-serif;transition:background .15s}.ds-btn-primary:hover{background:#33333a}.ds-btn-primary:focus-visible{outline:2px solid #e9a23b;outline-offset:2px}"
+      "css": ".ds-btn-primary{background:#436bdc;color:#ffffff;border:0;border-radius:4px;padding:8px 16px;min-height:37px;font:600 15px Anuphan,Tahoma,sans-serif;transition:background .15s}.ds-btn-primary:hover{background:#365bc2}.ds-btn-primary:focus-visible{outline:2px solid #436bdc;outline-offset:2px}"
     },
     {
       "name": "Secondary Button",
@@ -380,7 +470,7 @@
       "refersTo": "button-secondary",
       "description": "ปุ่มรอง โปร่ง เส้นหมึก",
       "html": "<button class=\"ds-btn-secondary\">ดูคอร์ส</button>",
-      "css": ".ds-btn-secondary{background:transparent;color:#18181b;border:1px solid #18181b;border-radius:4px;padding:8px 16px;min-height:37px;font:600 15px Anuphan,Tahoma,sans-serif;transition:background .15s}.ds-btn-secondary:hover{background:#f4f4f1}.ds-btn-secondary:focus-visible{outline:2px solid #e9a23b;outline-offset:2px}"
+      "css": ".ds-btn-secondary{background:transparent;color:#252831;border:1px solid #252831;border-radius:4px;padding:8px 16px;min-height:37px;font:600 15px Anuphan,Tahoma,sans-serif;transition:background .15s}.ds-btn-secondary:hover{background:#f8f9fc}.ds-btn-secondary:focus-visible{outline:2px solid #436bdc;outline-offset:2px}"
     },
     {
       "name": "Status Badge",
@@ -396,14 +486,14 @@
       "refersTo": "header-rebate",
       "description": "แถบหัวสีหมึก รูหนามเตย เมนูที่เลือกขีดอำพัน",
       "html": "<nav class=\"ds-rebate\"><b>VIPER</b><a class=\"on\">Courses</a><a>Templates</a><a>Lab</a></nav>",
-      "css": ".ds-rebate{position:relative;display:flex;gap:20px;align-items:center;height:58px;padding:0 20px;background:#18181b;color:#fafaf8;font:500 15px Anuphan,Tahoma,sans-serif}.ds-rebate:before,.ds-rebate:after{content:'';position:absolute;left:0;right:0;height:4px;background:repeating-linear-gradient(90deg,transparent 0 14px,rgba(250,250,248,.14) 14px 24px)}.ds-rebate:before{top:3px}.ds-rebate:after{bottom:3px}.ds-rebate b{letter-spacing:1px;font-weight:800;font-size:21px}.ds-rebate a{color:#b9b9be;padding:6px 0;cursor:pointer}.ds-rebate a:hover{color:#fafaf8}.ds-rebate a.on{color:#fafaf8;box-shadow:inset 0 -2px 0 #e9a23b}"
+      "css": ".ds-rebate{position:relative;display:flex;gap:20px;align-items:center;height:58px;padding:0 20px;background:#ffffff;color:#252831;border-bottom:1px solid #e1e4ec;font:500 15px Anuphan,Tahoma,sans-serif}.ds-rebate:before,.ds-rebate:after{content:none;position:absolute;left:0;right:0;height:4px;background:repeating-linear-gradient(90deg,transparent 0 14px,rgba(255,255,255,.16) 14px 24px)}.ds-rebate:before{top:3px}.ds-rebate:after{bottom:3px}.ds-rebate b{letter-spacing:1px;font-weight:800;font-size:21px}.ds-rebate a{color:#677080;padding:6px 0;cursor:pointer}.ds-rebate a:hover{color:#252831}.ds-rebate a.on{color:#252831;box-shadow:inset 0 -2px 0 #4b78f5}"
     },
     {
       "name": "Film Strip Lesson Row",
       "kind": "custom",
       "description": "แถวบทในหน้าคอร์ส เลขเฟรมอำพันในขอบหมึก บทที่ส่งแล้ววงดินสอแดง",
       "html": "<div class=\"ds-strip\"><div class=\"ds-frame\"><span class=\"ds-no\">02</span><span class=\"ds-t\">แปลงภาพเป็นขาวดำด้วย Otsu</span><span class=\"ds-mark\">ส่งแล้ว 8/10</span></div></div>",
-      "css": ".ds-strip{background:#18181b;padding:10px;border-radius:4px}.ds-frame{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fafaf8;color:#18181b;padding:16px 18px 16px 74px;border-radius:2px;font:600 15px Anuphan,Tahoma,sans-serif}.ds-no{position:absolute;left:0;top:0;bottom:0;width:56px;display:grid;place-items:center;background:#18181b;color:#e9a23b;font:600 16px 'Martian Mono',monospace}.ds-mark{color:#d6302a;border:2px solid #d6302a;border-radius:48% 52% 46% 54%/55% 45% 55% 45%;padding:4px 14px;transform:rotate(-2deg);font-size:13px}"
+      "css": ".ds-strip{background:#1c202b;padding:10px;border-radius:4px}.ds-frame{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#ffffff;color:#252831;padding:16px 18px 16px 74px;border-radius:2px;font:600 15px Anuphan,Tahoma,sans-serif}.ds-no{position:absolute;left:0;top:0;bottom:0;width:56px;display:grid;place-items:center;background:#1c202b;color:#94b0ff;font:600 16px 'Martian Mono',monospace}.ds-mark{color:#d6302a;border:2px solid #d6302a;border-radius:48% 52% 46% 54%/55% 45% 55% 45%;padding:4px 14px;transform:rotate(-2deg);font-size:13px}"
     },
     {
       "name": "Panel",
@@ -411,18 +501,18 @@
       "refersTo": "panel",
       "description": "แผงกระดาษ เส้น 1px ไม่มีเงา",
       "html": "<section class=\"ds-panel\"><h3>เส้นทางการเรียน</h3><p>ลำดับบทเรียนและความคืบหน้าของคุณ</p></section>",
-      "css": ".ds-panel{background:#fafaf8;border:1px solid #dadad6;border-radius:4px;padding:20px;color:#18181b;font:400 15px/1.7 Anuphan,Tahoma,sans-serif}.ds-panel h3{margin:0 0 4px;font-size:21px;font-weight:650}.ds-panel p{margin:0;color:#5b6470;font-size:13px}"
+      "css": ".ds-panel{background:#ffffff;border:1px solid #e1e4ec;border-radius:4px;padding:20px;color:#252831;font:400 15px/1.7 Anuphan,Tahoma,sans-serif}.ds-panel h3{margin:0 0 4px;font-size:21px;font-weight:650}.ds-panel p{margin:0;color:#677080;font-size:13px}"
     }
   ],
   "narrative": {
-    "northStar": "Contact Sheet ห้องมืด",
+    "northStar": "Contact Sheet",
     "overview": "ผลของทุกขั้นคือเฟรมบนแถบฟิล์ม ผู้เรียนเห็นภาพก่อนตัวเลข VIPER เป็นเครื่องมือเรียน (โหมด Operate) หน้าอ่านบทเรียนเป็นโหมด Read โครงหน้าเดิมคงไว้อย่างน้อยครึ่งหนึ่งตามที่ผู้ใช้กำหนด โลกใหม่มาแค่ ฟอนต์ สี ความแน่น และ signature move หนึ่งอย่าง คือขอบฟิล์ม",
     "keyCharacteristics": [
-      "กระดาษอัดรูปบนพื้นเทาอุ่น เส้น 1px แทนเงา มุม 4px",
-      "แถบหัวสีหมึกเต็มความกว้าง มีรูหนามเตยจางบนล่าง เมนูที่เลือกขีดอำพัน",
-      "เลขเฟรม 01, 02 สีอำพันแบบ Martian Mono ตัวเลขทุกที่เป็น tabular",
+      "แผงขาวบนพื้นเทาอมฟ้า เส้น 1px แทนเงา มุม 4px",
+      "แถบหัวสีแผงแบบ main เส้นล่าง 1px เมนูที่เลือกขีดฟ้า",
+      "เลขเฟรม 01, 02 สีฟ้าอ่อนบนแถบฟิล์มแบบ Martian Mono ตัวเลขทุกที่เป็น tabular",
       "ดินสอเขียนฟิล์มสีแดงใช้วงบทที่ส่งแล้วพร้อมคะแนนเท่านั้น",
-      "ธีมมืดคือห้องมืด ไม่ใช่ธีมสว่างกลับสี"
+      "ธีมมืดใช้ชุดสีมืดของ main"
     ],
     "rules": [
       {

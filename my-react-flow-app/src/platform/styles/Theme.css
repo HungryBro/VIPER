@@ -1,62 +1,79 @@
 /* คัดลอกจาก outputs/viper-learning-v2/src/Theme.css แล้วครอบทุก selector ด้วย .viper-platform (T5) */
 /* redesign R11 (20 ธ.ค. 2569): ค่าสีเปลี่ยนเป็น Contact Sheet ห้องมืด ตาม .impeccable/surfaces/ ชื่อตัวแปรเดิมทั้งหมด
+   redesign R19 (20 ธ.ค. 2569): ผู้ใช้สั่งกลับเป็นโทนสีของ main (Persevere blue) โครงแถบฟิล์มคงเดิม: --rebate เป็นแถบน้ำเงินเทาเข้ม เลขเฟรม --edge เป็นฟ้าอ่อน
+   แถบหัวใช้สีแผงแบบ main (--hdr-*) ส่วนแดง/เขียว/อำพันของสถานะคงค่าที่ผ่าน contrast แล้ว
    เดิม: VIPER visual system: Persevere reference palette with quiet workspace surfaces.
    The sampled reference blue is retained; darker shades make small text readable. */
 .viper-platform {
-  --bg: #f0f0ed;
-  --panel: #fafaf8;
-  --subtle: #f4f4f1;
-  --canvas: #ededea;
-  --ink: #18181b;
-  --muted: #5b6470;
-  --line: #dadad6;
-  --blue: #18181b;
-  --blue-soft: #e9e9e4;
-  --blue-ink: #18181b;
-  --action: #18181b;
-  --action-hover: #33333a;
+  --bg: #f2f3f7;
+  --panel: #ffffff;
+  --subtle: #f8f9fc;
+  --canvas: #f4f5f9;
+  --ink: #252831;
+  --muted: #677080;
+  --line: #e1e4ec;
+  --blue: #4b78f5;
+  --blue-soft: #edf2ff;
+  --blue-ink: #365bc2;
+  --action: #436bdc;
+  --action-hover: #365bc2;
   --teal: #2a7347;
   --teal-soft: #e7f1ea;
   --amber: #8a5207;
   --amber-soft: #fbf0dc;
   /* redesign R11 Contact Sheet: ตัวอักษรบนปุ่มหลัก, แถบหัวแบบขอบฟิล์ม, เลขเฟรมสีอำพัน, ดินสอเขียนฟิล์ม (วงบทที่ส่งแล้ว) */
-  --on-action: #fafaf8;
-  --rebate: #18181b;
-  --on-rebate: #fafaf8;
-  --rebate-muted: #b9b9be;
-  --rebate-line: #3a3a40;
-  --edge: #e9a23b;
+  --on-action: #ffffff;
+  --rebate: #1c202b;
+  --on-rebate: #e8ebf3;
+  --rebate-muted: #a3adbf;
+  --rebate-line: #333b4d;
+  --edge: #94b0ff;
   --mark: #d6302a;
+  /* R18: focus ring และสีหัวข้อ R19: แถบหัวใช้สีแผงแบบ main */
+  --focus: #436bdc;
+  --heading: #252831;
+  --hdr-bg: var(--panel);
+  --hdr-ink: var(--ink);
+  --hdr-muted: var(--muted);
+  --hdr-line: var(--line);
+  --hdr-accent: var(--blue);
   --danger: #b42318;
   --shadow: none;
   color-scheme: light;
 }
 .viper-platform[data-theme=dark] {
-  --bg: #111113;
-  --panel: #1a1a1d;
-  --subtle: #202024;
-  --canvas: #141416;
-  --ink: #ecece9;
-  --muted: #a4a8b0;
-  --line: #2e2e33;
-  --blue: #ecece9;
-  --blue-soft: #26262b;
-  --blue-ink: #ecece9;
+  --bg: #151821;
+  --panel: #1c202b;
+  --subtle: #222735;
+  --canvas: #171b25;
+  --ink: #e8ebf3;
+  --muted: #a3adbf;
+  --line: #333b4d;
+  --blue: #94b0ff;
+  --blue-soft: #283653;
+  --blue-ink: #adc1ff;
   /* T24: เดิม #526fe0 / #5a73dc (ตาม mockup) ตัวอักษรขาวบนปุ่มได้ 4.46:1 / 4.27:1 ต่ำกว่า WCAG AA 4.5:1 เข้มขึ้นเล็กน้อยให้ผ่าน */
-  --action: #ecece9;
-  --action-hover: #d4d4d0;
+  --action: #506ddf;
+  --action-hover: #546fd6;
   --teal: #7fcb9b;
   --teal-soft: #1e2e24;
   --amber: #f0b860;
   --amber-soft: #33281a;
   /* redesign R11 Contact Sheet: ตัวอักษรบนปุ่มหลัก, แถบหัวแบบขอบฟิล์ม, เลขเฟรมสีอำพัน, ดินสอเขียนฟิล์ม (วงบทที่ส่งแล้ว) */
-  --on-action: #18181b;
-  --rebate: #000000;
-  --on-rebate: #ecece9;
-  --rebate-muted: #a4a8b0;
-  --rebate-line: #2e2e33;
-  --edge: #e9a23b;
+  --on-action: #ffffff;
+  --rebate: #0f1218;
+  --on-rebate: #e8ebf3;
+  --rebate-muted: #a3adbf;
+  --rebate-line: #2a3142;
+  --edge: #94b0ff;
   --mark: #f0544a;
+  --focus: #94b0ff;
+  --heading: #e8ebf3;
+  --hdr-bg: var(--panel);
+  --hdr-ink: var(--ink);
+  --hdr-muted: var(--muted);
+  --hdr-line: var(--line);
+  --hdr-accent: var(--blue);
   --danger: #ff8a80;
   color-scheme: dark;
 }

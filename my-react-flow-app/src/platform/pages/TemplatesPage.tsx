@@ -30,8 +30,8 @@ import { Button, Empty, Modal, cx, time } from '../ui';
 
 type Tab = 'official' | 'public' | 'mine';
 const TABS: Array<[Tab, string]> = [
-  ['official', 'ทางการ'],
-  ['public', 'สาธารณะ'],
+  ['official', 'Official'],
+  ['public', 'Public'],
   ['mine', 'ของฉัน'],
 ];
 
@@ -213,14 +213,14 @@ function EditDialog({
                   <input type="radio" name="visibility" checked={visibility === 'private'} onChange={() => setVisibility('private')} />
                   <LockKeyhole size={16} />
                   <span>
-                    <strong>ส่วนตัว</strong>
+                    <strong>Private</strong>
                   </span>
                 </label>
                 <label>
                   <input type="radio" name="visibility" checked={visibility === 'public'} onChange={() => setVisibility('public')} />
                   <Globe2 size={16} />
                   <span>
-                    <strong>สาธารณะ</strong>
+                    <strong>Public</strong>
                   </span>
                 </label>
               </fieldset>
@@ -338,8 +338,8 @@ export default function TemplatesPage() {
         <LockKeyhole size={14} />
         <span>
           {signedIn
-            ? 'ส่วนตัว แสดงเฉพาะ Template ของบัญชีคุณ · ทางการ เป็น Workflow อ้างอิงจากผู้สอนและผู้ดูแล'
-            : 'กำลังดูแบบผู้เยี่ยมชม: เห็นแบบทางการและสาธารณะ · เข้าสู่ระบบเพื่อเปิดใน Lab บันทึก Template และดูความคิดเห็น'}
+            ? 'Private แสดงเฉพาะ Template ของบัญชีคุณ · Official เป็น Workflow อ้างอิงจากผู้สอนและผู้ดูแล'
+            : 'กำลังดูแบบผู้เยี่ยมชม: เห็น Official และ Public · เข้าสู่ระบบเพื่อเปิดใน Lab บันทึก Template และดูความคิดเห็น'}
         </span>
       </div>
       {error ? (

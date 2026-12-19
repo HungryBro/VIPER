@@ -1134,7 +1134,7 @@ with sync_playwright() as p:
     ok("T6 มี 5 โหนด (4 starter + YOLO Train) ตาม draft", pg.locator('.react-flow__node').count() == 5, str(pg.locator('.react-flow__node').count()))
 
     # คลังถูกกรองตาม allowed_node_types
-    pg.get_by_role("button", name="เปิดทั้งหมด").click(); pg.wait_for_timeout(200)
+    pg.get_by_role("button", name="Open all").click(); pg.wait_for_timeout(200)
     ok("T6 คลังมีเฉพาะชนิดที่อนุญาต", pg.locator('[aria-label="เพิ่ม FLANN Matcher ลง canvas"]').count() == 1 and pg.locator('[aria-label^="เพิ่ม SIFT"]').count() == 0 and pg.locator('[aria-label^="เพิ่ม Image"]').count() == 0)
 
     # โหนด locked: ลบไม่ได้ ตั้งค่าถูกปิด มีกุญแจ ไม่มีปุ่มอัปโหลด
@@ -1284,7 +1284,7 @@ with sync_playwright() as p:
     # Lab อิสระ: ไม่มีแผง คลังครบ
     pg, errs = page_for(user("user", True))
     pg.goto(BASE+"/lab"); pg.wait_for_timeout(900)
-    pg.get_by_role("button", name="เปิดทั้งหมด").click(); pg.wait_for_timeout(200)
+    pg.get_by_role("button", name="Open all").click(); pg.wait_for_timeout(200)
     ok("T6 Lab อิสระไม่มีแผงโจทย์", pg.locator('.lesson-lab-panel').count() == 0)
     ok("T6 Lab อิสระคลังครบ (มี SIFT และ FLANN)", pg.locator('[aria-label^="เพิ่ม SIFT"]').count() == 1 and pg.locator('[aria-label="เพิ่ม FLANN Matcher ลง canvas"]').count() == 1)
     ok("T6 Lab อิสระมีปุ่ม Template", pg.get_by_role("button", name="เก็บ Template").count() == 1)
@@ -1545,7 +1545,7 @@ with sync_playwright() as p:
                 pg.screenshot(path=f"{shots_dir}/lesson-{tag}.png")
             if width >= 1440:
                 # โหนด locked พร้อมกุญแจ และคลังที่จำกัด (ภาพประกอบ)
-                pg.get_by_role("button", name="เปิดทั้งหมด").click(); pg.wait_for_timeout(200)
+                pg.get_by_role("button", name="Open all").click(); pg.wait_for_timeout(200)
                 if shots_dir:
                     pg.screenshot(path=f"{shots_dir}/lesson-locked-library-{tag}.png")
             ok(f"T6 {tag} no errors", not errs, str(errs[:2]))

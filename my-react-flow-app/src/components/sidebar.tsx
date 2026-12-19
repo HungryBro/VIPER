@@ -377,8 +377,8 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
 
             {activeTab === 'nodes' && (
               <div className="mb-3.5 flex gap-[7px]">
-                <button type="button" onClick={expandAll} className="min-h-8 flex-1 touch-manipulation rounded-[5px] border border-[var(--lab-line)] bg-[var(--lab-subtle)] p-[7px] text-xs text-[var(--lab-muted)] hover:border-[var(--lab-blue)] hover:text-[var(--lab-ink)]">เปิดทั้งหมด</button>
-                <button type="button" onClick={collapseAll} className="min-h-8 flex-1 touch-manipulation rounded-[5px] border border-[var(--lab-line)] bg-[var(--lab-subtle)] p-[7px] text-xs text-[var(--lab-muted)] hover:border-[var(--lab-blue)] hover:text-[var(--lab-ink)]">ปิดทั้งหมด</button>
+                <button type="button" onClick={expandAll} className="min-h-8 flex-1 touch-manipulation rounded-[5px] border border-[var(--lab-line)] bg-[var(--lab-subtle)] p-[7px] text-xs text-[var(--lab-muted)] hover:border-[var(--lab-blue)] hover:text-[var(--lab-ink)]">Open all</button>
+                <button type="button" onClick={collapseAll} className="min-h-8 flex-1 touch-manipulation rounded-[5px] border border-[var(--lab-line)] bg-[var(--lab-subtle)] p-[7px] text-xs text-[var(--lab-muted)] hover:border-[var(--lab-blue)] hover:text-[var(--lab-ink)]">Close all</button>
               </div>
             )}
 
@@ -471,7 +471,7 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
           </div>
         ) : <div className="flex-1" />}
 
-        {!collapsed && <div className="border-t border-[var(--lab-line)] p-[11px] text-center text-xs text-[var(--lab-muted)]">โหนดทั้งหมด</div>}
+        {!collapsed && <div className="border-t border-[var(--lab-line)] p-[11px] text-center text-xs uppercase tracking-[1px] text-[var(--lab-muted)]">All Nodes</div>}
       </aside>
 
       {contextMenu.visible && (

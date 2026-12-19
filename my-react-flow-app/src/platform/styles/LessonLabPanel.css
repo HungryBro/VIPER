@@ -64,7 +64,8 @@
   padding: 1px 6px;
   border: 1px solid var(--lab-blue);
   border-radius: 999px;
-  color: var(--lab-blue);
+  /* R19: ฟ้า main บนขาวได้ 3.96:1 ตัวอักษรใช้ blue-ink */
+  color: var(--lab-blue-ink);
   font-size: var(--text-xs);
 }
 .lesson-lab-panel-button {

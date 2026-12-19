@@ -1,27 +1,33 @@
 ---
 name: VIPER Image Processing Learning Platform
-description: แพลตฟอร์มเรียนประมวลผลภาพด้วย workflow แบบลากต่อโหนด หน้าตาแบบ Contact Sheet ห้องมืด
+description: แพลตฟอร์มเรียนประมวลผลภาพด้วย workflow แบบลากต่อโหนด โครง Contact Sheet ในโทนสีเดิมของ main (Persevere blue)
 colors:
-  paper: "#fafaf8"
-  ground: "#f0f0ed"
-  subtle: "#f4f4f1"
-  ink: "#18181b"
-  muted: "#5b6470"
-  hairline: "#dadad6"
-  rebate: "#18181b"
-  edge-amber: "#e9a23b"
+  paper: "#ffffff"
+  ground: "#f2f3f7"
+  subtle: "#f8f9fc"
+  ink: "#252831"
+  muted: "#677080"
+  hairline: "#e1e4ec"
+  persevere-blue: "#4b78f5"
+  action-blue: "#436bdc"
+  blue-ink: "#365bc2"
+  blue-soft: "#edf2ff"
+  rebate: "#1c202b"
+  edge-blue: "#94b0ff"
   grease-red: "#d6302a"
   teal: "#2a7347"
   teal-soft: "#e7f1ea"
   amber: "#8a5207"
   amber-soft: "#fbf0dc"
   danger: "#b42318"
-  dark-ground: "#111113"
-  dark-panel: "#1a1a1d"
-  dark-subtle: "#202024"
-  dark-line: "#2e2e33"
-  dark-ink: "#ecece9"
-  dark-muted: "#a4a8b0"
+  dark-ground: "#151821"
+  dark-panel: "#1c202b"
+  dark-subtle: "#222735"
+  dark-line: "#333b4d"
+  dark-ink: "#e8ebf3"
+  dark-muted: "#a3adbf"
+  dark-action: "#506ddf"
+  dark-rebate: "#0f1218"
   dark-grease-red: "#f0544a"
 typography:
   display:
@@ -63,7 +69,7 @@ spacing:
   section: "32px"
 components:
   button-primary:
-    backgroundColor: "{colors.ink}"
+    backgroundColor: "{colors.action-blue}"
     textColor: "{colors.paper}"
     rounded: "{rounded.sm}"
     padding: "8px 16px"
@@ -75,8 +81,8 @@ components:
     padding: "8px 16px"
     height: "37px"
   button-on-rebate:
-    backgroundColor: "{colors.edge-amber}"
-    textColor: "{colors.ink}"
+    backgroundColor: "{colors.action-blue}"
+    textColor: "{colors.paper}"
     rounded: "{rounded.sm}"
     padding: "8px 16px"
   panel:
@@ -89,7 +95,7 @@ components:
     textColor: "{colors.paper}"
     height: "58px"
   badge:
-    backgroundColor: "#e9e9e4"
+    backgroundColor: "{colors.blue-soft}"
     textColor: "{colors.ink}"
     rounded: "{rounded.hair}"
     padding: "1px 8px"
@@ -100,34 +106,38 @@ components:
 
 ## Overview
 
-**Creative North Star: "Contact Sheet ห้องมืด"**
+**Creative North Star: "Contact Sheet"** (โครงแถบฟิล์มจาก R0 สีกลับเป็นโทน main ตามที่ผู้ใช้สั่งใน R19)
 
 ผลของทุกขั้นคือเฟรมบนแถบฟิล์ม ผู้เรียนเห็นภาพก่อนตัวเลข VIPER เป็นเครื่องมือเรียน (โหมด Operate) หน้าอ่านบทเรียนเป็นโหมด Read โครงหน้าเดิมคงไว้อย่างน้อยครึ่งหนึ่งตามที่ผู้ใช้กำหนด (เมนู layout แผง ตาราง ปุ่ม) โลกใหม่มาแค่ ฟอนต์ สี ความแน่น และ signature move หนึ่งอย่าง คือขอบฟิล์ม
 
 แหล่งค่าจริง: `my-react-flow-app/src/platform/styles/Theme.css` (token แพลตฟอร์ม), `my-react-flow-app/src/index.css` (token `--lab-*` ของ Lab, `@font-face`, สเกลตัวอักษร), `my-react-flow-app/src/platform/styles/Brand.css` (แถบหัว แถบฟิล์ม การ์ด จอแคบ) ทิศทางเต็มอยู่ที่ `.impeccable/surfaces/my-react-flow-app-src-platform-layout-tsx.md`
 
 **Key Characteristics:**
-- กระดาษอัดรูปบนพื้นเทาอุ่น เส้น 1px แทนเงา มุม 4px
-- แถบหัวสีหมึกเต็มความกว้าง มีรูหนามเตยจางบนล่าง เมนูที่เลือกขีดอำพัน
-- เลขเฟรม 01, 02 สีอำพันแบบ Martian Mono ตัวเลขทุกที่เป็น tabular
+- แผงขาวบนพื้นเทาอมฟ้า (ค่าของ main) เส้น 1px แทนเงา มุม 4px
+- แถบหัวสีแผงแบบ main เส้นล่าง 1px เมนูที่เลือกขีดฟ้า
+- เลขเฟรม 01, 02 สีฟ้าอ่อนบนแถบฟิล์มแบบ Martian Mono ตัวเลขทุกที่เป็น tabular
 - ดินสอเขียนฟิล์มสีแดงใช้วงบทที่ส่งแล้วพร้อมคะแนนเท่านั้น
-- ธีมมืดคือห้องมืด ไม่ใช่ธีมสว่างกลับสี
+- ธีมมืดใช้ชุดสีมืดของ main
 
 ## Colors
 
+โทนสีของ main (Persevere blue) ผู้ใช้สั่งใน R19 (20 ธ.ค. 2569) หลังลองสี CDTI ฟ้า-เหลือง (R18) แล้วไม่ใช้
+
 ### Primary
-- **หมึกฟิล์ม** (`--ink` / `--action`, #18181b; มืด #ecece9): ตัวอักษรหลักและปุ่มหลักแบบทึบ ตัวอักษรบนปุ่มใช้ `--on-action` เสมอ
+- **ฟ้า Persevere** (`--action` #436bdc hover #365bc2; มืด #506ddf): ปุ่มหลัก ตัวอักษรบนปุ่ม `--on-action` ขาว · `--blue` #4b78f5 (มืด #94b0ff) ป้ายและเมนูที่เลือก · ตัวอักษรฟ้าบนพื้นขาวใช้ `--blue-ink` #365bc2 (`--blue` ได้แค่ 3.96:1)
+- **แถบหัว** (`--hdr-*`): สีแผงแบบ main เส้นล่าง 1px เมนูที่เลือกขีดฟ้า ไม่มีเส้นประ
 
 ### Secondary
-- **อำพันขอบฟิล์ม** (`--edge`, #e9a23b): เลขเฟรม เส้นใต้เมนูที่เลือก focus ring ปุ่มบนแถบหมึก ห้ามใช้เป็นตัวอักษรบนพื้นกระดาษ (contrast ไม่พอ)
+- **แถบฟิล์ม** (`--rebate` #1c202b; มืด #0f1218): รายการบทในหน้าคอร์ส รายการคอร์สใน Dashboard ผู้สอน เฟรม Template เลขเฟรม `--edge` #94b0ff
 - **ดินสอเขียนฟิล์ม** (`--mark`, #d6302a; มืด #f0544a): วงรอบคะแนนของบทที่ส่งแล้วในหน้าคอร์ส ที่เดียว
 
 ### Tertiary
 - **สถานะ**: `--teal` #2a7347 สำเร็จ/เผยแพร่แล้ว, `--amber` #8a5207 รอ/ฉบับร่าง, `--danger` #b42318 ผิดพลาด/ลบ ทุกสีมีคู่ `-soft` สำหรับพื้น badge
 
 ### Neutral
-- **กระดาษ** `--panel` #fafaf8 · **พื้น** `--bg` #f0f0ed · **รอง** `--subtle` #f4f4f1 · **เส้น** `--line` #dadad6 · **คำรอง** `--muted` #5b6470
-- **ห้องมืด**: พื้น #111113 แผง #1a1a1d เส้น #2e2e33 ตัวอักษร #ecece9 คำรอง #a4a8b0 · แถบหมึกในธีมมืดเป็น #000
+- **แผง** `--panel` #ffffff · **พื้น** `--bg` #f2f3f7 · **รอง** `--subtle` #f5f6fa · **เส้น** `--line` #e1e4e8 · **คำรอง** `--muted` #5e6a7e
+- **ธีมมืด (น้ำเงินกลางคืน)**: พื้น #0e1525 แผง #151e33 เส้น #2a3654 ตัวอักษร #e6edfc คำรอง #a3b0c8
+- Lab ใช้ชุดเดียวกันผ่าน `--lab-*` ใน `src/index.css`
 
 ### Named Rules
 **The 4.5 Rule.** ตัวอักษรทุกจุดผ่าน 4.5:1 (ตัวใหญ่ 3:1) ทั้งสองธีม ตรวจด้วย `.venv/bin/python scripts/design_shots.py --out <dir> --sizes 1440light,1440dark,375light,375dark --audit` ต้องไม่มีบรรทัด `LOW`
@@ -161,7 +171,7 @@ components:
 
 ## Elevation & Depth
 
-ไม่มีเงา ความลึกมาจากเส้น 1px และพื้นสามระดับ (พื้น → กระดาษ → รอง) แถบหมึกเป็นระดับเดียวที่ทึบเต็ม
+ไม่มีเงา ความลึกมาจากเส้น 1px และพื้นสามระดับ (พื้น → แผง → รอง) แถบฟิล์มเป็นระดับเดียวที่ทึบเข้ม
 
 ## Shapes
 
@@ -170,28 +180,28 @@ components:
 ## Components
 
 ### Buttons
-- **Primary** (`.btn.primary`): พื้นหมึก ตัวอักษร `--on-action` หนึ่งหน้ามีปุ่มหลักเดียว (เช่น Dashboard ผู้เรียน "เรียนต่อ")
-- **Secondary** (`.btn.secondary`): โปร่ง เส้นหมึก 1px
-- **บนแถบหมึก**: ปุ่มหลักเป็นอำพันตัวอักษรหมึก (ปุ่มเข้าสู่ระบบ)
+- **Primary** (`.btn.primary`): พื้นฟ้า `--action` ตัวอักษร `--on-action` หนึ่งหน้ามีปุ่มหลักเดียว (เช่น Dashboard ผู้เรียน "เรียนต่อ")
+- **Secondary** (`.btn.secondary`): โปร่ง เส้น `--ink` 1px
+- **บนแถบหัว**: ปุ่ม Sign in เป็นปุ่มหลักสีฟ้าเหมือนส่วนอื่น
 - **ปุ่มลบในแถว**: สีแดง แยกชิดขวาห่างจากปุ่มแก้ไข confirm ทุกครั้ง
 
 ### Chips
 Badge มุม 2px ตัวหนา 600 สีตามสถานะ ป้ายไทยตามอภิธานศัพท์ด้านล่าง
 
 ### Cards / Containers
-แผง (`.panel`) กระดาษ เส้น 1px มุม 4px ไม่มีเงา · การ์ดคอร์สมีแถบฟิล์ม (`.course-strip`) เฟรมตามจำนวนบท สูงสุด 8 · Template ที่ไม่มีภาพปกเป็นเฟรมฟิล์มว่าง (`TemplateFrame`) เลขเฟรมอำพันและชื่อย่อละติน
+แผง (`.panel`) กระดาษ เส้น 1px มุม 4px ไม่มีเงา · แถบฟิล์มบนการ์ดคอร์สปิดไว้ (`SHOW_COURSE_STRIP = false`, ผู้ใช้สั่ง R19) · Template ที่ไม่มีภาพปกเป็นเฟรมฟิล์มว่าง (`TemplateFrame`) เลขเฟรมฟ้าอ่อนและชื่อย่อละติน
 
 ### Inputs / Fields
-มุม 4px เส้น `--line` focus ring อำพัน 2px
+มุม 4px เส้น `--line` focus ring 2px สี `--focus` (#436bdc สว่าง, #94b0ff มืด)
 
 ### Navigation
-แถบหัวหมึก (`.global-header.platform-header`) ชื่อเมนูภาษาอังกฤษตามข้อตัดสิน Q-D3 สีคำ `--rebate-muted` เมนูที่เลือกเป็นสีกระดาษพร้อมขีดอำพันด้านล่าง
+แถบหัว (`.global-header.platform-header`) สีแผง ชื่อเมนูภาษาอังกฤษตามข้อตัดสิน Q-D3 สีคำ `--hdr-muted` เมนูที่เลือกขีดฟ้าด้านล่าง ไม่มีเส้นประ
 
 ### Film Strip (signature)
-รายการบทในหน้าคอร์ส (`.course-lesson-list`) เป็นแถบหมึก แต่ละบทเป็นเฟรมกระดาษมีเลข 01–NN สีอำพันในขอบดำทางซ้าย สถานะของบท (บทอ่าน / ยังไม่เริ่ม / ส่งแล้ว x/y / รอตรวจ / ตรวจไม่สำเร็จ) มีไอคอนและข้อความเสมอ บทที่ส่งแล้ววงด้วยดินสอแดง
+รายการบทในหน้าคอร์ส และรายการคอร์สใน Dashboard ผู้สอน (`.course-lesson-list`) เป็นแถบฟิล์มสีเข้ม แต่ละแถวเป็นเฟรมสีแผงมีเลข 01–NN สีฟ้าอ่อนในขอบทางซ้าย สถานะของบท (บทอ่าน / ยังไม่เริ่ม / ส่งแล้ว x/y / รอตรวจ / ตรวจไม่สำเร็จ) มีไอคอนและข้อความเสมอ บทที่ส่งแล้ววงด้วยดินสอแดง
 
 ### อภิธานศัพท์ (R5)
-Draft = ฉบับร่าง · Published = เผยแพร่แล้ว · Publish = เผยแพร่ · Unpublish = ยกเลิกเผยแพร่ · Archive(d) = เก็บถาวร(แล้ว) · Official = ทางการ · Public = สาธารณะ · Private = ส่วนตัว · สถานะ Lab: Running = กำลังรัน, Stopped = พร้อม (สีกลาง ไม่ใช่สีแดง) · เมนูหลักคงภาษาอังกฤษ · หัวข้อหน้า (h1) ใช้ชื่อเดียวกับเมนู · ใน Lab ชื่อโหนดและหัวหมวดโหนดเป็นอังกฤษ (ผู้ใช้สั่ง 20 ธ.ค.)
+Draft = ฉบับร่าง · Published = เผยแพร่แล้ว · Publish = เผยแพร่ · Unpublish = ยกเลิกเผยแพร่ · Archive(d) = เก็บถาวร(แล้ว) · Official / Public / Private คงอังกฤษ (ผู้ใช้สั่ง R19) · ปุ่มและสถานะใน Lab เป็นอังกฤษ: Start/Stop, Status: Running/Stopped (Stopped สีกลาง), Open all/Close all, All Nodes (ผู้ใช้สั่ง R19) · เมนูหลักคงภาษาอังกฤษ · หัวข้อหน้า (h1) ใช้ชื่อเดียวกับเมนู · ใน Lab ชื่อโหนดและหัวหมวดโหนดเป็นอังกฤษ (ผู้ใช้สั่ง 20 ธ.ค.)
 
 ## Do's and Don'ts
 

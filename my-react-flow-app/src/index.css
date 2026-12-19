@@ -61,55 +61,56 @@ body {
 }
 
 /* redesign R11: ค่าสีเปลี่ยนเป็นชุด Contact Sheet (กระดาษอัดรูป หมึกฟิล์ม ห้องมืด) ชื่อตัวแปรเดิม สีหมวดโหนดไม่เปลี่ยน */
+/* redesign R19: กลับเป็นโทนสีของ main (ชุดเดียวกับ Theme.css) ปุ่มมืด #506ddf ตาม T24 ให้ตัวอักษรขาวผ่าน 4.5:1 */
 /* ตัวแปรสีของ Lab (รอบ 2) ดึงจาก outputs/viper-learning-v2/src/Theme.css ของ mockup: ชุดมืด = html[data-theme=dark], ชุดสว่าง = html
    ผูกกับธีมแพลตฟอร์มผ่าน data-lab-theme บน .viper-app (LabPage) ใช้ผ่าน Tailwind เช่น bg-[var(--lab-panel)]
    พื้นที่ทำงาน (แท็บ แถบจำนวนโหนด คลัง canvas แผงบันทึก) ครอบด้วย data-lab-theme='dark' จึงใช้ชุดมืดเสมอแม้ธีมสว่าง */
 .viper-app,
 .viper-app [data-lab-theme='dark'],
 .viper-app [data-lab-canvas='dark'] .viper-lab-canvas {
-  --lab-bg: #111113;
-  --lab-panel: #1a1a1d;
-  --lab-subtle: #202024;
-  --lab-canvas: #141416;
-  --lab-ink: #ecece9;
-  --lab-muted: #a4a8b0;
-  --lab-line: #2e2e33;
-  --lab-blue: #e9a23b;
-  --lab-blue-soft: #2a2418;
-  --lab-blue-ink: #f0b860;
-  --lab-action: #ecece9;
-  --lab-action-hover: #d4d4d0;
+  --lab-bg: #151821;
+  --lab-panel: #1c202b;
+  --lab-subtle: #222735;
+  --lab-canvas: #171b25;
+  --lab-ink: #e8ebf3;
+  --lab-muted: #a3adbf;
+  --lab-line: #333b4d;
+  --lab-blue: #94b0ff;
+  --lab-blue-soft: #283653;
+  --lab-blue-ink: #adc1ff;
+  --lab-action: #506ddf;
+  --lab-action-hover: #546fd6;
   /* redesign R11: ตัวอักษรบนปุ่มหลัก ปุ่มเป็นสีหมึก (มืดในธีมสว่าง สว่างในธีมมืด) จึงใช้ token แทน text-white */
-  --lab-on-action: #18181b;
+  --lab-on-action: #ffffff;
   --lab-teal: #7fcb9b;
   --lab-amber: #f0b860;
   --lab-danger: #ff8a80;
-  --lab-on-danger: #1a1a1d;
-  --lab-dots: #2e2e33;
+  --lab-on-danger: #1c202b;
+  --lab-dots: #333b4d;
   /* พื้นหลังของ scrollbar ใช้สีของบริเวณนั้น (ไม่ใช่สีขาวของ color-scheme: light ที่ .viper-platform ตั้งไว้) */
   color-scheme: dark;
   scrollbar-color: var(--lab-line) transparent;
 }
 .viper-app[data-lab-theme='light'] {
-  --lab-bg: #f0f0ed;
-  --lab-panel: #fafaf8;
-  --lab-subtle: #f4f4f1;
-  --lab-canvas: #f0f0ed;
-  --lab-ink: #18181b;
-  --lab-muted: #5b6470;
-  --lab-line: #dadad6;
-  --lab-blue: #18181b;
-  --lab-blue-soft: #e9e9e4;
-  --lab-blue-ink: #18181b;
-  --lab-action: #18181b;
-  --lab-action-hover: #33333a;
+  --lab-bg: #f2f3f7;
+  --lab-panel: #ffffff;
+  --lab-subtle: #f8f9fc;
+  --lab-canvas: #f4f5f9;
+  --lab-ink: #252831;
+  --lab-muted: #677080;
+  --lab-line: #e1e4ec;
+  --lab-blue: #4b78f5;
+  --lab-blue-soft: #edf2ff;
+  --lab-blue-ink: #365bc2;
+  --lab-action: #436bdc;
+  --lab-action-hover: #365bc2;
   /* redesign R11: ตัวอักษรบนปุ่มหลัก ปุ่มเป็นสีหมึก (มืดในธีมสว่าง สว่างในธีมมืด) จึงใช้ token แทน text-white */
-  --lab-on-action: #fafaf8;
+  --lab-on-action: #ffffff;
   --lab-teal: #2a7347;
   --lab-amber: #8a5207;
   --lab-danger: #b42318;
-  --lab-on-danger: #fafaf8;
-  --lab-dots: #cfcfca;
+  --lab-on-danger: #ffffff;
+  --lab-dots: #d4d8e3;
   color-scheme: light;
   scrollbar-color: var(--lab-line) transparent;
 }

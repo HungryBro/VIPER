@@ -5,59 +5,61 @@
 /* ---- แถบหัว = ขอบฟิล์ม: พื้นหมึกเต็มความกว้าง รูหนามเตยจางบนล่าง ---- */
 .viper-platform .global-header.platform-header {
   position: relative;
-  background: var(--rebate);
-  border-bottom: 0;
-  color: var(--on-rebate);
+  background: var(--hdr-bg);
+  border-bottom: 1px solid var(--hdr-line);
+  color: var(--hdr-ink);
 }
 .viper-platform .global-header.platform-header::before,
 .viper-platform .global-header.platform-header::after {
-  content: "";
+  content: none; /* R19: ผู้ใช้สั่งเอาเส้นประ (รูหนามเตย) ของแถบหัวออก */
   position: absolute;
   left: 0;
   right: 0;
   height: 4px;
   pointer-events: none;
-  background: repeating-linear-gradient(90deg, transparent 0 14px, color-mix(in srgb, var(--on-rebate) 14%, transparent) 14px 24px);
+  background: repeating-linear-gradient(90deg, transparent 0 14px, color-mix(in srgb, var(--hdr-ink) 14%, transparent) 14px 24px);
 }
 .viper-platform .global-header.platform-header::before { top: 3px; }
 .viper-platform .global-header.platform-header::after { bottom: 3px; }
-.viper-platform .platform-header .header-wordmark { color: var(--on-rebate); }
-.viper-platform .platform-header .header-brand-caption { border-left-color: var(--rebate-line); color: var(--on-rebate); }
-.viper-platform .platform-header .header-brand-caption small { color: var(--rebate-muted); }
+.viper-platform .platform-header .header-wordmark { color: var(--hdr-ink); }
+.viper-platform .platform-header .header-brand-caption { border-left-color: var(--hdr-line); color: var(--hdr-ink); }
+.viper-platform .platform-header .header-brand-caption small { color: var(--hdr-muted); }
 .viper-platform .global-header.platform-header .global-nav button,
 .viper-platform .global-header.platform-header .global-nav a {
-  color: var(--rebate-muted);
+  color: var(--hdr-muted);
   background: transparent;
   border-radius: 0;
 }
 .viper-platform .global-header.platform-header .global-nav button:hover,
-.viper-platform .global-header.platform-header .global-nav a:hover { color: var(--on-rebate); }
+.viper-platform .global-header.platform-header .global-nav a:hover { color: var(--hdr-ink); }
 .viper-platform .global-header.platform-header .global-nav button.active,
 .viper-platform .global-header.platform-header .global-nav a.active {
-  color: var(--on-rebate);
+  color: var(--hdr-ink);
   background: transparent;
-  box-shadow: inset 0 -2px 0 var(--edge);
+  box-shadow: inset 0 -2px 0 var(--hdr-accent);
 }
 .viper-platform .platform-header .header-tools > .icon-btn,
 .viper-platform .platform-header .notification-anchor > .icon-btn {
-  color: var(--rebate-muted);
+  color: var(--hdr-muted);
   background: transparent;
 }
 .viper-platform .platform-header .header-tools > .icon-btn:hover,
 .viper-platform .platform-header .notification-anchor > .icon-btn:hover,
 .viper-platform .platform-header .notification-anchor > .icon-btn.active {
-  color: var(--on-rebate);
-  background: color-mix(in srgb, var(--on-rebate) 10%, transparent);
+  color: var(--hdr-ink);
+  background: color-mix(in srgb, var(--hdr-ink) 10%, transparent);
 }
 .viper-platform .platform-header .account-anchor > .avatar {
-  background: color-mix(in srgb, var(--on-rebate) 12%, var(--rebate));
-  color: var(--on-rebate);
-  border-color: var(--rebate-line);
+  background: color-mix(in srgb, var(--hdr-ink) 12%, var(--hdr-bg));
+  color: var(--hdr-ink);
+  border-color: var(--hdr-line);
 }
 /* ปุ่มเข้าสู่ระบบบนแถบหมึก: สีอำพันของเลขขอบฟิล์ม ตัวอักษรหมึก */
-.viper-platform .platform-header .btn.primary { background: var(--edge); color: #18181b; }
-.viper-platform .platform-header .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--edge) 85%, #fff); }
-.viper-platform :focus-visible { outline-color: var(--edge); }
+.viper-platform .platform-header .btn.primary { background: var(--action); color: var(--on-action); }
+.viper-platform .platform-header .btn.primary:hover:not(:disabled) { background: var(--action-hover); }
+.viper-platform :focus-visible { outline-color: var(--focus); }
+/* R18 แถบหัวมี focus ของตัวเอง (R19: แถบหัวสีแผง ใช้ --focus เหมือนส่วนอื่น) */
+.viper-platform .platform-header :focus-visible { outline-color: var(--focus); }
 
 /* ---- พื้นผิว: เส้น 1px แทนเงา มุม 4px ---- */
 .viper-platform .panel { border-radius: 4px; }
@@ -234,8 +236,8 @@
     z-index: 60;
     padding: 4px 12px 12px;
     gap: 0;
-    background: var(--rebate);
-    border-top: 1px solid var(--rebate-line);
+    background: var(--hdr-bg);
+    border-top: 1px solid var(--hdr-line);
   }
   .viper-platform .global-header.platform-header .global-nav.open a,
   .viper-platform .global-header.platform-header .global-nav.open button {
@@ -243,10 +245,10 @@
     padding: 0 10px;
     justify-content: flex-start;
     font-size: var(--text-md);
-    border-bottom: 1px solid var(--rebate-line);
+    border-bottom: 1px solid var(--hdr-line);
   }
   .viper-platform .global-header.platform-header .global-nav.open a.active,
-  .viper-platform .global-header.platform-header .global-nav.open button.active { box-shadow: inset 3px 0 0 var(--edge); }
+  .viper-platform .global-header.platform-header .global-nav.open button.active { box-shadow: inset 3px 0 0 var(--hdr-accent); }
 }
 @media (max-width: 420px) {
   .viper-platform .platform-header .header-brand-caption { display: none; }
@@ -382,7 +384,7 @@
 .viper-platform .overview-stat > span svg { color: var(--muted); }
 .viper-platform .overview-stat.linked { position: relative; display: block; color: var(--ink); text-decoration: none; transition: border-color .15s; }
 .viper-platform .overview-stat.linked:hover { border-color: var(--ink); }
-.viper-platform .overview-stat.linked:focus-visible { outline: 2px solid var(--edge); outline-offset: 2px; }
+.viper-platform .overview-stat.linked:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .viper-platform .overview-stat-go { position: absolute; top: 18px; right: 18px; color: var(--muted); }
 .viper-platform .overview-stat.linked:hover .overview-stat-go { color: var(--ink); }
 /* ผู้สอน: คอร์สเป็นแถบฟิล์ม งานส่งล่าสุดอยู่ข้าง */
@@ -400,3 +402,10 @@
 .viper-platform .btn.danger { color: var(--danger); border-color: var(--danger); }
 .viper-platform .btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 8%, transparent); }
 .viper-platform .nowrap { white-space: nowrap; }
+
+/* ---- R18: สีสถาบัน CDTI ---- */
+/* หัวข้อเป็นน้ำเงินเข้มแบบเว็บสถาบัน (หัวข้อบนแถบฟ้ากำหนดสีของตัวเองไว้แล้ว selector เฉพาะกว่า) */
+.viper-platform .page h1,
+.viper-platform .page h2 { color: var(--heading); }
+/* การ์ดบทถัดไป: เส้นเหลืองบนพื้นขาวมองแทบไม่เห็น ใช้ฟ้า */
+.viper-platform .continue-lesson { border-left-color: var(--blue); }

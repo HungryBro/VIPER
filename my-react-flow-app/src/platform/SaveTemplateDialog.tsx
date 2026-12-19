@@ -24,9 +24,9 @@ const TABS: Array<{ id: DialogTab; label: string }> = [
 ];
 
 const CHOICES: Array<{ value: Choice; label: string; hint: string; Icon: typeof Globe2 }> = [
-  { value: 'private', label: 'ส่วนตัว', hint: 'เห็นเฉพาะคุณ', Icon: LockKeyhole },
-  { value: 'public', label: 'สาธารณะ', hint: 'ทุกคนเห็นในหน้า Templates', Icon: Globe2 },
-  { value: 'official', label: 'ทางการ', hint: 'ผู้สอน / แอดมินเท่านั้น', Icon: ShieldCheck },
+  { value: 'private', label: 'Private', hint: 'เห็นเฉพาะคุณ', Icon: LockKeyhole },
+  { value: 'public', label: 'Public', hint: 'ทุกคนเห็นในหน้า Templates', Icon: Globe2 },
+  { value: 'official', label: 'Official', hint: 'ผู้สอน / แอดมินเท่านั้น', Icon: ShieldCheck },
 ];
 
 const StepTitle = ({ n, children }: { n: number; children: React.ReactNode }) => (
