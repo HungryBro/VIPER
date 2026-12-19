@@ -363,7 +363,13 @@
 .viper-platform .lesson-nav-links a { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font-weight: 600; text-decoration: none; }
 .viper-platform .lesson-nav-links a:hover { text-decoration: underline; }
 /* เฟรม Template ที่ไม่มีภาพปกเตี้ยลง ไม่ให้กล่องว่างดึงสายตาก่อนชื่อ */
-.viper-platform .template-card .template-preview.film { height: 128px; aspect-ratio: auto; padding: 14px 12px; }
+/* R19: ผู้ใช้สั่งให้ส่วนภาพของการ์ด Template สูงเท่ากันทุกใบ ทั้งที่มีภาพปกและไม่มี (16:9 เท่ากับภาพปก) */
+.viper-platform .template-card .template-preview.film { height: auto; aspect-ratio: 16 / 9; padding: 14px 12px; }
+/* R19: เจ้าของ ความคิดเห็น และปุ่ม ชิดล่างของการ์ดเท่ากันทุกใบ */
+.viper-platform .template-card { display: flex; flex-direction: column; }
+.viper-platform .template-card .template-preview { flex: none; }
+.viper-platform .page .template-card .template-body { flex: 1; display: flex; flex-direction: column; }
+.viper-platform .template-card .template-author { margin-top: auto; }
 .viper-platform .template-preview.film .template-frame-initials { font-size: 28px; }
 /* สวิตช์สิทธิ์ผู้สอน: กฎ min-height 44px ของปุ่มจอแคบ (Density.css) บีบสวิตช์เป็นวงรี */
 @media (max-width: 699px) {
