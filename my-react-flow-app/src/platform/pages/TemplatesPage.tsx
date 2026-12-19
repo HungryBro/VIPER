@@ -32,7 +32,7 @@ type Tab = 'official' | 'public' | 'mine';
 const TABS: Array<[Tab, string]> = [
   ['official', 'Official'],
   ['public', 'Public'],
-  ['mine', 'ของฉัน'],
+  ['mine', 'Private'],
 ];
 
 

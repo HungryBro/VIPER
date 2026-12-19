@@ -21,7 +21,8 @@
 }
 .viper-platform .global-header.platform-header::before { top: 3px; }
 .viper-platform .global-header.platform-header::after { bottom: 3px; }
-.viper-platform .platform-header .header-wordmark { color: var(--hdr-ink); }
+/* R19: ผู้ใช้สั่งให้โลโก้ VIPER เป็นสีฟ้าเดิมแบบ main (ตัวหนา 20px นับเป็นตัวใหญ่ 3:1) */
+.viper-platform .platform-header .header-wordmark { color: var(--blue); }
 .viper-platform .platform-header .header-brand-caption { border-left-color: var(--hdr-line); color: var(--hdr-ink); }
 .viper-platform .platform-header .header-brand-caption small { color: var(--hdr-muted); }
 .viper-platform .global-header.platform-header .global-nav button,
