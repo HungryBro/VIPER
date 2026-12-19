@@ -30,8 +30,8 @@ import { Button, Empty, Modal, cx, time } from '../ui';
 
 type Tab = 'official' | 'public' | 'mine';
 const TABS: Array<[Tab, string]> = [
-  ['official', 'Official'],
-  ['public', 'Public'],
+  ['official', 'ทางการ'],
+  ['public', 'สาธารณะ'],
   ['mine', 'ของฉัน'],
 ];
 
@@ -213,14 +213,14 @@ function EditDialog({
                   <input type="radio" name="visibility" checked={visibility === 'private'} onChange={() => setVisibility('private')} />
                   <LockKeyhole size={16} />
                   <span>
-                    <strong>Private</strong>
+                    <strong>ส่วนตัว</strong>
                   </span>
                 </label>
                 <label>
                   <input type="radio" name="visibility" checked={visibility === 'public'} onChange={() => setVisibility('public')} />
                   <Globe2 size={16} />
                   <span>
-                    <strong>Public</strong>
+                    <strong>สาธารณะ</strong>
                   </span>
                 </label>
               </fieldset>

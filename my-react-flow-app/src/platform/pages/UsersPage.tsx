@@ -94,7 +94,7 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
     <div className="page">
       <div className="page-heading">
         <div>
-          <h1>User Management</h1>
+          <h1>Users</h1>
           <p>จัดการบัญชี สิทธิ์ผู้สอน และสถานะของผู้ใช้</p>
         </div>
         <Badge>{users.length} ผู้ใช้</Badge>

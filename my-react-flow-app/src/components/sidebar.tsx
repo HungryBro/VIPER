@@ -52,6 +52,27 @@ const GROUP_PALETTE: Record<string, { fill: string; dark: string; light: string 
   'Quality Assessment': { fill: '#2563eb', dark: '#60a5fa', light: '#1d4ed8' },
   'Saver': { fill: '#4b5563', dark: '#9ca3af', light: '#374151' },
 };
+// redesign R6: ชื่อหมวดภาษาไทย ชื่อเดิมภาษาอังกฤษยังเป็นกุญแจของ GROUP_PALETTE และแสดงเป็นคำรอง
+const GROUP_LABEL_TH: Record<string, string> = {
+  'Input': 'นำเข้าภาพ',
+  'Enhancement': 'ปรับปรุงภาพ',
+  'Restoration': 'ฟื้นฟูภาพ',
+  'Segmentation': 'แบ่งส่วนภาพ',
+  'Feature Extraction': 'สกัดจุดเด่น',
+  'Matching': 'จับคู่จุดเด่น',
+  'Object Alignment': 'จัดแนวภาพ',
+  'Classification': 'จำแนกประเภท',
+  'Evaluation': 'ประเมินผล',
+  'Object Detection & XAI': 'ตรวจจับวัตถุและอธิบายผล',
+  'Quality Assessment': 'วัดคุณภาพภาพ',
+  'Saver': 'บันทึกผล',
+};
+const GroupName = ({ name }: { name: string }) => (
+  <span className="flex flex-col leading-tight">
+    <span>{GROUP_LABEL_TH[name] ?? name}</span>
+    {GROUP_LABEL_TH[name] && <span className="text-[12px] font-medium text-[var(--lab-muted)]">{name}</span>}
+  </span>
+);
 const FALLBACK_PALETTE = { fill: '#4b5563', dark: '#9ca3af', light: '#374151' };
 
 // --- Icons ---
@@ -352,8 +373,8 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
 
             {activeTab === 'nodes' && (
               <div className="mb-3.5 flex gap-[7px]">
-                <button type="button" onClick={expandAll} className="min-h-8 flex-1 touch-manipulation rounded-[5px] border border-[var(--lab-line)] bg-[var(--lab-subtle)] p-[7px] text-xs text-[var(--lab-muted)] hover:border-[var(--lab-blue)] hover:text-[var(--lab-ink)]">Open all</button>
-                <button type="button" onClick={collapseAll} className="min-h-8 flex-1 touch-manipulation rounded-[5px] border border-[var(--lab-line)] bg-[var(--lab-subtle)] p-[7px] text-xs text-[var(--lab-muted)] hover:border-[var(--lab-blue)] hover:text-[var(--lab-ink)]">Close all</button>
+                <button type="button" onClick={expandAll} className="min-h-8 flex-1 touch-manipulation rounded-[5px] border border-[var(--lab-line)] bg-[var(--lab-subtle)] p-[7px] text-xs text-[var(--lab-muted)] hover:border-[var(--lab-blue)] hover:text-[var(--lab-ink)]">เปิดทั้งหมด</button>
+                <button type="button" onClick={collapseAll} className="min-h-8 flex-1 touch-manipulation rounded-[5px] border border-[var(--lab-line)] bg-[var(--lab-subtle)] p-[7px] text-xs text-[var(--lab-muted)] hover:border-[var(--lab-blue)] hover:text-[var(--lab-ink)]">ปิดทั้งหมด</button>
               </div>
             )}
 
@@ -362,8 +383,8 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
                 const palette = GROUP_PALETTE[job.name] ?? FALLBACK_PALETTE;
                 return (
                   <div key={job.name} style={{ '--group-fill': palette.fill, '--group-dark': palette.dark, '--group-light': palette.light } as React.CSSProperties} className="mb-[9px] overflow-hidden rounded-md border border-[var(--lab-line)] bg-[var(--lab-subtle)]">
-                    <button type="button" aria-expanded={Boolean(isOpen)} className="flex min-h-10 w-full touch-manipulation items-center justify-between gap-2 px-[11px] py-[13px] text-left text-xs font-bold uppercase text-[var(--lab-ink)]" onClick={() => toggleNodeGroup(job.name)}>
-                      <span className="flex items-center gap-2"><span aria-hidden="true" className="lab-group-dot h-[7px] w-[7px] shrink-0 rounded-full" />{job.name}</span>
+                    <button type="button" aria-expanded={Boolean(isOpen)} className="flex min-h-10 w-full touch-manipulation items-center justify-between gap-2 px-[11px] py-[6px] text-left text-[13px] font-bold text-[var(--lab-ink)]" onClick={() => toggleNodeGroup(job.name)}>
+                      <span className="flex items-center gap-2"><span aria-hidden="true" className="lab-group-dot h-[7px] w-[7px] shrink-0 rounded-full" /><GroupName name={job.name} /></span>
                       <ChevronDown size={14} className={`text-[var(--lab-muted)] transition-transform duration-200 ${isOpen ? '' : '-rotate-90'}`} />
                     </button>
                     {isOpen && (
@@ -412,7 +433,7 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
                     <div key={job.name} className="rounded-lg overflow-hidden border border-gray-800/50 bg-gray-800/30 mb-2">
                       <button type="button" aria-expanded={Boolean(isOpen)} className={`flex min-h-11 w-full touch-manipulation items-center justify-between p-2.5 text-left transition-colors ${isOpen ? 'bg-gray-800 text-gray-200' : 'text-gray-400 hover:bg-gray-800'}`} onClick={() => toggleTemplateGroup(job.name)}>
                         <div className="flex items-center gap-2">
-                            <span className={`text-[12px] font-bold uppercase tracking-tight ${isOpen ? job.headerColor : ''}`}>{job.name}</span>
+                            <span className={`text-[13px] font-bold ${isOpen ? job.headerColor : ''}`}><GroupName name={job.name} /></span>
                         </div>
                         <svg className={`w-3 h-3 text-gray-500 transform transition-transform duration-200 ${isOpen ? 'rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
                       </button>
@@ -446,7 +467,7 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
           </div>
         ) : <div className="flex-1" />}
 
-        {!collapsed && <div className="border-t border-[var(--lab-line)] p-[11px] text-center text-xs uppercase tracking-[1px] text-[var(--lab-muted)]">All Nodes</div>}
+        {!collapsed && <div className="border-t border-[var(--lab-line)] p-[11px] text-center text-xs text-[var(--lab-muted)]">โหนดทั้งหมด</div>}
       </aside>
 
       {contextMenu.visible && (

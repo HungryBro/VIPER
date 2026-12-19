@@ -346,7 +346,7 @@ with sync_playwright() as p:
     ok("Minor unknown course status no crash (teach)", "retired" in pg.inner_text('main'))
     pg.goto(BASE+"/teach/c5"); pg.wait_for_timeout(900)
     warned = pg.locator('.course-status-panel').inner_text()
-    ok("T13 คอร์ส Published ที่ Lab ไม่ครบยังเผยแพร่อยู่และเตือนผู้สอน", "ไม่ผ่านเงื่อนไขแล้ว" in warned and "บท X: ยังไม่มีเฉลย" in warned and "Unpublish" in warned, warned)
+    ok("T13 คอร์ส Published ที่ Lab ไม่ครบยังเผยแพร่อยู่และเตือนผู้สอน", "ไม่ผ่านเงื่อนไขแล้ว" in warned and "บท X: ยังไม่มีเฉลย" in warned and "ยกเลิกเผยแพร่" in warned, warned)
     pg.goto(BASE+"/courses"); pg.wait_for_timeout(700)
     ok("Minor unknown status no crash (courses)", "Course c2" in pg.inner_text('main'))
     pg.goto(BASE+"/courses/c2"); pg.wait_for_timeout(700)
@@ -1078,7 +1078,7 @@ with sync_playwright() as p:
     dialogs = []
     pg.on("dialog", lambda dialog: (dialogs.append(dialog.message), dialog.dismiss()))
     pg.locator(".answer-preview-node").first.click(); pg.wait_for_timeout(150)
-    pg.get_by_text("กลับหน้าคอร์ส").click(); pg.wait_for_timeout(300)
+    pg.get_by_text("กลับไปที่คอร์ส").click(); pg.wait_for_timeout(300)
     ok("T4 ถามก่อนออกจากหน้าที่ยังไม่บันทึก", len(dialogs) == 1 and "ทิ้งการแก้ไข" in dialogs[0], str(dialogs))
     ok("T4 unsaved-changes guard no errors", not errs, str(errs[:2]))
 
@@ -1106,7 +1106,7 @@ with sync_playwright() as p:
     ok("T6 มี 5 โหนด (4 starter + YOLO Train) ตาม draft", pg.locator('.react-flow__node').count() == 5, str(pg.locator('.react-flow__node').count()))
 
     # คลังถูกกรองตาม allowed_node_types
-    pg.get_by_role("button", name="Open all").click(); pg.wait_for_timeout(200)
+    pg.get_by_role("button", name="เปิดทั้งหมด").click(); pg.wait_for_timeout(200)
     ok("T6 คลังมีเฉพาะชนิดที่อนุญาต", pg.locator('[aria-label="เพิ่ม FLANN Matcher ลง canvas"]').count() == 1 and pg.locator('[aria-label^="เพิ่ม SIFT"]').count() == 0 and pg.locator('[aria-label^="เพิ่ม Image"]').count() == 0)
 
     # โหนด locked: ลบไม่ได้ ตั้งค่าถูกปิด มีกุญแจ ไม่มีปุ่มอัปโหลด
@@ -1251,7 +1251,7 @@ with sync_playwright() as p:
     # Lab อิสระ: ไม่มีแผง คลังครบ
     pg, errs = page_for(user("user", True))
     pg.goto(BASE+"/lab"); pg.wait_for_timeout(900)
-    pg.get_by_role("button", name="Open all").click(); pg.wait_for_timeout(200)
+    pg.get_by_role("button", name="เปิดทั้งหมด").click(); pg.wait_for_timeout(200)
     ok("T6 Lab อิสระไม่มีแผงโจทย์", pg.locator('.lesson-lab-panel').count() == 0)
     ok("T6 Lab อิสระคลังครบ (มี SIFT และ FLANN)", pg.locator('[aria-label^="เพิ่ม SIFT"]').count() == 1 and pg.locator('[aria-label="เพิ่ม FLANN Matcher ลง canvas"]').count() == 1)
     ok("T6 Lab อิสระมีปุ่ม Template", pg.get_by_role("button", name="เก็บ Template").count() == 1)
@@ -1512,7 +1512,7 @@ with sync_playwright() as p:
                 pg.screenshot(path=f"{shots_dir}/lesson-{tag}.png")
             if width >= 1440:
                 # โหนด locked พร้อมกุญแจ และคลังที่จำกัด (ภาพประกอบ)
-                pg.get_by_role("button", name="Open all").click(); pg.wait_for_timeout(200)
+                pg.get_by_role("button", name="เปิดทั้งหมด").click(); pg.wait_for_timeout(200)
                 if shots_dir:
                     pg.screenshot(path=f"{shots_dir}/lesson-locked-library-{tag}.png")
             ok(f"T6 {tag} no errors", not errs, str(errs[:2]))
@@ -1906,7 +1906,7 @@ with sync_playwright() as p:
     rows = pg.locator('.teach-course-row')
     boxes = [rows.nth(i).locator('.validation-message') for i in range(4)]
     draft, published = boxes[0].inner_text(), boxes[1].inner_text()
-    ok("Q92 Draft มี blocker บอกว่ายัง Publish ไม่ได้ พร้อมจำนวนและข้อแรก", "ยัง Publish ไม่ได้ · 2 ข้อ" in draft and "ยังไม่มีเฉลย" in draft and "และอีก 1 ข้อ" in draft, draft)
+    ok("Q92 Draft มี blocker บอกว่ายัง Publish ไม่ได้ พร้อมจำนวนและข้อแรก", "ยังเผยแพร่ไม่ได้ · 2 ข้อ" in draft and "ยังไม่มีเฉลย" in draft and "และอีก 1 ข้อ" in draft, draft)
     ok("Q92 Published ไม่ผ่านเงื่อนไขมีคำเตือน", "ไม่ผ่านเงื่อนไข · 1 ข้อ" in published and "บท Y" in published and "และอีก" not in published, published)
     ok("Q92 คอร์สไม่มี blocker (ว่างหรือ undefined) ไม่มีกล่องเตือน", rows.count() == 4 and boxes[2].count() == 0 and boxes[3].count() == 0)
     pg.set_viewport_size({"width": 375, "height": 800}); pg.wait_for_timeout(300)

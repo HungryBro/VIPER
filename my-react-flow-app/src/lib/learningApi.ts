@@ -213,7 +213,7 @@ export async function setCourseStatus(courseId: string, status: CourseStatus): P
   if (response.status === 409) {
     const body = await response.clone().json().catch(() => null);
     if (body?.detail?.code === 'publish_blocked') {
-      throw new Error(`Publish ไม่ได้: ${body.detail.blockers.join(' · ')}`);
+      throw new Error(`เผยแพร่ไม่ได้: ${body.detail.blockers.join(' · ')}`);
     }
     throw new Error(COURSE_ERROR_OTHER);
   }

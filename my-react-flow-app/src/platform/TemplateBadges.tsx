@@ -8,7 +8,7 @@ export function VisibilityBadge({ kind }: { kind: TemplateKind }) {
   return (
     <Badge tone={kind === 'official' ? 'blue' : kind === 'public' ? 'teal' : 'amber'}>
       {kind === 'official' ? <ShieldCheck size={12} /> : kind === 'public' ? <Globe2 size={12} /> : <LockKeyhole size={12} />}{' '}
-      {kind === 'official' ? 'Official' : kind === 'public' ? 'Public' : 'Private'}
+      {kind === 'official' ? 'ทางการ' : kind === 'public' ? 'สาธารณะ' : 'ส่วนตัว'}
     </Badge>
   );
 }
