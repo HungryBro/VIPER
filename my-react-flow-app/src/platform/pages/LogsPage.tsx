@@ -198,7 +198,7 @@ function LogsTable() {
         </div>
         <Badge>
           <LockKeyhole size={13} />
-          Read only
+          อ่านอย่างเดียว
         </Badge>
       </div>
       <div className="filter-toolbar">

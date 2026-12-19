@@ -67,11 +67,15 @@ const GROUP_LABEL_TH: Record<string, string> = {
   'Quality Assessment': 'วัดคุณภาพภาพ',
   'Saver': 'บันทึกผล',
 };
+// ผู้ใช้สั่ง (20 ธ.ค.): หัวหมวดโหนดกลับเป็นชื่ออังกฤษอย่างเดียว ตั้งเป็น true เพื่อแสดงชื่อไทยพร้อมชื่ออังกฤษรองอีกครั้ง
+const SHOW_GROUP_LABEL_TH: boolean = false;
 const GroupName = ({ name }: { name: string }) => (
-  <span className="flex flex-col leading-tight">
-    <span>{GROUP_LABEL_TH[name] ?? name}</span>
-    {GROUP_LABEL_TH[name] && <span className="text-[12px] font-medium text-[var(--lab-muted)]">{name}</span>}
-  </span>
+  SHOW_GROUP_LABEL_TH ? (
+    <span className="flex flex-col leading-tight">
+      <span>{GROUP_LABEL_TH[name] ?? name}</span>
+      {GROUP_LABEL_TH[name] && <span className="text-[12px] font-medium text-[var(--lab-muted)]">{name}</span>}
+    </span>
+  ) : <span className="uppercase">{name}</span>
 );
 const FALLBACK_PALETTE = { fill: '#4b5563', dark: '#9ca3af', light: '#374151' };
 

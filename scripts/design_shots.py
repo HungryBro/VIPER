@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--out", required=True)
-ap.add_argument("--roles", default="guest,learner,teacher,admin,labempty")
+ap.add_argument("--roles", default="guest,learner,teacher,admin,labempty,lessonlab")
 ap.add_argument("--sizes", default="1440light,375dark", help="comma list of <width><light|dark>")
 ap.add_argument("--css", help="extra stylesheet injected after load (previews only)")
 ap.add_argument("--base", default="http://localhost:5173")
@@ -105,6 +105,23 @@ def make_handler(me):
             cid = int(path.split("/")[3])
             c = next((c for c in COURSES if c["id"] == cid), COURSES[0])
             return send({**c, "can_manage": bool(me and (me.get("can_teach") or me["role"] == "admin"))})
+        # R17: Lab ของบท 12 ฝั่งผู้เรียน (โจทย์ draft และผลตรวจที่ได้ 8/10)
+        if path == "/api/lessons/12/activity":
+            return send({"role": "learner", "lesson_id": 12, "version": 1, "hint_count": 2, "allowed_node_types": None,
+                         "instructions_md": "", "instructions_html": "<h2>โจทย์</h2><ol><li>วางโหนด Image Input แล้วเลือกภาพ coins</li><li>ต่อกับโหนด Otsu</li><li>กดรันแล้วส่งงาน</li></ol>",
+                         "starter_workflow": None, "epoch_limit": None, "max_score": 10, "score_bands": [],
+                         "criteria": [{"id": "c1", "kind": "structure", "metric": None, "weight": 40, "node_type": None},
+                                      {"id": "c2", "kind": "mask", "metric": "iou", "weight": 60, "node_type": "otsu"}]})
+        if path == "/api/lessons/12/draft":
+            wf = _OFFICIAL[4]["workflow"]
+            return send({"workflow": {"version": 1, "nodes": wf["nodes"], "edges": wf["edges"]}, "hints_opened": 0, "opened_hints": [],
+                         "activity_version": 1, "saved": True, "updated_at": "2026-12-19T08:00:00Z", "adjusted": False})
+        if path == "/api/lessons/12/submissions/mine":
+            return send({"best_submission_id": 7, "submissions": [{
+                "id": 7, "activity_version": 1, "status": "done", "queue_ahead_rounds": 0, "structure_pct": 100, "total_pct": 80,
+                "score": 8, "max_score": 10, "overridden": False, "failure_reason": None, "created_at": "2026-12-19T08:20:00Z",
+                "criteria": [{"id": "c1", "kind": "structure", "weight": 40, "pct": 100, "raw": None, "reason": None, "warning": None},
+                             {"id": "c2", "kind": "mask", "weight": 60, "pct": 66.7, "raw": 0.82, "reason": None, "warning": None}]}]})
         if path.startswith("/api/lessons/") and path.count("/") == 3:
             lid = int(path.split("/")[3])
             return send({"locked": False, "lesson": next((l for l in LESSONS if l["id"] == lid), LESSONS[1])})
@@ -198,6 +215,7 @@ PAGES = [
     ("teacher", TEACHER, ["/", "/teach", "/teach/1", "/submissions"]),
     ("admin", ADMIN, ["/", "/users", "/logs", "/admin/trash"]),
     ("labempty", LEARNER, ["/lab"]),
+    ("lessonlab", LEARNER, ["/lessons/12#lab"]),  # R17: เปิด Lab จากหน้าบท (กดปุ่ม "เปิด Lab ของบทนี้")
 ]
 
 with sync_playwright() as p:
@@ -218,16 +236,19 @@ with sync_playwright() as p:
             pg.on("pageerror", lambda e: errs.append(str(e)))
             pg.on("request", lambda r: ":8000" in r.url and backend.append(r.url))
             for path in paths:
-                pg.goto(BASE + path)
+                pg.goto(BASE + path.split("#")[0])
                 pg.wait_for_timeout(1500)
+                if path.endswith("#lab"):
+                    pg.get_by_role("button", name="เปิด Lab ของบทนี้").click()
+                    pg.wait_for_timeout(2500)
                 if CSS:
                     pg.add_style_tag(content=CSS)
                     pg.wait_for_timeout(1200)
-                name = f"{role}_{path.strip('/').replace('/', '-') or 'home'}_{w}{scheme}.png"
+                name = f"{role}_{path.strip('/').replace('/', '-').replace('#', '-') or 'home'}_{w}{scheme}.png"
                 if args.audit:
                     for line in pg.evaluate(AUDIT_JS):
                         print("LOW", name, line)
-                tall = w == 1440 and path != "/lab"
+                tall = w == 1440 and path != "/lab" and not path.endswith("#lab")
                 if tall:  # the platform scrolls inside its own container, so grow the viewport to the content
                     need = pg.evaluate("Math.max(...[...document.querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 4 && getComputedStyle(e).overflowY !== 'visible').map(e => e.scrollHeight - e.clientHeight), 0)")
                     pg.set_viewport_size({"width": w, "height": min(h + need, 4000)})

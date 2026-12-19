@@ -377,6 +377,9 @@ with sync_playwright() as p:
     pg.goto(BASE+"/lessons/l2"); pg.wait_for_timeout(700)
     lnav = pg.locator('.lesson-nav')
     ok("R17 หน้าบทบอกบทที่ 2 จาก 2 มีบทก่อน ไม่มีบทถัดไป", lnav.count() == 1 and "บทที่ 2 จาก 2" in lnav.inner_text() and (lnav.get_by_role("link", name="บทก่อน").get_attribute('href') or '').endswith('/lessons/l1') and lnav.get_by_role("link", name="บทถัดไป").count() == 0, lnav.inner_text() if lnav.count() else 'none')
+    # redesign R17: หน้า Courses เรียกงานที่ส่งเฉพาะเมื่อลงทะเบียนอย่างน้อยหนึ่งคอร์ส (c1, c2 ไม่ได้ลงทะเบียน)
+    pg.goto(BASE+"/courses"); pg.wait_for_timeout(700)
+    ok("R17 หน้า Courses ไม่เรียกงานที่ส่งเมื่อยังไม่ลงทะเบียนคอร์สใด", pg.evaluate("window.__summaryMineCalls || 0") == 0 and "ส่งแล้ว" not in pg.inner_text('main'), str(pg.evaluate("window.__summaryMineCalls || 0")))
     # redesign R14: จอ 375 เมนูหลักพับเป็นปุ่ม ไม่เลื่อนแนวนอน กดเปิดแล้วเห็นทุกเมนูรวม Lab ; จอกว้างไม่มีปุ่ม
     toggle = pg.locator('.nav-toggle')
     ok("R14 จอกว้างไม่แสดงปุ่มเมนู และเมนูครบ", not toggle.is_visible() and "Lab" in nav(pg), nav(pg))

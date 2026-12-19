@@ -371,6 +371,7 @@ export function LessonDocuments({ lessonId }: { lessonId: string }) {
   const lab = inGroup(assets, 'lab');
   // redesign R8: ภาพของบทแสดงเป็นภาพตัวอย่าง server ไม่ส่งไฟล์ที่ซ่อนให้ผู้เรียนอยู่แล้ว กรองซ้ำให้ผู้สอนเห็นเหมือนผู้เรียน
   const images = lab.filter((asset) => asset.kind === 'image' && !asset.hiddenFromLearners && asset.fileUrl);
+  const labRest = lab.filter((asset) => !images.includes(asset));
   return (
     <section className="panel lesson-reading lesson-documents">
       <h2>เอกสารประกอบ</h2>
@@ -392,12 +393,9 @@ export function LessonDocuments({ lessonId }: { lessonId: string }) {
           ))}
         </ul>
       )}
-      {lab.length > 0 && (
-        <>
-          <AssetList title={GROUPS.lab.title} assets={lab} />
-          <p className="muted small">ใช้ไฟล์เหล่านี้ได้ใน Lab ของบทนี้</p>
-        </>
-      )}
+      {/* R17: ภาพที่อยู่ในแถบภาพตัวอย่างแล้วไม่แสดงซ้ำในรายการ */}
+      {labRest.length > 0 && <AssetList title={GROUPS.lab.title} assets={labRest} />}
+      {lab.length > 0 && <p className="muted small">ใช้ไฟล์เหล่านี้ได้ใน Lab ของบทนี้</p>}
     </section>
   );
 }

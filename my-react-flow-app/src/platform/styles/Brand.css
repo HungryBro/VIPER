@@ -374,3 +374,29 @@
   .viper-platform .course-lesson-list .management-row > div:nth-child(2) { flex: 1 1 100%; min-width: 0; }
   .viper-platform .lesson-nav-links { margin-left: 0; }
 }
+.viper-platform .badge-warn-icon { color: var(--amber); }
+
+/* ---- R17: Dashboard ผู้สอนและผู้ดูแล ---- */
+/* ตัวเลขสรุปเป็นตัวเลขขอบฟิล์ม (Martian Mono, tabular) การ์ดที่มีปลายทางเป็นลิงก์ */
+.viper-platform .page .overview-stat > strong { font-family: var(--font-mono); font-weight: 600; font-variant-numeric: tabular-nums; }
+.viper-platform .overview-stat > span svg { color: var(--muted); }
+.viper-platform .overview-stat.linked { position: relative; display: block; color: var(--ink); text-decoration: none; transition: border-color .15s; }
+.viper-platform .overview-stat.linked:hover { border-color: var(--ink); }
+.viper-platform .overview-stat.linked:focus-visible { outline: 2px solid var(--edge); outline-offset: 2px; }
+.viper-platform .overview-stat-go { position: absolute; top: 18px; right: 18px; color: var(--muted); }
+.viper-platform .overview-stat.linked:hover .overview-stat-go { color: var(--ink); }
+/* ผู้สอน: คอร์สเป็นแถบฟิล์ม งานส่งล่าสุดอยู่ข้าง */
+.viper-platform .teach-dashboard-grid { grid-template-columns: minmax(0, 1fr) 380px; align-items: start; }
+.viper-platform .course-lesson-list .text-btn { color: var(--on-rebate); }
+.viper-platform .recent-submission-list { list-style: none; margin: 0; padding: 0; }
+.viper-platform .recent-submission-list li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.viper-platform .recent-submission-list li > div { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.viper-platform .recent-submission-list small { overflow-wrap: anywhere; }
+.viper-platform .recent-submission-score { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
+@media (max-width: 979px) {
+  .viper-platform .teach-dashboard-grid { grid-template-columns: minmax(0, 1fr); }
+}
+/* ปุ่มลบถาวร (Bin) เป็นสีแดงต่างจากกู้คืน ตาม DESIGN.md */
+.viper-platform .btn.danger { color: var(--danger); border-color: var(--danger); }
+.viper-platform .btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 8%, transparent); }
+.viper-platform .nowrap { white-space: nowrap; }

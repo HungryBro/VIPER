@@ -9,7 +9,7 @@
 // แบบฟอร์มให้คะแนนไม่เปิดใช้ (ว่างตามแผน) เพราะยังไม่มีระบบรับคะแนน
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronRight, FileText, MousePointer2, Play } from 'lucide-react';
+import { AlertTriangle, ChevronRight, FileText, MousePointer2, Play } from 'lucide-react';
 
 import { useAuth } from '../../auth/AuthContext';
 import { listGrades, listReviews, listSubmissionSummaries, listSubmissions } from '../../lib/learningApi';
@@ -427,7 +427,11 @@ function SubmissionTable({ teacher }: { teacher: boolean }) {
                   <td>{row.attempts}</td>
                   <td>{time(row.lastSubmittedAt)}</td>
                   <td>
-                    <Badge tone={STATUS[row.status][1]}>{STATUS[row.status][0]}</Badge>
+                    <Badge tone={STATUS[row.status][1]}>
+                      {/* R17: ตรวจไม่สำเร็จมีไอคอนอำพันเหมือนหน้าคอร์ส ไม่ใช่ชิปเทาเฉยๆ */}
+                      {row.status === 'failed' && <AlertTriangle size={13} aria-hidden="true" className="badge-warn-icon" />}
+                      {STATUS[row.status][0]}
+                    </Badge>
                   </td>
                 </tr>
               ))}

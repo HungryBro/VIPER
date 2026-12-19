@@ -81,7 +81,7 @@ function CourseStrip({ course }: { course: Course }) {
 }
 
 // หน้า Courses และหน้าแรกของผู้เยี่ยมชม (R13) ใช้การ์ดเดียวกัน
-export function CourseCard({ course }: { course: Course }) {
+export function CourseCard({ course, submitted }: { course: Course; submitted?: number }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const notify = useToast();
@@ -142,20 +142,29 @@ export function CourseCard({ course }: { course: Course }) {
       <p>{course.description}</p>
       <small className="muted">
         ผู้สอน: {course.ownerName || 'VIPER'} · {course.lessonCount} บทเรียน
+        {course.enrolled && submitted !== undefined && ` · ส่งแล้ว ${submitted} Lab`}
       </small>
+      {/* R17: ปุ่มเดียวต่อปลายทาง (เดิม ดูคอร์ส กับ เข้าเรียน ไปหน้าเดียวกัน) */}
       <div className="catalog-course-actions">
-        <Button kind="secondary" onClick={() => navigate(`/courses/${course.id}`)}>
-          <BookOpen size={15} />
-          ดูคอร์ส
-        </Button>
         {!course.enrolled && !course.canManage && course.status === 'published' ? (
-          <Button disabled={busy} onClick={() => void enroll()}>
-            ลงทะเบียน
-          </Button>
-        ) : (
+          <>
+            <Button kind="secondary" onClick={() => navigate(`/courses/${course.id}`)}>
+              <BookOpen size={15} />
+              ดูคอร์ส
+            </Button>
+            <Button disabled={busy} onClick={() => void enroll()}>
+              ลงทะเบียน
+            </Button>
+          </>
+        ) : course.enrolled ? (
           <Button onClick={() => navigate(`/courses/${course.id}`)}>
             <Play size={15} />
             เข้าเรียน
+          </Button>
+        ) : (
+          <Button kind="secondary" onClick={() => navigate(`/courses/${course.id}`)}>
+            <BookOpen size={15} />
+            ดูคอร์ส
           </Button>
         )}
       </div>
@@ -170,6 +179,24 @@ export default function CoursesPage() {
   const needle = query.trim().toLowerCase();
   // แสดงหน้าแรกของรายการ (data.next ใช้ต่อเมื่อมีการแบ่งหน้าด้วย cursor และปุ่มโหลดเพิ่ม)
   const courses = (data?.items ?? []).filter((course) => `${course.title} ${course.description} ${course.code}`.toLowerCase().includes(needle));
+  // R17: จำนวน Lab ที่ส่งแล้วต่อคอร์ส นับแบบเดียวกับหน้าคอร์ส (บทที่มีคะแนน) เรียกครั้งเดียว เฉพาะเมื่อลงทะเบียนอย่างน้อยหนึ่งคอร์ส
+  const anyEnrolled = (data?.items ?? []).some((course) => course.enrolled);
+  const [submitted, setSubmitted] = useState<Map<string, number> | null>(null);
+  useEffect(() => {
+    if (!anyEnrolled) return;
+    let live = true;
+    listSubmissionSummaries('mine')
+      .then((rows) => {
+        if (!live) return;
+        const counts = new Map<string, number>();
+        for (const row of rows) if (row.bestScore !== null) counts.set(row.courseId, (counts.get(row.courseId) ?? 0) + 1);
+        setSubmitted(counts);
+      })
+      .catch(() => live && setSubmitted(null));
+    return () => {
+      live = false;
+    };
+  }, [anyEnrolled]);
   return (
     <div className="page">
       <div className="page-heading">
@@ -188,7 +215,7 @@ export default function CoursesPage() {
       {loading && <p className="muted small" role="status">กำลังโหลด...</p>}
       <div className="course-catalog-grid">
         {courses.map((course) => (
-          <CourseCard key={course.id} course={course} />
+          <CourseCard key={course.id} course={course} submitted={submitted ? submitted.get(course.id) ?? 0 : undefined} />
         ))}
       </div>
       {!loading && !error && !courses.length && (

@@ -261,6 +261,8 @@ function TeachHome() {
 
 // ซ่อนเวลา/ระดับของบทตามข้อเสนออาจารย์ (ข้อมูลและ API ยังอยู่ครบ)
 const SHOW_LESSON_MINUTES_LEVEL = false;
+// R17: ข้อความแผนงาน "จะเพิ่มภายหลัง" ไม่ช่วยผู้สอนทำงาน ซ่อนไว้ ตั้งเป็น true เพื่อแสดงอีกครั้ง
+const SHOW_REMOVE_LEARNER_LATER_NOTE = false;
 const LESSON_LEVELS: LessonLevel[] = ['พื้นฐาน', 'ปานกลาง', 'ขั้นสูง'];
 
 function LessonEditor({ lesson, onSaved, onClose }: { lesson: Lesson; onSaved: () => void; onClose: () => void }) {
@@ -740,7 +742,7 @@ function EnrollmentSection({ courseId }: { courseId: string }) {
         </div>
       )}
       {data && !rows.length && <p className="muted small">ยังไม่มีผู้ลงทะเบียน</p>}
-      <p className="muted small">การนำผู้เรียนออกจากคอร์สจะเพิ่มภายหลัง</p>
+      {SHOW_REMOVE_LEARNER_LATER_NOTE && <p className="muted small">การนำผู้เรียนออกจากคอร์สจะเพิ่มภายหลัง</p>}
     </section>
   );
 }
