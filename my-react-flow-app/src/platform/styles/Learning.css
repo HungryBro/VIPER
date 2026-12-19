@@ -780,3 +780,81 @@
   color:var(--blue);
   text-decoration:underline
 }
+/* redesign R7: สถานะของแต่ละบทในหน้าคอร์ส มีไอคอนและข้อความเสมอ สีเป็นแค่ตัวช่วย */
+.viper-platform .lesson-progress {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  flex-shrink:0;
+  padding:4px 10px;
+  border:1px solid var(--line);
+  border-radius:4px;
+  font-size:var(--text-sm);
+  font-variant-numeric:tabular-nums;
+  color:var(--muted);
+  white-space:nowrap
+}
+.viper-platform .lesson-progress.passed {
+  color:var(--teal);
+  border-color:currentColor
+}
+.viper-platform .lesson-progress.pending {
+  color:var(--amber)
+}
+.viper-platform .lesson-progress.failed {
+  color:var(--danger)
+}
+@media (max-width:760px) {
+  .viper-platform .course-lesson-list .lesson-progress {
+    margin-left:55px
+  }
+}
+/* redesign R8: ภาพตัวอย่างของบทแบบแผ่น contact sheet และการ์ดโจทย์ที่มีปุ่มเปิด Lab เป็นจุดเด่น */
+.viper-platform .lesson-image-strip {
+  display:grid;
+  grid-template-columns:repeat(auto-fill, minmax(150px, 1fr));
+  gap:10px;
+  margin:12px 0 16px;
+  padding:0;
+  list-style:none
+}
+.viper-platform .lesson-image-strip figure {
+  margin:0;
+  border:1px solid var(--line);
+  border-radius:4px;
+  background:var(--subtle);
+  overflow:hidden
+}
+.viper-platform .lesson-image-strip img {
+  display:block;
+  width:100%;
+  aspect-ratio:4 / 3;
+  object-fit:cover;
+  background:var(--canvas)
+}
+.viper-platform .lesson-image-strip figcaption {
+  display:flex;
+  gap:8px;
+  align-items:baseline;
+  padding:6px 8px;
+  font-size:var(--text-sm);
+  color:var(--muted);
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap
+}
+.viper-platform .lesson-image-strip .frame-no {
+  font-family:var(--font-mono);
+  font-variant-numeric:tabular-nums;
+  color:var(--amber)
+}
+.viper-platform .lesson-lab-card .lesson-lab-action {
+  margin-top:16px;
+  padding-top:16px;
+  border-top:1px solid var(--line)
+}
+.viper-platform .lesson-lab-card .lesson-lab-action .btn {
+  min-height:48px;
+  padding-inline:22px;
+  font-size:var(--text-md)
+}

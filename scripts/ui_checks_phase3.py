@@ -26,6 +26,7 @@ export async function getCourse(id) {
   if (id === 'c2') return course('c2', 'retired');
   if (id === 'c3') return course('c3', 'published');
   if (id === 'c4') return course('c4', 'published', false);
+  if (id === 'c8') return { ...course('c8', 'published', false), enrolled: true };
   if (id === 'c5') return { ...course('c5', 'published'), publishBlockers: ['ต้องมีอย่างน้อย 1 บทที่มีงาน Lab ครบ', 'บท X: ยังไม่มีเฉลย'] };
   return null;
 }
@@ -43,6 +44,7 @@ const lesson = (id, title, courseId = 'c3') => ({
 export async function listLessons(courseId) {
   if (courseId === 'c3') return [lesson('l1', 'บทที่ 1'), lesson('l2', 'บทที่ 2')];
   if (courseId === 'c4') return [lesson('l5', 'บทที่ 5', 'c4')];
+  if (courseId === 'c8') return [lesson('l1', 'บทที่ 1', 'c8'), lesson('l2', 'บทที่ 2', 'c8')];
   return [];
 }
 export async function createLesson() { return null; }
@@ -280,6 +282,7 @@ export async function listReviews() { return page([{ submissionId: 's1', score: 
 export async function listGrades() { return page([]); }
 const summary = (scope, userId, userName, status, bestScore) => ({ courseId: 'c3', courseTitle: 'คอร์ส ' + scope, lessonId: 'l1', lessonTitle: 'บทที่ 1', userId, userName, bestScore, maxScore: 10, attempts: 2, lastSubmittedAt: '2026-12-04T08:00:00Z', status });
 export async function listSubmissionSummaries(scope) {
+  if (scope === 'mine') window.__summaryMineCalls = (window.__summaryMineCalls || 0) + 1;
   return scope === 'teaching' ? [summary(scope, '9', 'ผู้เรียน ก', 'done', 8), summary(scope, '10', 'ผู้เรียน ข', 'failed', null)] : [summary(scope, '4', 'U', 'queued', null)];
 }
 export async function listAnnouncements() { return page([]); }
@@ -364,6 +367,12 @@ with sync_playwright() as p:
     ok("learner My Submissions link -> side=mine, learner view, active", "side=mine" in pg.url and pg.locator('h1').first.inner_text()=="My Submissions" and active(pg)==["My Submissions"], pg.url+" "+str(active(pg)))
     pg.goto(BASE+"/submissions"); pg.wait_for_timeout(600)
     ok("learner plain /submissions still learner side + active", pg.locator('h1').first.inner_text()=="My Submissions" and active(pg)==["My Submissions"], str(active(pg)))
+    # redesign R7: ความคืบหน้าของบทโหลดเฉพาะคอร์สที่ลงทะเบียนแล้ว คอร์สที่ยังไม่ลงทะเบียนไม่เรียกงานที่ส่ง
+    pg.goto(BASE+"/courses/c4"); pg.wait_for_timeout(700)
+    ok("R7 คอร์สที่ยังไม่ลงทะเบียนไม่มีสถานะบทและไม่เรียกงานที่ส่ง", pg.locator('.lesson-progress').count() == 0 and pg.evaluate("window.__summaryMineCalls || 0") == 0, str(pg.evaluate("window.__summaryMineCalls || 0")))
+    pg.goto(BASE+"/courses/c8"); pg.wait_for_timeout(700)
+    badges = pg.locator('.lesson-progress')
+    ok("R7 คอร์สที่ลงทะเบียนแล้วมีสถานะทุกบท พร้อมไอคอนและข้อความ", badges.count() == 2 and pg.evaluate("window.__summaryMineCalls || 0") == 1 and all(t.strip() for t in badges.all_inner_texts()) and pg.locator('.lesson-progress svg').count() == 2, str(badges.all_inner_texts()))
     ok("learner no errors", not errs, str(errs[:2]))
 
     # T3b-2: "เฉลยใน Lab" บน /teach/:id, แท็บโหมดเฉลยใน /lab, และป้ายเฉลยในหน้า Templates "ของฉัน"
@@ -1174,6 +1183,11 @@ with sync_playwright() as p:
     text = result.inner_text()
     ok("T10a done แสดงรายเกณฑ์ % เหตุผล คำเตือน และคะแนนรวม", all(w in text for w in ("ภาพจัดตำแหน่งได้ตรงกับที่กำหนด", "84.9%", "คำเตือน: ปรับขนาดภาพ", "ไม่พบโหนดผลลัพธ์", "รวม 79% → คะแนน 8/10")), text)
     ok("T10a เกณฑ์น้ำหนัก 0 ไม่แสดง และแถบสีตามช่วง", result.locator('li').count() == 2 and [li.get_attribute("data-level") for li in result.locator('li').all()] == ["mid", "low"])
+    # redesign R10: ผลที่ตรวจสำเร็จบอกเกณฑ์ที่ได้น้อยสุดก่อน และมีปุ่มไปบทถัดไป (คอร์ส c3: l1 → l2)
+    focus = result.locator('.submission-scores-focus')
+    ok("R10 ตรวจสำเร็จบอกเกณฑ์ที่ควรแก้ก่อน (ได้ 0%)", focus.count() == 1 and "ควรแก้ก่อน" in focus.inner_text() and "0%" in focus.inner_text(), focus.inner_text() if focus.count() else text)
+    nxt = result.locator('.lesson-submit-next')
+    ok("R10 ตรวจสำเร็จมีปุ่มไปบทถัดไป", nxt.count() == 1 and (nxt.get_attribute('href') or '').endswith('/lessons/l2') and "บทที่ 2" in nxt.inner_text(), (nxt.get_attribute('href') or '') if nxt.count() else 'none')
     result.locator('summary').click(); pg.wait_for_timeout(200)
     ok("T10a ค่าดิบอยู่ใน ดูรายละเอียด", "∞" in result.locator('details').inner_text() and "PSNR (dB)" in result.locator('details').inner_text(), result.locator('details').inner_text())
     calls = pg.evaluate("window.__mineCalls"); pg.wait_for_timeout(3500)

@@ -118,6 +118,7 @@ def run():
         page.wait_for_timeout(300)
         check("phone: dragging a node moves the node, not the canvas", page.evaluate("document.querySelector('.react-flow__node').style.transform") != pos0)
         clear_canvas(page)
+        hint_empty = page.locator('.lab-empty-hint').count()
         open_library(page)
         n0 = node_count(page)
         bx, by = center(page, SIFT_BTN)
@@ -128,6 +129,8 @@ def run():
             return {inPane:r.left>=pane.left-1&&r.right<=pane.right+1&&r.top>=pane.top-1&&r.bottom<=pane.bottom+1,sidebarW:document.querySelector('.viper-sidebar').getBoundingClientRect().width,
             plus:[...document.querySelectorAll('.viper-sidebar button')].filter(b=>b.textContent.trim()==='+').length}})()""")
         check("phone: tapping a library button adds the node, drawer folds, no + button", node_count(page) == n0 + 1 and info["sidebarW"] < 80 and info["plus"] == 0 and info["inPane"], str(info))
+        # redesign R9: canvas ว่างมีคำแนะนำขั้นแรก และหายเมื่อมีโหนดแรก
+        check("phone: empty canvas shows the first-step hint, gone after the first node", hint_empty == 1 and page.locator('.lab-empty-hint').count() == 0, f"{hint_empty}")
         ctx.close()
 
         # ---- tablets ----

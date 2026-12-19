@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--out", required=True)
-ap.add_argument("--roles", default="guest,learner,teacher,admin")
+ap.add_argument("--roles", default="guest,learner,teacher,admin,labempty")
 ap.add_argument("--sizes", default="1440light,375dark", help="comma list of <width><light|dark>")
 ap.add_argument("--css", help="extra stylesheet injected after load (previews only)")
 ap.add_argument("--base", default="http://localhost:5173")
@@ -60,6 +60,25 @@ TEMPLATES = [tpl(31, "SIFT Feature Matching", "จับคู่จุดเด
              tpl(33, "Otsu Threshold", "แปลงภาพขาวดำอัตโนมัติ"), tpl(34, "YOLO Detect", "ตรวจจับวัตถุด้วยโมเดลที่ฝึกแล้ว"),
              tpl(35, "Pipeline ของห้อง IP101", "ตัวอย่างจากผู้สอน", official=False)]
 
+# synthetic sample images for lesson assets (R8): drawn here, never read from storage/ (real user files)
+def sample_png(seed):
+    import io
+    import numpy as np
+    from PIL import Image, ImageDraw
+    h, w = 240, 320
+    y, x = np.mgrid[0:h, 0:w]
+    base = (np.sin(x / (18 + seed * 6)) * np.cos(y / (22 + seed * 4)) * 60 + 120 + (x + y) * 0.15).clip(0, 255).astype("uint8")
+    img = Image.fromarray(base, "L").convert("RGB")
+    d = ImageDraw.Draw(img)
+    d.ellipse((60 + seed * 30, 50, 170 + seed * 30, 160), fill=(235, 235, 230))
+    d.rectangle((190 - seed * 20, 120, 280 - seed * 20, 210), fill=(40, 40, 45))
+    buf = io.BytesIO(); img.save(buf, "PNG"); return buf.getvalue()
+
+def asset(i, name, kind="image", hidden=False):
+    return {"id": i, "kind": kind, "name": name, "size": 48213, "content_type": "image/png" if kind == "image" else "application/pdf",
+            "url": None, "file_url": f"/api/lesson-assets/{i}/file", "source": "upload", "hidden_from_learners": hidden, "created_at": iso(4000)}
+ASSETS = [asset(51, "coins.png"), asset(52, "leaf.png"), asset(53, "cells.png"), asset(54, "ใบงาน บทที่ 2.pdf", "document")]
+
 def summary(cid, ctitle, lid, ltitle, uid, uname, best, status, m):
     return {"course_id": cid, "course_title": ctitle, "lesson_id": lid, "lesson_title": ltitle, "user_id": uid,
             "user_name": uname, "best_score": best, "max_score": 10, "attempts": 2, "last_submitted_at": iso(m), "status": status}
@@ -88,14 +107,17 @@ def make_handler(me):
         if path.startswith("/api/lessons/") and path.count("/") == 3:
             lid = int(path.split("/")[3])
             return send({"locked": False, "lesson": next((l for l in LESSONS if l["id"] == lid), LESSONS[1])})
+        if path.startswith("/api/lesson-assets/") and path.endswith("/file"):
+            return route.fulfill(status=200, content_type="image/png", body=sample_png(int(path.split("/")[3]) - 51))
         if path.endswith("/assets"):
-            return send([])
+            return send(ASSETS if "/lessons/12/" in path else [])
         if path == "/api/submissions":
             if "teaching" in request.url:
                 return send({"rows": [summary(1, "พื้นฐานการประมวลผลภาพ", 12, "แปลงภาพเป็นขาวดำด้วย Otsu", 21, "สมชาย ใจดี", 8, "done", 40),
                                       summary(1, "พื้นฐานการประมวลผลภาพ", 12, "แปลงภาพเป็นขาวดำด้วย Otsu", 24, "มานี มีนา", None, "failed", 90),
                                       summary(1, "พื้นฐานการประมวลผลภาพ", 13, "หาขอบภาพ", 25, "ปิติ พอใจ", None, "queued", 5)]})
-            return send({"rows": [summary(1, "พื้นฐานการประมวลผลภาพ", 12, "แปลงภาพเป็นขาวดำด้วย Otsu", 21, "สมชาย ใจดี", 8, "done", 40)]})
+            return send({"rows": [summary(1, "พื้นฐานการประมวลผลภาพ", 12, "แปลงภาพเป็นขาวดำด้วย Otsu", 21, "สมชาย ใจดี", 8, "done", 40),
+                                  summary(1, "พื้นฐานการประมวลผลภาพ", 13, "หาขอบภาพ", 21, "สมชาย ใจดี", None, "failed", 10)]})
         if path == "/api/templates/official":
             return send(TEMPLATES[:4])
         if path in ("/api/templates", "/api/templates/mine"):
@@ -129,8 +151,13 @@ LAB_TABS = [{"id": f"tab-{i}", "name": name, "viewport": {"x": 40, "y": 40, "zoo
             for i, (k, name) in enumerate([(6, "Homography"), (7, "YOLO")], 1)]
 
 
-def seed_lab(ctx, me):
-    if me:
+def seed_lab(ctx, me, role):
+    if role == "labempty":  # an empty /lab (R9 first-step hint): tabs belong to the user but hold no nodes
+        empty = [{"id": "tab-1", "name": "Workflow 1", "viewport": {"x": 0, "y": 0, "zoom": 1}, "nodes": [], "edges": []}]
+        ctx.add_init_script("try{localStorage.setItem('n2n_app_tabs'," + json.dumps(json.dumps(empty)) +
+                            ");localStorage.setItem('n2n_active_tab_id','tab-1');localStorage.setItem('n2n_tabs_owner'," +
+                            json.dumps(str(me["id"])) + ")}catch(e){}")
+    elif me:
         ctx.add_init_script("try{localStorage.setItem('n2n_app_tabs'," + json.dumps(json.dumps(LAB_TABS)) +
                             ");localStorage.setItem('n2n_active_tab_id','tab-1');localStorage.setItem('n2n_tabs_owner'," +
                             json.dumps(str(me["id"])) + ")}catch(e){}")
@@ -142,6 +169,7 @@ PAGES = [
     ("learner", LEARNER, ["/", "/courses", "/courses/1", "/lessons/12", "/submissions", "/profile", "/templates", "/lab"]),
     ("teacher", TEACHER, ["/", "/teach", "/teach/1", "/submissions"]),
     ("admin", ADMIN, ["/", "/users", "/logs", "/admin/trash"]),
+    ("labempty", LEARNER, ["/lab"]),
 ]
 
 with sync_playwright() as p:
@@ -154,7 +182,7 @@ with sync_playwright() as p:
             w = int(size[: -len(scheme)])
             h = 900 if w >= 1024 else (1024 if w >= 768 else 812)
             ctx = b.new_context(viewport={"width": w, "height": h}, color_scheme=scheme)
-            seed_lab(ctx, me)
+            seed_lab(ctx, me, role)
             pg = ctx.new_page()
             pg.route("**/api/**", make_handler(me))
             pg.route("**/static/**", lambda r, q: r.fulfill(status=404, body=""))
@@ -168,7 +196,14 @@ with sync_playwright() as p:
                     pg.add_style_tag(content=CSS)
                     pg.wait_for_timeout(1200)
                 name = f"{role}_{path.strip('/').replace('/', '-') or 'home'}_{w}{scheme}.png"
-                pg.screenshot(path=os.path.join(OUT, name), full_page=(w == 1440 and path != "/lab"))
+                tall = w == 1440 and path != "/lab"
+                if tall:  # the platform scrolls inside its own container, so grow the viewport to the content
+                    need = pg.evaluate("Math.max(...[...document.querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 4 && getComputedStyle(e).overflowY !== 'visible').map(e => e.scrollHeight - e.clientHeight), 0)")
+                    pg.set_viewport_size({"width": w, "height": min(h + need, 4000)})
+                    pg.wait_for_timeout(300)
+                pg.screenshot(path=os.path.join(OUT, name), full_page=tall)
+                if tall:
+                    pg.set_viewport_size({"width": w, "height": h})
             if errs:
                 print(role, w, "errors:", errs[:3])
             if backend:

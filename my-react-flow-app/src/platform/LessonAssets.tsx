@@ -369,11 +369,28 @@ export function LessonDocuments({ lessonId }: { lessonId: string }) {
   if (!assets.length) return null;
   const reading = inGroup(assets, 'reading');
   const lab = inGroup(assets, 'lab');
+  // redesign R8: ภาพของบทแสดงเป็นภาพตัวอย่าง server ไม่ส่งไฟล์ที่ซ่อนให้ผู้เรียนอยู่แล้ว กรองซ้ำให้ผู้สอนเห็นเหมือนผู้เรียน
+  const images = lab.filter((asset) => asset.kind === 'image' && !asset.hiddenFromLearners && asset.fileUrl);
   return (
     <section className="panel lesson-reading lesson-documents">
       <h2>เอกสารประกอบ</h2>
       {reading.length > 0 && (
         <AssetList title={GROUPS.reading.title} assets={reading} actions={(asset) => <ReaderLink asset={asset} />} />
+      )}
+      {images.length > 0 && (
+        <ul className="lesson-image-strip" aria-label="ภาพตัวอย่างของบทนี้">
+          {images.map((asset, index) => (
+            <li key={asset.id}>
+              <figure>
+                <img src={asset.fileUrl ?? ''} alt={asset.name} loading="lazy" />
+                <figcaption>
+                  <span className="frame-no">{String(index + 1).padStart(2, '0')}</span>
+                  {asset.name}
+                </figcaption>
+              </figure>
+            </li>
+          ))}
+        </ul>
       )}
       {lab.length > 0 && (
         <>

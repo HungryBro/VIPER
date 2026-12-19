@@ -1,13 +1,14 @@
 // ส่งงาน สถานะคิว ผลตรวจ และประวัติการส่งของผู้เรียน (T10a) อยู่ในแผงโจทย์ของ Lab
 // ไม่แสดงชื่อโหนด ค่าอ้างอิง หรือไฟล์เป้าหมาย: ข้อมูลมาจาก SubmissionView ซึ่งไม่มีสิ่งเหล่านั้น
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Send } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, Loader2, Send } from 'lucide-react';
 
-import { listMySubmissions, submitLesson } from '../lib/learningApi';
+import { listLessons, listMySubmissions, submitLesson } from '../lib/learningApi';
 import { learnerLabels } from './criteria';
 import SubmissionScores from './SubmissionScores';
 import UnconnectedDialog, { type UnconnectedNode } from './UnconnectedDialog';
-import type { LearnerCriterion, LessonSubmission, MySubmissions } from './types';
+import type { LearnerCriterion, Lesson, LessonSubmission, MySubmissions } from './types';
 
 export const POLL_MS = 3000;
 
@@ -23,6 +24,7 @@ function summary(item: LessonSubmission): string {
 
 export default function LessonSubmit({
   lessonId,
+  courseId,
   preview,
   blocked,
   criteria,
@@ -33,6 +35,8 @@ export default function LessonSubmit({
   active,
 }: {
   lessonId: string;
+  /** redesign R10: หาบทถัดไปหลังตรวจสำเร็จ */
+  courseId: string;
   preview: boolean;
   /** เหตุที่ยังส่งไม่ได้ ; ว่าง = ส่งได้ */
   blocked: string;
@@ -61,6 +65,21 @@ export default function LessonSubmit({
   const [round, setRound] = useState(0);
   const reload = useCallback(() => setRound((value) => value + 1), []);
   const waiting = data?.items.some(pending) ?? false;
+  // redesign R10: บทถัดไปในคอร์ส (รายการบทที่ผู้เรียนเห็นอยู่แล้ว) โหลดครั้งเดียวเมื่อมีผลตรวจที่ได้คะแนน
+  const [nextLesson, setNextLesson] = useState<Lesson | null>(null);
+  const scored = data?.items.some((item) => item.score !== null) ?? false;
+  useEffect(() => {
+    if (preview || !scored || !courseId) return;
+    let cancelled = false;
+    listLessons(courseId)
+      .then((lessons) => {
+        if (cancelled) return;
+        const index = lessons.findIndex((one) => one.id === lessonId);
+        setNextLesson(index >= 0 ? lessons[index + 1] ?? null : null);
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [courseId, lessonId, preview, scored]);
 
   useEffect(() => {
     if (preview || !active) return;
@@ -153,6 +172,7 @@ export default function LessonSubmit({
             </div>
           )}
           <SubmissionScores
+            focusWorst={!pending(shown) && shown.score !== null}
             structurePct={shown.structurePct}
             totalPct={shown.totalPct}
             score={shown.score}
@@ -165,6 +185,12 @@ export default function LessonSubmit({
               return { ...item, label: labels[index], metric: known(item.id)?.metric };
             })}
           />
+          {!pending(shown) && shown.score !== null && nextLesson && (
+            <Link className="lesson-submit-next" to={`/lessons/${nextLesson.id}`}>
+              บทถัดไป: {nextLesson.title}
+              <ArrowRight size={14} aria-hidden="true" />
+            </Link>
+          )}
         </section>
       )}
 

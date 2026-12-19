@@ -148,6 +148,7 @@ export default function LessonLabPanel({
           <LessonSubmit
             key={context.lessonId}
             lessonId={context.lessonId}
+            courseId={context.courseId}
             preview={isPreview}
             blocked={panel.staleDraft ? 'เลือกก่อนว่าจะเริ่มใหม่หรือทำต่อจากงานเดิม' : ''}
             criteria={panel.criteria ?? []}
