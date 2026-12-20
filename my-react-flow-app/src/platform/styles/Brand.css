@@ -416,3 +416,18 @@
 .viper-platform .page h2 { color: var(--heading); }
 /* การ์ดบทถัดไป: เส้นเหลืองบนพื้นขาวมองแทบไม่เห็น ใช้ฟ้า */
 .viper-platform .continue-lesson { border-left-color: var(--blue); }
+/* R19: ปุ่ม "เข้าเรียน" ของแถวคอร์สใน Dashboard ผู้เรียน ชิดขวาตรงกับปุ่มในการ์ดบทถัดไป (padding 20px + เส้น 1px ของการ์ด) */
+@media (min-width: 641px) {
+  .viper-platform .dashboard-primary .continue-lesson ~ .management-row { padding-right: 21px; }
+}
+/* R19: ปุ่มในการ์ดบทถัดไปกับปุ่ม "เข้าเรียน" ของแถวคอร์ส กว้างและสูงเท่ากัน */
+.viper-platform .dashboard-primary .continue-lesson > .btn,
+.viper-platform .dashboard-primary .continue-lesson ~ .management-row > .btn {
+  flex: none;
+  width: 80px; /* ผู้ใช้สั่ง 80px ทั้งสองปุ่ม */
+  min-width: 80px;
+  padding-left: 6px;
+  padding-right: 6px;
+  gap: 4px;
+  justify-content: center;
+}
