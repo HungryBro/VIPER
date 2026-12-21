@@ -1,0 +1,433 @@
+/* redesign R11 (20 ธ.ค. 2569): Contact Sheet ห้องมืด ทิศทางใน .impeccable/surfaces/my-react-flow-app-src-platform-layout-tsx.md
+   ไฟล์นี้ import หลังสุด จึงทับเฉพาะหน้าตา ไม่ย้ายตำแหน่งของแถบหัว เมนู หรือแผงเดิม
+   ห้ามใส่ letter-spacing หรือ Martian Mono ให้ข้อความไทย: mono ใช้กับตัวเลขและป้ายละตินเท่านั้น */
+
+/* ---- แถบหัว = ขอบฟิล์ม: พื้นหมึกเต็มความกว้าง รูหนามเตยจางบนล่าง ---- */
+.viper-platform .global-header.platform-header {
+  position: relative;
+  background: var(--hdr-bg);
+  border-bottom: 1px solid var(--hdr-line);
+  color: var(--hdr-ink);
+}
+.viper-platform .global-header.platform-header::before,
+.viper-platform .global-header.platform-header::after {
+  content: none; /* R19: ผู้ใช้สั่งเอาเส้นประ (รูหนามเตย) ของแถบหัวออก */
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 4px;
+  pointer-events: none;
+  background: repeating-linear-gradient(90deg, transparent 0 14px, color-mix(in srgb, var(--hdr-ink) 14%, transparent) 14px 24px);
+}
+.viper-platform .global-header.platform-header::before { top: 3px; }
+.viper-platform .global-header.platform-header::after { bottom: 3px; }
+/* R19: ผู้ใช้สั่งให้โลโก้ VIPER เป็นสีฟ้าเดิมแบบ main (ตัวหนา 20px นับเป็นตัวใหญ่ 3:1) */
+.viper-platform .platform-header .header-wordmark { color: var(--blue); }
+.viper-platform .platform-header .header-brand-caption { border-left-color: var(--hdr-line); color: var(--hdr-ink); }
+.viper-platform .platform-header .header-brand-caption small { color: var(--hdr-muted); }
+.viper-platform .global-header.platform-header .global-nav button,
+.viper-platform .global-header.platform-header .global-nav a {
+  color: var(--hdr-muted);
+  background: transparent;
+  border-radius: 0;
+}
+.viper-platform .global-header.platform-header .global-nav button:hover,
+.viper-platform .global-header.platform-header .global-nav a:hover { color: var(--hdr-ink); }
+.viper-platform .global-header.platform-header .global-nav button.active,
+.viper-platform .global-header.platform-header .global-nav a.active {
+  color: var(--hdr-ink);
+  background: transparent;
+  box-shadow: inset 0 -2px 0 var(--hdr-accent);
+}
+.viper-platform .platform-header .header-tools > .icon-btn,
+.viper-platform .platform-header .notification-anchor > .icon-btn {
+  color: var(--hdr-muted);
+  background: transparent;
+}
+.viper-platform .platform-header .header-tools > .icon-btn:hover,
+.viper-platform .platform-header .notification-anchor > .icon-btn:hover,
+.viper-platform .platform-header .notification-anchor > .icon-btn.active {
+  color: var(--hdr-ink);
+  background: color-mix(in srgb, var(--hdr-ink) 10%, transparent);
+}
+.viper-platform .platform-header .account-anchor > .avatar {
+  background: color-mix(in srgb, var(--hdr-ink) 12%, var(--hdr-bg));
+  color: var(--hdr-ink);
+  border-color: var(--hdr-line);
+}
+/* ปุ่มเข้าสู่ระบบบนแถบหมึก: สีอำพันของเลขขอบฟิล์ม ตัวอักษรหมึก */
+.viper-platform .platform-header .btn.primary { background: var(--action); color: var(--on-action); }
+.viper-platform .platform-header .btn.primary:hover:not(:disabled) { background: var(--action-hover); }
+.viper-platform :focus-visible { outline-color: var(--focus); }
+/* R18 แถบหัวมี focus ของตัวเอง (R19: แถบหัวสีแผง ใช้ --focus เหมือนส่วนอื่น) */
+.viper-platform .platform-header :focus-visible { outline-color: var(--focus); }
+
+/* ---- พื้นผิว: เส้น 1px แทนเงา มุม 4px ---- */
+.viper-platform .panel { border-radius: 4px; }
+.viper-platform .btn { border-radius: 4px; }
+.viper-platform .btn.secondary { background: transparent; border-color: var(--ink); color: var(--ink); }
+.viper-platform .btn.secondary:hover:not(:disabled) { background: var(--subtle); border-color: var(--ink); }
+.viper-platform .badge { border-radius: 2px; font-weight: 600; }
+.viper-platform table td, .viper-platform table th, .viper-platform time, .viper-platform .num { font-variant-numeric: tabular-nums; }
+/* ลิงก์ในเนื้อหาเป็นสีหมึกเหมือนตัวอักษร จึงขีดเส้นใต้ให้แยกออก */
+.viper-platform .lesson-reading a:not(.btn), .viper-platform .rich-content a:not(.btn) { text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---- signature: รายการบทในหน้าคอร์สเป็นแถบฟิล์ม เฟรมมีเลข 01, 02 สีอำพันบนขอบหมึก ---- */
+.viper-platform .course-lesson-list {
+  background: var(--rebate);
+  border-color: var(--rebate);
+  color: var(--on-rebate);
+  counter-reset: frame;
+}
+.viper-platform .course-lesson-list .section-title h2 { color: var(--on-rebate); }
+.viper-platform .course-lesson-list .section-title p,
+.viper-platform .course-lesson-list > .muted { color: var(--rebate-muted); }
+.viper-platform .course-lesson-list .management-row {
+  counter-increment: frame;
+  position: relative;
+  margin-top: 10px;
+  padding: 16px 18px 16px 74px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--panel);
+  color: var(--ink);
+}
+.viper-platform .course-lesson-list .management-row::before {
+  content: counter(frame, decimal-leading-zero);
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 56px;
+  display: grid;
+  place-items: center;
+  background: var(--rebate);
+  color: var(--edge);
+  font: 600 var(--text-md) var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.viper-platform .course-lesson-list .management-row .course-icon { background: var(--subtle); color: var(--ink); border-radius: 2px; }
+/* บทที่ส่งแล้ว: วงดินสอเขียนฟิล์มสีแดงรอบคะแนน ใช้ที่นี่ที่เดียว (สถานะอื่นยังมีไอคอนและข้อความ) */
+.viper-platform .course-lesson-list .lesson-progress.passed {
+  color: var(--mark);
+  border: 2px solid var(--mark);
+  border-radius: 48% 52% 46% 54% / 55% 45% 55% 45%;
+  padding: 4px 14px;
+  transform: rotate(-2deg);
+  font-weight: 600;
+}
+.viper-platform .course-lesson-list .lesson-progress.pending { border-color: var(--amber); }
+@media (max-width: 760px) {
+  .viper-platform .course-lesson-list .management-row { padding-left: 48px; }
+  .viper-platform .course-lesson-list .management-row::before { width: 36px; font-size: var(--text-sm); }
+  .viper-platform .course-lesson-list .lesson-progress { margin-left: 0; }
+}
+
+/* ---- R12: แถบฟิล์มบนการ์ดคอร์ส (ตกแต่ง aria-hidden) ---- */
+.viper-platform .course-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--rebate);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.viper-platform .course-strip-frames { display: flex; gap: 4px; min-width: 0; overflow: hidden; }
+.viper-platform .course-strip-frames span {
+  flex: 0 0 34px;
+  height: 24px;
+  display: grid;
+  place-items: end start;
+  padding: 0 0 1px 3px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--on-rebate) 16%, var(--rebate));
+  color: var(--edge);
+  font: 500 10px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- R13: ชื่อหน้าแรกผู้เยี่ยมชมที่จอแคบ ---- */
+@media (max-width: 640px) {
+  .viper-platform .guest-home .guest-title-rest {
+    display: block;
+    margin-top: 4px;
+    font-size: var(--text-lg);
+    font-weight: 500;
+    color: var(--muted);
+    letter-spacing: 0;
+  }
+  .viper-platform .guest-home .guest-title-dash { display: none; }
+}
+
+/* ---- R12 แบบ A: Template ไม่มีภาพปก = เฟรมฟิล์มว่าง (เลขเฟรมอำพัน ชื่อย่อละติน) ---- */
+.viper-platform .template-preview.film,
+.viper-platform .template-detail-visual.film {
+  position: relative;
+  align-items: stretch;
+  padding: 18px 14px;
+  background: var(--rebate);
+  border-color: var(--rebate);
+}
+.viper-platform .template-preview.film::before,
+.viper-platform .template-preview.film::after,
+.viper-platform .template-detail-visual.film::before,
+.viper-platform .template-detail-visual.film::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 5px;
+  pointer-events: none;
+  background: repeating-linear-gradient(90deg, transparent 0 12px, color-mix(in srgb, var(--on-rebate) 18%, transparent) 12px 22px);
+}
+.viper-platform .template-preview.film::before, .viper-platform .template-detail-visual.film::before { top: 6px; }
+.viper-platform .template-preview.film::after, .viper-platform .template-detail-visual.film::after { bottom: 6px; }
+.viper-platform .template-frame { display: flex; flex: 1; }
+.viper-platform .template-frame-inner {
+  position: relative;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--on-rebate) 9%, var(--rebate));
+  color: color-mix(in srgb, var(--on-rebate) 32%, var(--rebate));
+}
+.viper-platform .template-frame-edge {
+  position: absolute;
+  top: 4px;
+  left: 8px;
+  font: 600 11px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--edge);
+}
+.viper-platform .template-frame-edge.right { left: auto; right: 8px; font-weight: 400; color: var(--rebate-muted); }
+.viper-platform .template-frame-initials { font: 600 38px var(--font-mono); letter-spacing: 2px; }
+.viper-platform .template-preview.film:hover .template-frame-inner { color: color-mix(in srgb, var(--on-rebate) 55%, var(--rebate)); }
+
+/* ---- R14: จอแคบ เมนูหลักพับเป็นปุ่ม (แทนแถวเมนูที่เลื่อนแนวนอน) แถบหัวกลับเป็นแถวเดียว ---- */
+.viper-platform .nav-toggle { display: none; }
+@media (max-width: 699px) {
+  .viper-platform .global-header.platform-header,
+  .viper-platform .global-header.platform-header.guest-header {
+    height: 58px !important;
+    min-height: 58px !important;
+    padding: 0 12px !important;
+  }
+  .viper-platform .platform-header .header-tools { margin-left: auto; gap: 6px; }
+  .viper-platform .platform-header .nav-toggle {
+    display: inline-grid;
+    place-items: center;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    border-radius: 4px;
+  }
+  .viper-platform .global-header.platform-header .global-nav { display: none; }
+  .viper-platform .global-header.platform-header .global-nav.open {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    position: absolute;
+    top: 100%;
+    bottom: auto;
+    left: 0;
+    right: 0;
+    height: auto;
+    z-index: 60;
+    padding: 4px 12px 12px;
+    gap: 0;
+    background: var(--hdr-bg);
+    border-top: 1px solid var(--hdr-line);
+  }
+  .viper-platform .global-header.platform-header .global-nav.open a,
+  .viper-platform .global-header.platform-header .global-nav.open button {
+    height: 46px;
+    padding: 0 10px;
+    justify-content: flex-start;
+    font-size: var(--text-md);
+    border-bottom: 1px solid var(--hdr-line);
+  }
+  .viper-platform .global-header.platform-header .global-nav.open a.active,
+  .viper-platform .global-header.platform-header .global-nav.open button.active { box-shadow: inset 3px 0 0 var(--hdr-accent); }
+}
+@media (max-width: 420px) {
+  .viper-platform .platform-header .header-brand-caption { display: none; }
+}
+
+/* ---- R15a: ปุ่มในแถวบทของผู้สอนมีป้ายชื่อ ปุ่มลบแยกชิดขวา ---- */
+.viper-platform .row-actions .icon-btn.labeled {
+  width: auto;
+  min-width: 0;
+  padding: 0 10px;
+  gap: 6px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+.viper-platform .row-actions .icon-btn.labeled:hover:not(:disabled) { border-color: var(--ink); }
+.viper-platform .row-actions .icon-btn.row-action-delete { margin-left: auto; color: var(--danger); }
+.viper-platform .row-actions .icon-btn.row-action-delete:hover:not(:disabled) { border-color: var(--danger); }
+
+/* ---- R15: จอแคบ ตารางเป็นการ์ด (ป้ายช่องจาก useStackedTable) หัวตารางยังอยู่ให้โปรแกรมอ่านหน้าจอ
+   ช่องใช้ .page นำหน้าให้ชนะ .page .table-scroll td ใน Density.css ---- */
+@media (max-width: 699px) {
+  .viper-platform table.stack-table { min-width: 0; width: 100%; border: 0; }
+  .viper-platform table.stack-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .viper-platform table.stack-table tbody,
+  .viper-platform table.stack-table tr { display: block; width: 100%; }
+  .viper-platform table.stack-table tr {
+    margin: 0 0 10px;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--panel);
+  }
+  /* ป้ายอยู่คอลัมน์ซ้ายแบบ absolute เนื้อหาทั้งหมดของช่อง (หลายบรรทัดได้) อยู่ทางขวา */
+  .viper-platform .page table.stack-table td {
+    position: relative;
+    display: block;
+    width: 100%;
+    min-height: 36px;
+    padding: 7px 0 7px min(36%, 128px);
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .viper-platform .page table.stack-table td:last-child { border-bottom: 0; }
+  .viper-platform .page table.stack-table td::before {
+    content: attr(data-label);
+    position: absolute;
+    left: 0;
+    top: 7px;
+    width: calc(min(36%, 128px) - 10px);
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .viper-platform .page table.stack-table td[data-label=""],
+  .viper-platform .page table.stack-table td[colspan] { padding-left: 0; }
+  .viper-platform .page table.stack-table td > small { display: block; }
+  .viper-platform .page table.stack-table td[data-label=""]::before,
+  .viper-platform .page table.stack-table td[colspan]::before { content: none; }
+  .viper-platform .table-scroll:has(> table.stack-table) { overflow: visible; border: 0; background: transparent; padding: 0; }
+  .viper-platform table.stack-table select { max-width: 100%; }
+}
+
+/* ---- R17 polish (ผล critique ส่วน B) ---- */
+/* The Thai Spacing Rule: หัวเรื่องและป้ายที่เป็นไทยไม่มี letter-spacing (selector เท่ากับต้นทาง ไฟล์นี้มาทีหลังจึงชนะ) */
+.viper-platform h1,
+.viper-platform h2,
+.viper-platform h3,
+.viper-platform .page .page-heading h1,
+.viper-platform .login-story>h1,
+.viper-platform .login-card>h2,
+.viper-platform .login-story>.badge,
+.viper-platform .guest-welcome-card h2,
+.viper-platform .eyebrow { letter-spacing: 0; }
+/* ไอคอนบนพื้น --action: ธีมมืดพื้นเป็นสีอ่อน จึงใช้ --on-action แทนสีขาว */
+.viper-platform .login-story .brand-mark { color: var(--on-action); }
+/* ตัวเลขแจ้งเตือน: ขาวบน #d96763 ได้แค่ 3.46:1 ใช้แดงเข้มคงที่ทั้งสองธีม (6.3:1) */
+.viper-platform .notification-count,
+.viper-platform .unread-dot { background: #b42318; }
+@media (max-width: 979px) {
+  /* เดิม 7px อ่านไม่ออก ขั้นต่ำของแพลตฟอร์มคือ 12px */
+  .viper-platform .brand small { font-size: var(--text-xs); letter-spacing: .5px; }
+}
+
+/* ---- R17 polish (ผล critique ส่วน A) ---- */
+/* แถบตำแหน่งบทในหน้าบทเรียน */
+.viper-platform .lesson-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: -12px 0 16px;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.viper-platform .lesson-nav-position { color: var(--muted); font-weight: 600; }
+.viper-platform .lesson-nav-links { display: inline-flex; gap: 14px; margin-left: auto; }
+.viper-platform .lesson-nav-links a { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font-weight: 600; text-decoration: none; }
+.viper-platform .lesson-nav-links a:hover { text-decoration: underline; }
+/* เฟรม Template ที่ไม่มีภาพปกเตี้ยลง ไม่ให้กล่องว่างดึงสายตาก่อนชื่อ */
+/* R19: ผู้ใช้สั่งให้ส่วนภาพของการ์ด Template สูงเท่ากันทุกใบ ทั้งที่มีภาพปกและไม่มี (16:9 เท่ากับภาพปก) */
+.viper-platform .template-card .template-preview.film { height: auto; aspect-ratio: 16 / 9; padding: 14px 12px; }
+/* R19: เจ้าของ ความคิดเห็น และปุ่ม ชิดล่างของการ์ดเท่ากันทุกใบ */
+.viper-platform .template-card { display: flex; flex-direction: column; }
+.viper-platform .template-card .template-preview { flex: none; }
+.viper-platform .page .template-card .template-body { flex: 1; display: flex; flex-direction: column; }
+.viper-platform .template-card .template-author { margin-top: auto; }
+.viper-platform .template-preview.film .template-frame-initials { font-size: 28px; }
+/* สวิตช์สิทธิ์ผู้สอน: กฎ min-height 44px ของปุ่มจอแคบ (Density.css) บีบสวิตช์เป็นวงรี */
+@media (max-width: 699px) {
+  .viper-platform .page button.toggle-switch:not(.icon-btn) { min-height: 25px; height: 25px; }
+}
+/* จอ ≤ 480px: แถวบทในแถบฟิล์มให้ชื่อบทได้ความกว้างเต็ม สถานะและปุ่มลงบรรทัดถัดไป */
+@media (max-width: 480px) {
+  .viper-platform .course-lesson-list .management-row { flex-wrap: wrap; gap: 8px 10px; padding-right: 12px; }
+  .viper-platform .course-lesson-list .management-row .course-icon { display: none; }
+  .viper-platform .course-lesson-list .management-row > div:nth-child(2) { flex: 1 1 100%; min-width: 0; }
+  .viper-platform .lesson-nav-links { margin-left: 0; }
+}
+.viper-platform .badge-warn-icon { color: var(--amber); }
+
+/* ---- R17: Dashboard ผู้สอนและผู้ดูแล ---- */
+/* ตัวเลขสรุปเป็นตัวเลขขอบฟิล์ม (Martian Mono, tabular) การ์ดที่มีปลายทางเป็นลิงก์ */
+.viper-platform .page .overview-stat > strong { font-family: var(--font-mono); font-weight: 600; font-variant-numeric: tabular-nums; }
+.viper-platform .overview-stat > span svg { color: var(--muted); }
+.viper-platform .overview-stat.linked { position: relative; display: block; color: var(--ink); text-decoration: none; transition: border-color .15s; }
+.viper-platform .overview-stat.linked:hover { border-color: var(--ink); }
+.viper-platform .overview-stat.linked:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.viper-platform .overview-stat-go { position: absolute; top: 18px; right: 18px; color: var(--muted); }
+.viper-platform .overview-stat.linked:hover .overview-stat-go { color: var(--ink); }
+/* ผู้สอน: คอร์สเป็นแถบฟิล์ม งานส่งล่าสุดอยู่ข้าง */
+.viper-platform .teach-dashboard-grid { grid-template-columns: minmax(0, 1fr) 380px; align-items: start; }
+.viper-platform .course-lesson-list .text-btn { color: var(--on-rebate); }
+.viper-platform .recent-submission-list { list-style: none; margin: 0; padding: 0; }
+.viper-platform .recent-submission-list li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.viper-platform .recent-submission-list li > div { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.viper-platform .recent-submission-list small { overflow-wrap: anywhere; }
+.viper-platform .recent-submission-score { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
+@media (max-width: 979px) {
+  .viper-platform .teach-dashboard-grid { grid-template-columns: minmax(0, 1fr); }
+}
+/* ปุ่มลบถาวร (Bin) เป็นสีแดงต่างจากกู้คืน ตาม DESIGN.md */
+.viper-platform .btn.danger { color: var(--danger); border-color: var(--danger); }
+.viper-platform .btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 8%, transparent); }
+.viper-platform .nowrap { white-space: nowrap; }
+
+/* ---- R18: สีสถาบัน CDTI ---- */
+/* หัวข้อเป็นน้ำเงินเข้มแบบเว็บสถาบัน (หัวข้อบนแถบฟ้ากำหนดสีของตัวเองไว้แล้ว selector เฉพาะกว่า) */
+.viper-platform .page h1,
+.viper-platform .page h2 { color: var(--heading); }
+/* การ์ดบทถัดไป: เส้นเหลืองบนพื้นขาวมองแทบไม่เห็น ใช้ฟ้า */
+.viper-platform .continue-lesson { border-left-color: var(--blue); }
+/* R19: ปุ่ม "เข้าเรียน" ของแถวคอร์สใน Dashboard ผู้เรียน ชิดขวาตรงกับปุ่มในการ์ดบทถัดไป (padding 20px + เส้น 1px ของการ์ด) */
+@media (min-width: 641px) {
+  .viper-platform .dashboard-primary .continue-lesson ~ .management-row { padding-right: 21px; }
+}
+/* R19: ปุ่มในการ์ดบทถัดไปกับปุ่ม "เข้าเรียน" ของแถวคอร์ส กว้างและสูงเท่ากัน */
+.viper-platform .dashboard-primary .continue-lesson > .btn,
+.viper-platform .dashboard-primary .continue-lesson ~ .management-row > .btn {
+  flex: none;
+  width: 80px; /* ผู้ใช้สั่ง 80px ทั้งสองปุ่ม */
+  min-width: 80px;
+  padding-left: 6px;
+  padding-right: 6px;
+  gap: 4px;
+  justify-content: center;
+}

@@ -178,7 +178,7 @@ const UNetNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
 
       <div className="p-4 space-y-3">
         {displaySize && (
-          <div className="text-[10px] text-gray-400 font-semibold tracking-tight">
+          <div className="text-[11px] text-gray-400 font-semibold tracking-tight">
             Dimensions: {displaySize}
           </div>
         )}
@@ -197,7 +197,7 @@ const UNetNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
         <p className="text-sm text-gray-300 break-words leading-relaxed">{caption}</p>
         
         {params.model_path && (
-            <div className="text-[9px] text-gray-500 font-mono truncate px-1 border-t border-gray-700 pt-1 mt-1">
+            <div className="text-[10px] text-gray-500 font-mono truncate px-1 border-t border-gray-700 pt-1 mt-1">
                 Model: <span className="text-yellow-600">{params.model_path.split(/[/\\]/).pop()}</span>
             </div>
         )}
@@ -214,7 +214,7 @@ const UNetNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
         <div className="grid grid-cols-1 gap-5 text-xs text-gray-300">
           
           <div className="space-y-2">
-             <label className="uppercase font-bold text-gray-400 text-[10px] tracking-wider">Model Path (.pth)</label>
+             <label className="uppercase font-bold text-gray-400 text-[11px] tracking-wider">Model Path (.pth)</label>
              
              <label className={`flex items-center justify-center px-4 py-2 border border-gray-600 border-dashed rounded cursor-pointer hover:bg-gray-800 transition ${uploading ? 'opacity-50' : ''}`}>
                 <span className="text-yellow-500 font-bold">
@@ -226,16 +226,16 @@ const UNetNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
              <input 
                type="text" 
                placeholder="e.g., weights/unet_car.pth"
-               className="nodrag w-full bg-gray-900 border border-gray-700 rounded px-2 py-2 text-white font-mono text-[10px] outline-none"
+               className="nodrag w-full bg-gray-900 border border-gray-700 rounded px-2 py-2 text-white font-mono text-[11px] outline-none"
                value={form.model_path}
                onChange={(e) => setForm(s => ({ ...s, model_path: e.target.value }))}
              />
-             <p className="text-[9px] text-gray-500">* Uploaded files are handled automatically.</p>
+             <p className="text-[10px] text-gray-500">* Uploaded files are handled automatically.</p>
           </div>
 
           <div className="space-y-4">
             <div className="flex justify-between items-center">
-              <label className="uppercase font-bold text-gray-400 text-[10px] tracking-wider">Binary Threshold</label>
+              <label className="uppercase font-bold text-gray-400 text-[11px] tracking-wider">Binary Threshold</label>
               <input 
                 type="number" step="0.01" min="0" max="1.0"
                 className="nodrag w-16 bg-gray-900 border border-gray-700 rounded px-2 py-1 text-white font-mono text-right outline-none focus:border-yellow-500"

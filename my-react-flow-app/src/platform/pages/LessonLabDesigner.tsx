@@ -578,7 +578,7 @@ export default function LessonLabDesigner({ courseId, lessonId }: { courseId: st
     <div className="page">
       <Link className="back-link" to={`/teach/${courseId}`}>
         <ArrowLeft size={15} />
-        กลับหน้าคอร์ส
+        กลับไปที่คอร์ส
       </Link>
       <div className="page-heading">
         <div>

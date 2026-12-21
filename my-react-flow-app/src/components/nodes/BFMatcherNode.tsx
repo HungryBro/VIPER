@@ -178,11 +178,11 @@ const BFMatcherNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) =
 
       <div className="p-4 space-y-3">
         {respJson && (
-          <div className="grid grid-cols-2 gap-3 text-[11px]">
+          <div className="grid grid-cols-2 gap-3 text-[12px]">
             <div className={`rounded border p-2 transition-colors border-gray-600 bg-gray-800/50`}>
               <div className="text-gray-400 mb-1 truncate font-semibold border-b border-gray-700 pb-1">Input A</div>
               {metaA?.size || metaA?.kps ? (
-                <div className="text-gray-200 font-mono text-[10px]">
+                <div className="text-gray-200 font-mono text-[11px]">
                   <div>{metaA.size || '-'}</div><div className="text-green-300 mt-0.5">Kps: {metaA.kps || '-'}</div>
                 </div>
               ) : <div className="text-gray-500">-</div>}
@@ -191,7 +191,7 @@ const BFMatcherNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) =
             <div className={`rounded border p-2 transition-colors border-gray-600 bg-gray-800/50`}>
               <div className="text-gray-400 mb-1 truncate font-semibold border-b border-gray-700 pb-1">Input B</div>
               {metaB?.size || metaB?.kps ? (
-                <div className="text-gray-200 font-mono text-[10px]">
+                <div className="text-gray-200 font-mono text-[11px]">
                   <div>{metaB.size || '-'}</div><div className="text-green-300 mt-0.5">Kps: {metaB.kps || '-'}</div>
                 </div>
               ) : <div className="text-gray-500">-</div>}
@@ -215,7 +215,7 @@ const BFMatcherNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) =
       <Modal open={open} title="BFMatcher Settings" onClose={onClose}>
         <div className="grid grid-cols-2 gap-4 text-xs text-gray-300">
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Norm Type</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Norm Type</label>
             <select 
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-orange-500" 
               value={form.norm_type} 
@@ -230,7 +230,7 @@ const BFMatcherNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) =
           </div>
           
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Cross-check</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Cross-check</label>
             <select 
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-orange-500" 
               value={form.cross_check === undefined ? 'AUTO' : form.cross_check ? 'TRUE' : 'FALSE'} 
@@ -243,7 +243,7 @@ const BFMatcherNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) =
           </div>
 
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Lowe's ratio</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Lowe's ratio</label>
             <input 
               type="number" step="0.01" min={0.1} max={1} 
               className={`nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-orange-500 ${form.cross_check === true ? 'opacity-50 cursor-not-allowed' : ''}`}
@@ -260,7 +260,7 @@ const BFMatcherNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) =
           </div>
 
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">RANSAC (px)</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">RANSAC (px)</label>
             <input 
               type="number" step="0.1" min={0.1} 
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-orange-500" 
@@ -275,7 +275,7 @@ const BFMatcherNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) =
           </div>
 
           <div className="col-span-2">
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Draw Mode</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Draw Mode</label>
             <select 
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-orange-500" 
               value={form.draw_mode} 

@@ -3,7 +3,7 @@
 // สิทธิ์ปุ่มอยู่ที่ templateAccess.ts ฝั่ง server ตรวจซ้ำทุกครั้ง; การโหลดเข้า Lab เป็นงาน T13
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Clock3, Globe2, Library, LockKeyhole, MessageSquare, Pencil, Play, Plus, Save, Search, ShieldAlert, Trash2, Workflow } from 'lucide-react';
+import { Clock3, Globe2, Library, LockKeyhole, MessageSquare, Pencil, Play, Plus, Save, Search, ShieldAlert, Trash2 } from 'lucide-react';
 
 import { useAuth } from '../../auth/AuthContext';
 import { apiUrl } from '../../lib/http';
@@ -22,7 +22,7 @@ import {
 import '../styles/Templates.css';
 import { loginPathFor } from '../safeNext';
 import { canDeleteTemplate, canManageTemplate, canToggleComments, kindOf } from '../templateAccess';
-import { Avatar, VisibilityBadge } from '../TemplateBadges';
+import { Avatar, TemplateFrame, VisibilityBadge } from '../TemplateBadges';
 import TemplateDetail from '../TemplateDetail';
 import { useOpenInLab } from '../useOpenInLab';
 import { useToast } from '../toast';
@@ -32,7 +32,7 @@ type Tab = 'official' | 'public' | 'mine';
 const TABS: Array<[Tab, string]> = [
   ['official', 'Official'],
   ['public', 'Public'],
-  ['mine', 'ของฉัน'],
+  ['mine', 'Private'],
 ];
 
 
@@ -359,18 +359,18 @@ export default function TemplatesPage() {
       ) : (
         <>
           <div className="course-grid">
-            {items.map((template) => (
+            {items.map((template, index) => (
               <article key={template.id} className="template-card panel" data-template-id={template.id}>
                 <button
                   type="button"
-                  className="template-preview blue"
+                  className={template.cover_url ? 'template-preview blue' : 'template-preview film'}
                   onClick={() => setSelectedId(template.id)}
                   aria-label={`ดูรายละเอียด ${template.name}`}
                 >
                   {template.cover_url ? (
                     <img className="template-cover" src={apiUrl(template.cover_url)} alt="" />
                   ) : (
-                    <Workflow size={40} aria-hidden="true" />
+                    <TemplateFrame name={template.name} frame={index + 1} />
                   )}
                 </button>
                 <div className="template-body">

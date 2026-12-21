@@ -143,7 +143,7 @@ const SiftNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
       </div>
 
       <div className="p-4 space-y-3">
-        {displaySize && <div className="text-[10px] text-gray-400 font-semibold tracking-tight">Dimensions: {displaySize}</div>}
+        {displaySize && <div className="text-[11px] text-gray-400 font-semibold tracking-tight">Dimensions: {displaySize}</div>}
         {displayUrl && <img src={displayUrl} className="w-full rounded-lg border border-gray-700 shadow-md object-contain max-h-56" draggable={false} />}
         <p className="text-sm text-gray-300 break-words leading-relaxed">{caption}</p>
       </div>
@@ -159,18 +159,18 @@ const SiftNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
         <div className="grid grid-cols-2 gap-4 text-xs text-gray-300">
           
           <div className="col-span-2">
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">nFeatures</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">nFeatures</label>
             <input 
               type="number" min="0" step="10"
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-green-500" 
               value={form.nfeatures} 
               onChange={(e) => setForm((s: Params) => ({ ...s, nfeatures: Number(e.target.value) }))} 
             />
-            {form.nfeatures === 0 && <div className="text-[9px] text-amber-400 mt-1 italic">⚠ 0 = Unlimited</div>}
+            {form.nfeatures === 0 && <div className="text-[10px] text-amber-400 mt-1 italic">⚠ 0 = Unlimited</div>}
           </div>
 
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Octave Layers</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Octave Layers</label>
             <input 
               type="number" min="1"
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-green-500" 
@@ -181,7 +181,7 @@ const SiftNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
           </div>
 
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Sigma</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Sigma</label>
             <input 
               type="number" step="0.1" min="0.1"
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-green-500" 
@@ -192,7 +192,7 @@ const SiftNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
           </div>
 
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Contrast Th.</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Contrast Th.</label>
             <input 
               type="number" step="0.01" min="0.01"
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-green-500" 
@@ -203,7 +203,7 @@ const SiftNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
           </div>
 
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Edge Th.</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Edge Th.</label>
             <input 
               type="number" min="1"
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-green-500" 

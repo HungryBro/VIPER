@@ -40,7 +40,7 @@
   padding: 1px 6px;
   border: 1px solid currentColor;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .submission-scores summary {
   min-height: 32px;
@@ -54,4 +54,10 @@
   margin: 0 0 4px;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+/* redesign R10: เกณฑ์ที่ควรแก้ก่อน */
+.submission-scores-focus {
+  padding: 6px 8px;
+  border-left: 2px solid var(--lab-danger, var(--danger));
+  background: var(--lab-subtle, var(--subtle));
 }

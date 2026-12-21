@@ -200,11 +200,11 @@ const FLANNMatcherNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>
 
       <div className="p-4 space-y-3">
         {respJson && (
-          <div className="grid grid-cols-2 gap-3 text-[11px]">
+          <div className="grid grid-cols-2 gap-3 text-[12px]">
             <div className={`rounded border p-2 transition-colors border-gray-600 bg-gray-800/50`}>
               <div className="text-gray-400 mb-1 truncate font-semibold border-b border-gray-700 pb-1">Input A</div>
               {metaA?.size || metaA?.kps ? (
-                <div className="text-gray-200 font-mono text-[10px]">
+                <div className="text-gray-200 font-mono text-[11px]">
                   <div>{metaA.size || '-'}</div><div className="text-green-300 mt-0.5">Kps: {metaA.kps || '-'}</div>
                 </div>
               ) : <div className="text-gray-500">-</div>}
@@ -213,7 +213,7 @@ const FLANNMatcherNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>
             <div className={`rounded border p-2 transition-colors border-gray-600 bg-gray-800/50`}>
               <div className="text-gray-400 mb-1 truncate font-semibold border-b border-gray-700 pb-1">Input B</div>
               {metaB?.size || metaB?.kps ? (
-                <div className="text-gray-200 font-mono text-[10px]">
+                <div className="text-gray-200 font-mono text-[11px]">
                   <div>{metaB.size || '-'}</div><div className="text-green-300 mt-0.5">Kps: {metaB.kps || '-'}</div>
                 </div>
               ) : <div className="text-gray-500">-</div>}
@@ -248,7 +248,7 @@ const FLANNMatcherNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>
       <Modal open={open} title="FLANN Settings" onClose={onClose}>
         <div className="grid grid-cols-2 gap-4 text-xs text-gray-300 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Lowe's Ratio</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Lowe's Ratio</label>
             <input 
               type="number" step="0.01" min={0.1} max={1} 
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-orange-500" 
@@ -263,7 +263,7 @@ const FLANNMatcherNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>
             />
           </div>
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">RANSAC (px)</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">RANSAC (px)</label>
             <input 
               type="number" step="0.1" min={0.1} 
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-orange-500" 
@@ -277,14 +277,14 @@ const FLANNMatcherNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>
             />
           </div>
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Draw Mode</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Draw Mode</label>
             <select className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-orange-500" value={form.draw_mode} onChange={(e) => setForm(s => ({ ...s, draw_mode: e.target.value as FLANNParams['draw_mode'] }))}>
               <option value="good">Good matches</option><option value="inliers">Inliers only</option>
             </select>
           </div>
           
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Max Draw</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Max Draw</label>
             <input 
               type="number" min={0}
               placeholder="0 = All"
@@ -295,10 +295,10 @@ const FLANNMatcherNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>
           </div>
 
           <div className="col-span-2 border-t border-gray-700 pt-3 mt-1">
-            <div className="mb-2 text-gray-300 font-bold uppercase text-[10px] tracking-wider">Index params</div>
+            <div className="mb-2 text-gray-300 font-bold uppercase text-[11px] tracking-wider">Index params</div>
             <div className="grid grid-cols-2 gap-3">
               <label className="col-span-2">
-                <span className="block mb-1 text-[10px] text-gray-400">Algorithm</span>
+                <span className="block mb-1 text-[11px] text-gray-400">Algorithm</span>
                 <select className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-orange-500" value={form.index_params === 'AUTO' ? 'AUTO' : (typeof (form.index_params as any).algorithm === 'string' ? (form.index_params as any).algorithm.toUpperCase() : String((form.index_params as any).algorithm))} onChange={(e) => { const v = e.target.value; if (v === 'AUTO') { setForm(s => ({ ...s, index_params: 'AUTO' })); } else if (v === 'KDTREE' || v === 'KD_TREE') { setForm(s => ({ ...s, index_params: { algorithm: 'KDTREE', trees: 5 } })); } else if (v === 'LSH') { setForm(s => ({ ...s, index_params: { algorithm: 'LSH', table_number: 6, key_size: 12, multi_probe_level: 1 } })); } }}>
                   <option value="AUTO">AUTO</option><option value="KDTREE">KD-Tree (SIFT/SURF)</option><option value="LSH">LSH (ORB)</option>
                 </select>
@@ -306,7 +306,7 @@ const FLANNMatcherNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>
               
               {form.index_params !== 'AUTO' && (form.index_params as any).algorithm && String((form.index_params as any).algorithm).toUpperCase().includes('KD') && ( 
                  <label className="col-span-2">
-                   <span className="block mb-1 text-[10px] text-gray-400">Trees</span> 
+                   <span className="block mb-1 text-[11px] text-gray-400">Trees</span> 
                    <input type="number" min={1} className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-orange-500" value={(form.index_params as any).trees ?? 5} onChange={(e) => setForm(s => ({ ...s, index_params: { ...(s.index_params as any), algorithm: 'KDTREE', trees: Number(e.target.value) } }))} 
                    onBlur={(e) => { if (Number(e.target.value) < 1) setForm(s => ({ ...s, index_params: { ...(s.index_params as any), trees: 1 } })); }}
                    /> 
@@ -316,19 +316,19 @@ const FLANNMatcherNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>
               {form.index_params !== 'AUTO' && String((form.index_params as any).algorithm).toUpperCase() === 'LSH' && ( 
                 <> 
                   <label>
-                    <span className="block mb-1 text-[10px] text-gray-400">Tables</span> 
+                    <span className="block mb-1 text-[11px] text-gray-400">Tables</span> 
                     <input type="number" min={1} className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-orange-500" value={(form.index_params as any).table_number ?? 6} onChange={(e) => setForm(s => ({ ...s, index_params: { ...(s.index_params as any), algorithm: 'LSH', table_number: Number(e.target.value) } }))} 
                     onBlur={(e) => { if (Number(e.target.value) < 1) setForm(s => ({ ...s, index_params: { ...(s.index_params as any), table_number: 1 } })); }}
                     /> 
                   </label> 
                   <label>
-                    <span className="block mb-1 text-[10px] text-gray-400">Key Size</span> 
+                    <span className="block mb-1 text-[11px] text-gray-400">Key Size</span> 
                     <input type="number" min={1} className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-orange-500" value={(form.index_params as any).key_size ?? 12} onChange={(e) => setForm(s => ({ ...s, index_params: { ...(s.index_params as any), algorithm: 'LSH', key_size: Number(e.target.value) } }))} 
                     onBlur={(e) => { if (Number(e.target.value) < 1) setForm(s => ({ ...s, index_params: { ...(s.index_params as any), key_size: 1 } })); }}
                     /> 
                   </label> 
                   <label className="col-span-2">
-                    <span className="block mb-1 text-[10px] text-gray-400">Multi Probe</span> 
+                    <span className="block mb-1 text-[11px] text-gray-400">Multi Probe</span> 
                     <input type="number" min={0} className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-orange-500" value={(form.index_params as any).multi_probe_level ?? 1} onChange={(e) => setForm(s => ({ ...s, index_params: { ...(s.index_params as any), algorithm: 'LSH', multi_probe_level: Number(e.target.value) } }))} 
                     onBlur={(e) => { if (Number(e.target.value) < 0) setForm(s => ({ ...s, index_params: { ...(s.index_params as any), multi_probe_level: 0 } })); }}
                     /> 
@@ -338,17 +338,17 @@ const FLANNMatcherNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>
             </div>
           </div>
           <div className="col-span-2 border-t border-gray-700 pt-3 mt-1">
-            <div className="mb-2 text-gray-300 font-bold uppercase text-[10px] tracking-wider">Search params</div>
+            <div className="mb-2 text-gray-300 font-bold uppercase text-[11px] tracking-wider">Search params</div>
             <div className="grid grid-cols-2 gap-3">
               <label>
-                <span className="block mb-1 text-[10px] text-gray-400">Mode</span>
+                <span className="block mb-1 text-[11px] text-gray-400">Mode</span>
                 <select className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-orange-500" value={form.search_params === 'AUTO' ? 'AUTO' : 'CUSTOM'} onChange={(e) => { const v = e.target.value; setForm(s => ({ ...s, search_params: v === 'AUTO' ? 'AUTO' : { checks: 50 }, })); }}>
                   <option value="AUTO">AUTO</option><option value="CUSTOM">Custom</option>
                 </select>
               </label>
               {form.search_params !== 'AUTO' && ( 
                 <label> 
-                  <span className="block mb-1 text-[10px] text-gray-400">Checks</span>
+                  <span className="block mb-1 text-[11px] text-gray-400">Checks</span>
                   <input type="number" min={1} className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-orange-500" value={(form.search_params as any).checks ?? 50} onChange={(e) => setForm(s => ({ ...s, search_params: { checks: Number(e.target.value) } }))} 
                   onBlur={(e) => { if (Number(e.target.value) < 1) setForm(s => ({ ...s, search_params: { checks: 1 } })); }}
                   /> 

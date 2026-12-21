@@ -1,7 +1,7 @@
 // พรีวิวเฉลย (Q158, Q162): ตำแหน่งจาก Lab จริงห่างเกินไปสำหรับการ์ดพรีวิว จึงย่อทั้งภาพด้วยอัตราส่วนเดียว รูปร่างเดิม
 // ไฟล์นี้ไม่ import อะไร เพื่อให้ tests/compactPositions.test.cjs โหลดตรง ๆ ได้
 // ขนาดการ์ด .answer-preview-node ใน AnswerPreview.css (ui_checks_phase3.py วัดเทียบความสูงให้)
-export const PREVIEW_NODE = { width: 200, height: 87 };
+export const PREVIEW_NODE = { width: 200, height: 92 };
 const GAP = { x: 40, y: 24 };
 // 'layered' = จัดคอลัมน์ตามการไหล (Q158 ผู้ใช้เปลี่ยนเป็นแบบนี้) ; 'scaled' = ย่อตำแหน่งเดิมด้วยอัตราส่วนเดียว
 export const PREVIEW_LAYOUT: 'layered' | 'scaled' = 'layered';

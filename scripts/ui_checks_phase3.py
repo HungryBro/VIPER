@@ -26,6 +26,7 @@ export async function getCourse(id) {
   if (id === 'c2') return course('c2', 'retired');
   if (id === 'c3') return course('c3', 'published');
   if (id === 'c4') return course('c4', 'published', false);
+  if (id === 'c8') return { ...course('c8', 'published', false), enrolled: true };
   if (id === 'c5') return { ...course('c5', 'published'), publishBlockers: ['ต้องมีอย่างน้อย 1 บทที่มีงาน Lab ครบ', 'บท X: ยังไม่มีเฉลย'] };
   return null;
 }
@@ -43,6 +44,7 @@ const lesson = (id, title, courseId = 'c3') => ({
 export async function listLessons(courseId) {
   if (courseId === 'c3') return [lesson('l1', 'บทที่ 1'), lesson('l2', 'บทที่ 2')];
   if (courseId === 'c4') return [lesson('l5', 'บทที่ 5', 'c4')];
+  if (courseId === 'c8') return [lesson('l1', 'บทที่ 1', 'c8'), lesson('l2', 'บทที่ 2', 'c8')];
   return [];
 }
 export async function createLesson() { return null; }
@@ -280,6 +282,7 @@ export async function listReviews() { return page([{ submissionId: 's1', score: 
 export async function listGrades() { return page([]); }
 const summary = (scope, userId, userName, status, bestScore) => ({ courseId: 'c3', courseTitle: 'คอร์ส ' + scope, lessonId: 'l1', lessonTitle: 'บทที่ 1', userId, userName, bestScore, maxScore: 10, attempts: 2, lastSubmittedAt: '2026-12-04T08:00:00Z', status });
 export async function listSubmissionSummaries(scope) {
+  if (scope === 'mine') window.__summaryMineCalls = (window.__summaryMineCalls || 0) + 1;
   return scope === 'teaching' ? [summary(scope, '9', 'ผู้เรียน ก', 'done', 8), summary(scope, '10', 'ผู้เรียน ข', 'failed', null)] : [summary(scope, '4', 'U', 'queued', null)];
 }
 export async function listAnnouncements() { return page([]); }
@@ -346,7 +349,7 @@ with sync_playwright() as p:
     ok("Minor unknown course status no crash (teach)", "retired" in pg.inner_text('main'))
     pg.goto(BASE+"/teach/c5"); pg.wait_for_timeout(900)
     warned = pg.locator('.course-status-panel').inner_text()
-    ok("T13 คอร์ส Published ที่ Lab ไม่ครบยังเผยแพร่อยู่และเตือนผู้สอน", "ไม่ผ่านเงื่อนไขแล้ว" in warned and "บท X: ยังไม่มีเฉลย" in warned and "Unpublish" in warned, warned)
+    ok("T13 คอร์ส Published ที่ Lab ไม่ครบยังเผยแพร่อยู่และเตือนผู้สอน", "ไม่ผ่านเงื่อนไขแล้ว" in warned and "บท X: ยังไม่มีเฉลย" in warned and "ยกเลิกเผยแพร่" in warned, warned)
     pg.goto(BASE+"/courses"); pg.wait_for_timeout(700)
     ok("Minor unknown status no crash (courses)", "Course c2" in pg.inner_text('main'))
     pg.goto(BASE+"/courses/c2"); pg.wait_for_timeout(700)
@@ -364,6 +367,31 @@ with sync_playwright() as p:
     ok("learner My Submissions link -> side=mine, learner view, active", "side=mine" in pg.url and pg.locator('h1').first.inner_text()=="My Submissions" and active(pg)==["My Submissions"], pg.url+" "+str(active(pg)))
     pg.goto(BASE+"/submissions"); pg.wait_for_timeout(600)
     ok("learner plain /submissions still learner side + active", pg.locator('h1').first.inner_text()=="My Submissions" and active(pg)==["My Submissions"], str(active(pg)))
+    # redesign R7: ความคืบหน้าของบทโหลดเฉพาะคอร์สที่ลงทะเบียนแล้ว คอร์สที่ยังไม่ลงทะเบียนไม่เรียกงานที่ส่ง
+    pg.goto(BASE+"/courses/c4"); pg.wait_for_timeout(700)
+    ok("R7 คอร์สที่ยังไม่ลงทะเบียนไม่มีสถานะบทและไม่เรียกงานที่ส่ง", pg.locator('.lesson-progress').count() == 0 and pg.evaluate("window.__summaryMineCalls || 0") == 0, str(pg.evaluate("window.__summaryMineCalls || 0")))
+    pg.goto(BASE+"/courses/c8"); pg.wait_for_timeout(700)
+    badges = pg.locator('.lesson-progress')
+    ok("R7 คอร์สที่ลงทะเบียนแล้วมีสถานะทุกบท พร้อมไอคอนและข้อความ", badges.count() == 2 and pg.evaluate("window.__summaryMineCalls || 0") == 1 and all(t.strip() for t in badges.all_inner_texts()) and pg.locator('.lesson-progress svg').count() == 2, str(badges.all_inner_texts()))
+    # redesign R17: หน้าบทบอกตำแหน่งในคอร์สและมีลิงก์บทก่อน/ถัดไป (คอร์ส c3: l1, l2)
+    pg.goto(BASE+"/lessons/l2"); pg.wait_for_timeout(700)
+    lnav = pg.locator('.lesson-nav')
+    ok("R17 หน้าบทบอกบทที่ 2 จาก 2 มีบทก่อน ไม่มีบทถัดไป", lnav.count() == 1 and "บทที่ 2 จาก 2" in lnav.inner_text() and (lnav.get_by_role("link", name="บทก่อน").get_attribute('href') or '').endswith('/lessons/l1') and lnav.get_by_role("link", name="บทถัดไป").count() == 0, lnav.inner_text() if lnav.count() else 'none')
+    # redesign R17: หน้า Courses เรียกงานที่ส่งเฉพาะเมื่อลงทะเบียนอย่างน้อยหนึ่งคอร์ส (c1, c2 ไม่ได้ลงทะเบียน)
+    pg.goto(BASE+"/courses"); pg.wait_for_timeout(700)
+    ok("R17 หน้า Courses ไม่เรียกงานที่ส่งเมื่อยังไม่ลงทะเบียนคอร์สใด", pg.evaluate("window.__summaryMineCalls || 0") == 0 and "ส่งแล้ว" not in pg.inner_text('main'), str(pg.evaluate("window.__summaryMineCalls || 0")))
+    # redesign R14: จอ 375 เมนูหลักพับเป็นปุ่ม ไม่เลื่อนแนวนอน กดเปิดแล้วเห็นทุกเมนูรวม Lab ; จอกว้างไม่มีปุ่ม
+    toggle = pg.locator('.nav-toggle')
+    ok("R14 จอกว้างไม่แสดงปุ่มเมนู และเมนูครบ", not toggle.is_visible() and "Lab" in nav(pg), nav(pg))
+    pg.set_viewport_size({"width": 375, "height": 800}); pg.goto(BASE+"/"); pg.wait_for_timeout(600)
+    closed = (pg.locator('.global-nav').is_visible(), toggle.get_attribute("aria-expanded"), toggle.get_attribute("aria-label"))
+    toggle.focus(); pg.keyboard.press("Enter"); pg.wait_for_timeout(200)
+    lab_link = pg.locator('.global-nav').get_by_role("link", name="Lab")
+    overflow = pg.evaluate("document.documentElement.scrollWidth > window.innerWidth")
+    ok("R14 375: เมนูพับ เปิดด้วยคีย์บอร์ดได้ เห็น Lab ไม่ล้นแนวนอน", closed == (False, "false", "เปิดเมนูหลัก") and toggle.get_attribute("aria-expanded") == "true" and lab_link.is_visible() and not overflow, f"{closed} {overflow}")
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+    ok("R14 375: Escape ปิดเมนู", not pg.locator('.global-nav').is_visible() and toggle.get_attribute("aria-expanded") == "false")
+    pg.set_viewport_size({"width": 1280, "height": 720})
     ok("learner no errors", not errs, str(errs[:2]))
 
     # T3b-2: "เฉลยใน Lab" บน /teach/:id, แท็บโหมดเฉลยใน /lab, และป้ายเฉลยในหน้า Templates "ของฉัน"
@@ -412,7 +440,7 @@ with sync_playwright() as p:
     ]
     pg.route("**/api/templates/mine", lambda r, q: r.fulfill(json=mine))
     pg.goto(BASE+"/templates"); pg.wait_for_timeout(700)
-    pg.get_by_role("button", name="ของฉัน").click(); pg.wait_for_timeout(500)
+    pg.get_by_role("button", name="Private").click(); pg.wait_for_timeout(500)
     ok("T3b-2 ป้ายเฉลยมีคอร์ส/บท", "เฉลย · Course c3 / บทที่ 1" in pg.inner_text('main'))
     ok("T3b-2 ป้ายเฉลยบทถูกลบแล้ว", "เฉลย · บทถูกลบแล้ว" in pg.inner_text('main'))
     pg.locator('[aria-label="แก้ไข เฉลย A"]').click(); pg.wait_for_timeout(300)
@@ -436,7 +464,7 @@ with sync_playwright() as p:
     constant = int(_os_re.search(r"width: 200, height: (\d+)", open(_os_root + "/my-react-flow-app/src/platform/compactPositions.ts").read()).group(1))
     ok("Q162 ความสูงการ์ดพรีวิวไม่เกินค่าที่ใช้คิดอัตราย่อ", max(heights) <= constant <= max(heights) + 8, f"{heights} {constant}")
     placed = pg.locator('.answer-preview .react-flow__node').evaluate_all("els => els.map((e) => { const m = new DOMMatrix(getComputedStyle(e).transform); return [m.m41, m.m42]; })")
-    ok("Q158 พรีวิวจัดคอลัมน์ตามการไหล คอลัมน์สั้นอยู่กลาง", placed == [[0, 0], [0, 111], [240, 0], [240, 111], [480, 55.5], [720, 55.5]], str(placed))
+    ok("Q158 พรีวิวจัดคอลัมน์ตามการไหล คอลัมน์สั้นอยู่กลาง", placed == [[0, 0], [0, 116], [240, 0], [240, 116], [480, 58], [720, 58]], str(placed))
     node = pg.locator('.answer-preview-node').first
     ok("T4 โหนดเริ่มที่สถานะซ่อน", "ซ่อน" in node.inner_text())
     node.click(); pg.wait_for_timeout(150)
@@ -1078,7 +1106,7 @@ with sync_playwright() as p:
     dialogs = []
     pg.on("dialog", lambda dialog: (dialogs.append(dialog.message), dialog.dismiss()))
     pg.locator(".answer-preview-node").first.click(); pg.wait_for_timeout(150)
-    pg.get_by_text("กลับหน้าคอร์ส").click(); pg.wait_for_timeout(300)
+    pg.get_by_text("กลับไปที่คอร์ส").click(); pg.wait_for_timeout(300)
     ok("T4 ถามก่อนออกจากหน้าที่ยังไม่บันทึก", len(dialogs) == 1 and "ทิ้งการแก้ไข" in dialogs[0], str(dialogs))
     ok("T4 unsaved-changes guard no errors", not errs, str(errs[:2]))
 
@@ -1174,6 +1202,11 @@ with sync_playwright() as p:
     text = result.inner_text()
     ok("T10a done แสดงรายเกณฑ์ % เหตุผล คำเตือน และคะแนนรวม", all(w in text for w in ("ภาพจัดตำแหน่งได้ตรงกับที่กำหนด", "84.9%", "คำเตือน: ปรับขนาดภาพ", "ไม่พบโหนดผลลัพธ์", "รวม 79% → คะแนน 8/10")), text)
     ok("T10a เกณฑ์น้ำหนัก 0 ไม่แสดง และแถบสีตามช่วง", result.locator('li').count() == 2 and [li.get_attribute("data-level") for li in result.locator('li').all()] == ["mid", "low"])
+    # redesign R10: ผลที่ตรวจสำเร็จบอกเกณฑ์ที่ได้น้อยสุดก่อน และมีปุ่มไปบทถัดไป (คอร์ส c3: l1 → l2)
+    focus = result.locator('.submission-scores-focus')
+    ok("R10 ตรวจสำเร็จบอกเกณฑ์ที่ควรแก้ก่อน (ได้ 0%)", focus.count() == 1 and "ควรแก้ก่อน" in focus.inner_text() and "0%" in focus.inner_text(), focus.inner_text() if focus.count() else text)
+    nxt = result.locator('.lesson-submit-next')
+    ok("R10 ตรวจสำเร็จมีปุ่มไปบทถัดไป", nxt.count() == 1 and (nxt.get_attribute('href') or '').endswith('/lessons/l2') and "บทที่ 2" in nxt.inner_text(), (nxt.get_attribute('href') or '') if nxt.count() else 'none')
     result.locator('summary').click(); pg.wait_for_timeout(200)
     ok("T10a ค่าดิบอยู่ใน ดูรายละเอียด", "∞" in result.locator('details').inner_text() and "PSNR (dB)" in result.locator('details').inner_text(), result.locator('details').inner_text())
     calls = pg.evaluate("window.__mineCalls"); pg.wait_for_timeout(3500)
@@ -1906,7 +1939,7 @@ with sync_playwright() as p:
     rows = pg.locator('.teach-course-row')
     boxes = [rows.nth(i).locator('.validation-message') for i in range(4)]
     draft, published = boxes[0].inner_text(), boxes[1].inner_text()
-    ok("Q92 Draft มี blocker บอกว่ายัง Publish ไม่ได้ พร้อมจำนวนและข้อแรก", "ยัง Publish ไม่ได้ · 2 ข้อ" in draft and "ยังไม่มีเฉลย" in draft and "และอีก 1 ข้อ" in draft, draft)
+    ok("Q92 Draft มี blocker บอกว่ายัง Publish ไม่ได้ พร้อมจำนวนและข้อแรก", "ยังเผยแพร่ไม่ได้ · 2 ข้อ" in draft and "ยังไม่มีเฉลย" in draft and "และอีก 1 ข้อ" in draft, draft)
     ok("Q92 Published ไม่ผ่านเงื่อนไขมีคำเตือน", "ไม่ผ่านเงื่อนไข · 1 ข้อ" in published and "บท Y" in published and "และอีก" not in published, published)
     ok("Q92 คอร์สไม่มี blocker (ว่างหรือ undefined) ไม่มีกล่องเตือน", rows.count() == 4 and boxes[2].count() == 0 and boxes[3].count() == 0)
     pg.set_viewport_size({"width": 375, "height": 800}); pg.wait_for_timeout(300)

@@ -165,7 +165,7 @@ const CLAHENode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
       </div>
 
       <div className="p-4 space-y-3">
-        {displaySize && <div className="text-[10px] text-gray-400 font-semibold tracking-tight">Dimensions: {displaySize}</div>}
+        {displaySize && <div className="text-[11px] text-gray-400 font-semibold tracking-tight">Dimensions: {displaySize}</div>}
         {displayUrl && <img src={displayUrl} className="w-full rounded-lg border border-gray-700 shadow-md object-contain max-h-56" draggable={false} />}
         <p className="text-sm text-gray-300 break-words leading-relaxed">{caption}</p>
       </div>
@@ -181,7 +181,7 @@ const CLAHENode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
         <div className="space-y-4 text-xs text-gray-300">
           <div className="grid grid-cols-2 gap-4">
             <div className="col-span-2">
-              <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Clip Limit</label>
+              <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Clip Limit</label>
               <input 
                 type="number" step="0.1" min="0.1"
                 className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-indigo-500" 
@@ -194,7 +194,7 @@ const CLAHENode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
               />
             </div>
             <div>
-              <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Tile X</label>
+              <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Tile X</label>
               <input 
                 type="number" min="1"
                 className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-indigo-500" 
@@ -207,7 +207,7 @@ const CLAHENode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
               />
             </div>
             <div>
-              <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Tile Y</label>
+              <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Tile Y</label>
               <input 
                 type="number" min="1"
                 className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-indigo-500" 

@@ -2,9 +2,9 @@
 // route: /courses, /courses/:courseId, /lessons/:lessonId ข้อมูลทั้งหมดมาจาก src/lib/learningApi.ts เท่านั้น
 // คอร์ส บทเรียน และการลงทะเบียน/ยกเลิกมาจาก server แล้ว ส่วน Lab ของบทเรียนยังไม่มี
 // ปุ่ม "เปิด Lab ของบทนี้" จึงยังไม่เปิดใช้ แต่คงโครงไว้ให้รอบหน้าต่อได้
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, BookOpen, LockKeyhole, Pencil, Play } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Circle, Clock3, LockKeyhole, Pencil, Play } from 'lucide-react';
 
 import { useAuth } from '../../auth/AuthContext';
 import {
@@ -13,9 +13,10 @@ import {
   getLesson,
   listCourses,
   listLessons,
+  listSubmissionSummaries,
   unenrollCourse,
 } from '../../lib/learningApi';
-import { courseStatusBadge, type Course, type Lesson } from '../types';
+import { courseStatusBadge, type Course, type Lesson, type SubmissionSummary } from '../types';
 import { canTeach, isAdmin } from '../permissions';
 import { loginPathFor } from '../safeNext';
 import { errorText, useLoaded } from '../useLoaded';
@@ -64,7 +65,25 @@ export function CourseTabs({ active }: { active: 'courses' | 'teach' }) {
   );
 }
 
-function CourseCard({ course }: { course: Course }) {
+// redesign R12: แถบฟิล์มบนการ์ดคอร์ส เฟรมตามจำนวนบท (สูงสุด 8) รหัสคอร์สอยู่ใน Badge ใต้แถบแล้ว จากข้อมูลรายการคอร์สที่มีอยู่ ไม่เพิ่ม field ฝั่ง server
+const STRIP_FRAMES = 8;
+// R19: ผู้ใช้สั่งเอาแถบฟิล์มบนการ์ดคอร์สออก ตั้งเป็น true เพื่อแสดงอีกครั้ง
+const SHOW_COURSE_STRIP: boolean = false;
+function CourseStrip({ course }: { course: Course }) {
+  const frames = Math.min(Math.max(course.lessonCount, 1), STRIP_FRAMES);
+  return (
+    <div className="course-strip" aria-hidden="true">
+      <span className="course-strip-frames">
+        {Array.from({ length: frames }, (_, index) => (
+          <span key={index}>{String(index + 1).padStart(2, '0')}</span>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+// หน้า Courses และหน้าแรกของผู้เยี่ยมชม (R13) ใช้การ์ดเดียวกัน
+export function CourseCard({ course, submitted }: { course: Course; submitted?: number }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const notify = useToast();
@@ -85,6 +104,7 @@ function CourseCard({ course }: { course: Course }) {
   if (!user) {
     return (
       <article className="panel catalog-course">
+        {SHOW_COURSE_STRIP && <CourseStrip course={course} />}
         <div className="section-title">
           <Badge tone="blue">{course.code}</Badge>
         </div>
@@ -106,6 +126,7 @@ function CourseCard({ course }: { course: Course }) {
   const [statusLabel, tone] = courseStatusBadge(course.status);
   return (
     <article className="panel catalog-course">
+      {SHOW_COURSE_STRIP && <CourseStrip course={course} />}
       <div className="section-title">
         <Badge tone="blue">{course.code}</Badge>
         {course.enrolled ? (
@@ -123,20 +144,29 @@ function CourseCard({ course }: { course: Course }) {
       <p>{course.description}</p>
       <small className="muted">
         ผู้สอน: {course.ownerName || 'VIPER'} · {course.lessonCount} บทเรียน
+        {course.enrolled && submitted !== undefined && ` · ส่งแล้ว ${submitted} Lab`}
       </small>
+      {/* R17: ปุ่มเดียวต่อปลายทาง (เดิม ดูคอร์ส กับ เข้าเรียน ไปหน้าเดียวกัน) */}
       <div className="catalog-course-actions">
-        <Button kind="secondary" onClick={() => navigate(`/courses/${course.id}`)}>
-          <BookOpen size={15} />
-          ดูคอร์ส
-        </Button>
         {!course.enrolled && !course.canManage && course.status === 'published' ? (
-          <Button disabled={busy} onClick={() => void enroll()}>
-            ลงทะเบียน
-          </Button>
-        ) : (
+          <>
+            <Button kind="secondary" onClick={() => navigate(`/courses/${course.id}`)}>
+              <BookOpen size={15} />
+              ดูคอร์ส
+            </Button>
+            <Button disabled={busy} onClick={() => void enroll()}>
+              ลงทะเบียน
+            </Button>
+          </>
+        ) : course.enrolled ? (
           <Button onClick={() => navigate(`/courses/${course.id}`)}>
             <Play size={15} />
             เข้าเรียน
+          </Button>
+        ) : (
+          <Button kind="secondary" onClick={() => navigate(`/courses/${course.id}`)}>
+            <BookOpen size={15} />
+            ดูคอร์ส
           </Button>
         )}
       </div>
@@ -151,6 +181,24 @@ export default function CoursesPage() {
   const needle = query.trim().toLowerCase();
   // แสดงหน้าแรกของรายการ (data.next ใช้ต่อเมื่อมีการแบ่งหน้าด้วย cursor และปุ่มโหลดเพิ่ม)
   const courses = (data?.items ?? []).filter((course) => `${course.title} ${course.description} ${course.code}`.toLowerCase().includes(needle));
+  // R17: จำนวน Lab ที่ส่งแล้วต่อคอร์ส นับแบบเดียวกับหน้าคอร์ส (บทที่มีคะแนน) เรียกครั้งเดียว เฉพาะเมื่อลงทะเบียนอย่างน้อยหนึ่งคอร์ส
+  const anyEnrolled = (data?.items ?? []).some((course) => course.enrolled);
+  const [submitted, setSubmitted] = useState<Map<string, number> | null>(null);
+  useEffect(() => {
+    if (!anyEnrolled) return;
+    let live = true;
+    listSubmissionSummaries('mine')
+      .then((rows) => {
+        if (!live) return;
+        const counts = new Map<string, number>();
+        for (const row of rows) if (row.bestScore !== null) counts.set(row.courseId, (counts.get(row.courseId) ?? 0) + 1);
+        setSubmitted(counts);
+      })
+      .catch(() => live && setSubmitted(null));
+    return () => {
+      live = false;
+    };
+  }, [anyEnrolled]);
   return (
     <div className="page">
       <div className="page-heading">
@@ -169,7 +217,7 @@ export default function CoursesPage() {
       {loading && <p className="muted small" role="status">กำลังโหลด...</p>}
       <div className="course-catalog-grid">
         {courses.map((course) => (
-          <CourseCard key={course.id} course={course} />
+          <CourseCard key={course.id} course={course} submitted={submitted ? submitted.get(course.id) ?? 0 : undefined} />
         ))}
       </div>
       {!loading && !error && !courses.length && (
@@ -178,6 +226,29 @@ export default function CoursesPage() {
         </Empty>
       )}
     </div>
+  );
+}
+
+// ความคืบหน้าของบทใน /courses/:id (redesign R7) คิดจากงานที่ส่งของตัวเอง (GET /api/submissions?side=mine) ไม่เพิ่ม endpoint
+type LessonProgressState = 'read' | 'passed' | 'pending' | 'failed' | 'todo';
+function lessonProgress(lesson: Lesson, row: SubmissionSummary | undefined): { state: LessonProgressState; label: string } {
+  if (!lesson.activitySummary) return { state: 'read', label: 'บทอ่าน' };
+  if (!row) return { state: 'todo', label: 'ยังไม่เริ่ม' };
+  const best = row.bestScore === null ? null : `${row.bestScore}/${row.maxScore}`;
+  if (row.status === 'queued' || row.status === 'running') return { state: 'pending', label: best ? `รอตรวจ · ดีที่สุด ${best}` : 'รอตรวจ' };
+  if (best) return { state: 'passed', label: `ส่งแล้ว ${best}` };
+  return { state: 'failed', label: 'ตรวจไม่สำเร็จ · ส่งใหม่ได้' };
+}
+const PROGRESS_ICON = { read: BookOpen, passed: CheckCircle2, pending: Clock3, failed: AlertTriangle, todo: Circle } as const;
+
+function LessonProgressBadge({ lesson, row }: { lesson: Lesson; row: SubmissionSummary | undefined }) {
+  const { state, label } = lessonProgress(lesson, row);
+  const Icon = PROGRESS_ICON[state];
+  return (
+    <span className={cx('lesson-progress', state)}>
+      <Icon size={14} aria-hidden="true" />
+      {label}
+    </span>
   );
 }
 
@@ -191,6 +262,22 @@ function CourseView({ courseId }: { courseId: string }) {
   // ค่าหลังลงทะเบียน/ยกเลิก ใช้แทนค่าที่โหลดตอนแรก
   const [updated, setUpdated] = useState<Course | null>(null);
   const [reloadedLessons, setReloadedLessons] = useState<Lesson[] | null>(null);
+  // งานที่ส่งของผู้ลงทะเบียน: โหลดเฉพาะเมื่อลงทะเบียนแล้ว ผู้เยี่ยมชมและผู้ที่ยังไม่ลงทะเบียนไม่เรียก API นี้
+  const [progress, setProgress] = useState<Map<string, SubmissionSummary> | null>(null);
+  const enrolledNow = (updated ?? course.data)?.enrolled ?? false;
+  useEffect(() => {
+    if (!enrolledNow) {
+      setProgress(null);
+      return;
+    }
+    let live = true;
+    listSubmissionSummaries('mine')
+      .then((rows) => live && setProgress(new Map(rows.filter((row) => row.courseId === courseId).map((row) => [row.lessonId, row]))))
+      .catch(() => live && setProgress(null));
+    return () => {
+      live = false;
+    };
+  }, [enrolledNow, courseId]);
   // โหลดบท (เนื้อหาล็อก/ปลดล็อกตามสิทธิ์) แล้วเปลี่ยนคอร์สกับรายการบทพร้อมกัน
   const show = async (next: Course) => {
     const nextLessons = await listLessons(courseId).catch(() => null);
@@ -251,6 +338,8 @@ function CourseView({ courseId }: { courseId: string }) {
     );
   }
   const canRead = found.enrolled || found.canManage;
+  const labCount = lessonList.filter((lesson) => lesson.activitySummary).length;
+  const submittedCount = progress ? lessonList.filter((lesson) => lesson.activitySummary && progress.get(lesson.id)?.bestScore != null).length : 0;
   const [statusLabel, tone] = courseStatusBadge(found.status);
   return (
     <div className="page">
@@ -298,6 +387,7 @@ function CourseView({ courseId }: { courseId: string }) {
             <h2>บทเรียนในคอร์ส</h2>
             <p>
               {lessonList.length} บทเรียน · ผู้สอน {found.ownerName || 'VIPER'}
+              {progress && labCount > 0 && ` · ส่งแล้ว ${submittedCount} จาก ${labCount} Lab`}
             </p>
           </div>
         </div>
@@ -313,6 +403,7 @@ function CourseView({ courseId }: { courseId: string }) {
                 {SHOW_LESSON_MINUTES_LEVEL && ` · ${lesson.minutes} นาที · ${lesson.level}`}
               </p>
             </div>
+            {progress && <LessonProgressBadge lesson={lesson} row={progress.get(lesson.id)} />}
             {canRead ? (
               <Link className="btn secondary" to={`/lessons/${lesson.id}`}>
                 เปิดบทเรียน
@@ -336,7 +427,44 @@ export function CourseRoute() {
 }
 
 // ปุ่มเปิด Lab ของบท (T6): เปิดได้เมื่อบทมี activity (server ส่งสรุปให้เฉพาะผู้ที่อ่านบทได้ คือผู้ลงทะเบียน active หรือผู้จัดการ)
-function LessonLabEntry({ lessonId, lessonTitle, courseId, hasLab }: { lessonId: string; lessonTitle: string; courseId: string; hasLab: boolean }) {
+// redesign R17: หน้าบทบอกตำแหน่งในคอร์ส สถานะของตัวเอง และลิงก์บทก่อน/ถัดไป (หน้าบทเปิดได้เฉพาะผู้ลงทะเบียนและผู้จัดการ)
+function LessonNav({ lesson }: { lesson: Lesson }) {
+  const loaded = useLoaded(
+    () => Promise.all([listLessons(lesson.courseId), listSubmissionSummaries('mine').catch(() => [] as SubmissionSummary[])]),
+    'โหลดตำแหน่งบทไม่สำเร็จ',
+  );
+  if (!loaded.data) return null;
+  const [lessons, rows] = loaded.data;
+  const index = lessons.findIndex((one) => one.id === lesson.id);
+  if (index < 0) return null;
+  const prev = lessons[index - 1];
+  const next = lessons[index + 1];
+  return (
+    <nav className="lesson-nav" aria-label="ตำแหน่งบทในคอร์ส">
+      <span className="lesson-nav-position">
+        บทที่ {index + 1} จาก {lessons.length}
+      </span>
+      <LessonProgressBadge lesson={lesson} row={rows.find((row) => row.courseId === lesson.courseId && row.lessonId === lesson.id)} />
+      <span className="lesson-nav-links">
+        {prev && (
+          <Link to={`/lessons/${prev.id}`}>
+            <ArrowLeft size={14} aria-hidden="true" />
+            บทก่อน
+          </Link>
+        )}
+        {next && (
+          <Link to={`/lessons/${next.id}`}>
+            บทถัดไป
+            <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+        )}
+      </span>
+    </nav>
+  );
+}
+
+// redesign R8: โจทย์กับปุ่มเปิด Lab อยู่ในการ์ดเดียว ปุ่มเป็นจุดเด่นของหน้า
+function LessonLabEntry({ lessonId, lessonTitle, courseId, hasLab, activity }: { lessonId: string; lessonTitle: string; courseId: string; hasLab: boolean; activity: Lesson['activity'] }) {
   const navigate = useNavigate();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -351,9 +479,15 @@ function LessonLabEntry({ lessonId, lessonTitle, courseId, hasLab }: { lessonId:
     }
   };
   return (
-    <section className="panel lesson-reading">
-      <Badge tone="blue">Lab ของบทนี้</Badge>
-      <div className="course-heading-actions">
+    <section className="panel lesson-reading lesson-lab-card">
+      <Badge tone="blue">{activity ? 'Lab ของบทนี้ · ทดลองและส่งงาน' : 'Lab ของบทนี้'}</Badge>
+      {activity && (
+        <>
+          <h2>{activity.title || 'โจทย์ของบทนี้'}</h2>
+          <RichContent md={activity.instructions} />
+        </>
+      )}
+      <div className="course-heading-actions lesson-lab-action">
         <Button disabled={!hasLab || busy} title={hasLab ? undefined : NO_LESSON_LAB} onClick={() => void open()}>
           <Play size={16} />
           {busy ? 'กำลังเปิด…' : 'เปิด Lab ของบทนี้'}
@@ -418,21 +552,16 @@ function LessonView({ lessonId }: { lessonId: string }) {
               <p>{found.subtitle}</p>
             </div>
           </div>
+          <LessonNav lesson={found} />
           <section className="panel lesson-reading">
             <Badge tone="blue">
               เนื้อหาบทเรียน{SHOW_LESSON_MINUTES_LEVEL && ` · ${found.minutes} นาที · ${found.level}`}
             </Badge>
             <RichContent html={found.contentHtml} md={found.contentMd} empty={<p className="muted">ผู้สอนยังไม่ได้เขียนเนื้อหา</p>} />
           </section>
+          {/* R17: การ์ด Lab อยู่ต่อจากเนื้อหาทันที (เดิมอยู่หลังรายการไฟล์ 2 ชุด) */}
+          <LessonLabEntry lessonId={found.id} lessonTitle={found.title} courseId={found.courseId} hasLab={Boolean(found.activitySummary)} activity={found.activity} />
           <LessonDocuments lessonId={found.id} />
-          {found.activity && (
-            <section className="panel lesson-reading">
-              <Badge tone="blue">Guided Lab · ทดลองและส่งงาน</Badge>
-              <h2>{found.activity.title || 'โจทย์ของบทนี้'}</h2>
-              <RichContent md={found.activity.instructions} />
-            </section>
-          )}
-          <LessonLabEntry lessonId={found.id} lessonTitle={found.title} courseId={found.courseId} hasLab={Boolean(found.activitySummary)} />
         </div>
       </div>
     </div>

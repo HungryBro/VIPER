@@ -18,6 +18,7 @@ export type ScoreRow = {
 const level = (pct: number) => (pct >= 85 ? 'high' : pct >= 50 ? 'mid' : 'low');
 
 export default function SubmissionScores({
+  focusWorst = false,
   structurePct,
   totalPct,
   score,
@@ -25,6 +26,8 @@ export default function SubmissionScores({
   overridden,
   rows,
 }: {
+  /** redesign R10: ผลที่ตรวจสำเร็จบอกเกณฑ์ที่ได้น้อยที่สุดเป็นข้อแรก (ลำดับเกณฑ์ในรายการคงเดิม) */
+  focusWorst?: boolean;
   structurePct: number | null;
   totalPct: number | null;
   score: number | null;
@@ -33,8 +36,14 @@ export default function SubmissionScores({
   rows: ScoreRow[];
 }) {
   const measured = rows.filter((row) => row.raw !== null);
+  const worst = focusWorst && rows.length > 1 ? rows.reduce((low, row) => (row.pct < low.pct ? row : low)) : null;
   return (
     <div className="submission-scores">
+      {worst && worst.pct < 100 && (
+        <div className="submission-scores-focus">
+          ควรแก้ก่อน: <strong>{worst.label}</strong> ได้ {percentText(worst.pct)}
+        </div>
+      )}
       {structurePct !== null && <div>โครงสร้าง {percentText(structurePct)}</div>}
       {rows.length > 0 && (
         <ul>

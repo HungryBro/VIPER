@@ -9,7 +9,7 @@
 // แบบฟอร์มให้คะแนนไม่เปิดใช้ (ว่างตามแผน) เพราะยังไม่มีระบบรับคะแนน
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronRight, FileText, MousePointer2, Play } from 'lucide-react';
+import { AlertTriangle, ChevronRight, FileText, MousePointer2, Play } from 'lucide-react';
 
 import { useAuth } from '../../auth/AuthContext';
 import { listGrades, listReviews, listSubmissionSummaries, listSubmissions } from '../../lib/learningApi';
@@ -17,6 +17,7 @@ import { canTeach, isAdmin } from '../permissions';
 import { RUBRIC, type GradeRow, type LearningScope, type Review, type Submission, type SubmissionStatus, type SubmissionSummary } from '../types';
 import { useLoaded } from '../useLoaded';
 import { Badge, Button, Empty, cx, time, type BadgeTone } from '../ui';
+import { useStackedTable } from '../useStackedTable';
 
 const COMING_LATER = 'ระบบคอร์สจะเพิ่มภายหลัง';
 const SHOW_MOCKUP_VIEWS: boolean = false;
@@ -294,6 +295,7 @@ function Reviews({ switcher }: { switcher: React.ReactNode }) {
 
 // Grades: ผู้เรียน = ของตัวเอง, ผู้สอน = ผู้เรียนทุกคนในคอร์สที่สอน
 function Gradebook({ scope, switcher }: { scope: LearningScope; switcher: React.ReactNode }) {
+  const stackRef1 = useStackedTable();
   const teacher = scope === 'teaching';
   const grades = useLoaded(() => listGrades(scope), 'โหลดคะแนนไม่สำเร็จ');
   const [lessonFilter, setLessonFilter] = useState('all');
@@ -324,7 +326,7 @@ function Gradebook({ scope, switcher }: { scope: LearningScope; switcher: React.
       </div>
       {grades.error && <div className="validation-message" role="alert">{grades.error}</div>}
       <section className="panel table-scroll">
-        <table>
+        <table ref={stackRef1} className="stack-table">
           <thead>
             <tr>
               {teacher && <th>ผู้เรียน</th>}
@@ -370,6 +372,7 @@ const rowTarget = (row: SubmissionSummary, teacher: boolean) =>
   teacher ? `/teach/${row.courseId}?submissions=${row.lessonId}` : `/lessons/${row.lessonId}`;
 
 function SubmissionTable({ teacher }: { teacher: boolean }) {
+  const stackRef2 = useStackedTable();
   const navigate = useNavigate();
   const { data, error, loading } = useLoaded(() => listSubmissionSummaries(teacher ? 'teaching' : 'mine'), 'โหลดงานที่ส่งไม่สำเร็จ');
   const rows = data ?? [];
@@ -399,7 +402,7 @@ function SubmissionTable({ teacher }: { teacher: boolean }) {
       )}
       {rows.length > 0 && (
         <section className="panel table-scroll">
-          <table>
+          <table ref={stackRef2} className="stack-table">
             <thead>
               <tr>
                 <th>คอร์ส</th>
@@ -424,7 +427,11 @@ function SubmissionTable({ teacher }: { teacher: boolean }) {
                   <td>{row.attempts}</td>
                   <td>{time(row.lastSubmittedAt)}</td>
                   <td>
-                    <Badge tone={STATUS[row.status][1]}>{STATUS[row.status][0]}</Badge>
+                    <Badge tone={STATUS[row.status][1]}>
+                      {/* R17: ตรวจไม่สำเร็จมีไอคอนอำพันเหมือนหน้าคอร์ส ไม่ใช่ชิปเทาเฉยๆ */}
+                      {row.status === 'failed' && <AlertTriangle size={13} aria-hidden="true" className="badge-warn-icon" />}
+                      {STATUS[row.status][0]}
+                    </Badge>
                   </td>
                 </tr>
               ))}

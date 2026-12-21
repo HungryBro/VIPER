@@ -14,7 +14,7 @@
   background: #1f2937;
   color: #e5e7eb;
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--text-sm);
   overflow: visible;
   transition: opacity 0.15s;
 }

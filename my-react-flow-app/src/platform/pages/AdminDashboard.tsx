@@ -41,9 +41,9 @@ export default function AdminDashboard() {
         </Button>
       </div>
       <div className="overview-stats">
-        <Stat label="ผู้ใช้ที่เปิดใช้งาน" value={num(activeUsers)} icon={Users} />
-        <Stat label="Template" value={num(templates.data)} icon={Library} />
-        <Stat label="เหตุการณ์ทั้งหมด" value={num(events.data)} icon={ScrollText} />
+        <Stat label="ผู้ใช้ที่เปิดใช้งาน" value={num(activeUsers)} icon={Users} to="/users" />
+        <Stat label="Template" value={num(templates.data)} icon={Library} to="/templates" />
+        <Stat label="เหตุการณ์ทั้งหมด" value={num(events.data)} icon={ScrollText} to="/logs" />
       </div>
       {errors.map((message) => (
         <p key={message} className="muted small" role="alert">
@@ -64,7 +64,7 @@ export default function AdminDashboard() {
           <Library size={21} />
           <span>
             <strong>คลัง Template</strong>
-            <small>สร้างและจัดการ Official Template</small>
+            <small>สร้างและจัดการ Template Official</small>
           </span>
           <ArrowRight size={17} />
         </button>

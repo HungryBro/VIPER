@@ -166,7 +166,7 @@ const HomographyAlignNode = memo(({ id, data, selected }: NodeProps<CustomNodeDa
 
       <div className="p-4 space-y-3">
         {displaySize && (
-          <div className="text-[10px] text-gray-400 mb-2">
+          <div className="text-[11px] text-gray-400 mb-2">
             Output: {displaySize}
           </div>
         )}
@@ -192,7 +192,7 @@ const HomographyAlignNode = memo(({ id, data, selected }: NodeProps<CustomNodeDa
         <p className="text-sm text-gray-300">{caption}</p>
 
         {(warpMode || blend !== undefined) && (
-          <div className="mt-1 text-[11px] text-gray-300 flex flex-wrap gap-2">
+          <div className="mt-1 text-[12px] text-gray-300 flex flex-wrap gap-2">
             {warpMode && (
               <span className="px-2 py-0.5 rounded bg-gray-900/70 border border-gray-700">
                 Warp: <span className="text-gray-100">{warpMode}</span>
@@ -229,7 +229,7 @@ const HomographyAlignNode = memo(({ id, data, selected }: NodeProps<CustomNodeDa
       <Modal open={open} title="Homography Settings" onClose={onClose}>
         <div className="space-y-3 text-xs text-gray-300">
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Warp Mode</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Warp Mode</label>
             <select
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-purple-500"
               value={form.warp_mode}

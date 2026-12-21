@@ -642,6 +642,16 @@ const FlowCanvas = forwardRef<FlowCanvasHandle, FlowCanvasProps>(
         </div>
 
         <div className="viper-lab-canvas flex-1 relative min-h-0 bg-[var(--lab-canvas)]">
+          {/* redesign R9: canvas ว่างบอกขั้นแรก ไม่รับคลิก จึงไม่บังการลากวาง ; Lab ของบทเรียนมีแผงโจทย์แล้วจึงไม่แสดง
+              อ่านจาก nodes ของ canvas โดยตรง (สถานะแท็บของ LabPage หน่วง 1 วินาที) */}
+          {!lessonCtx && nodes.length === 0 && (
+            <div className="lab-empty-hint pointer-events-none absolute inset-0 z-[4] flex items-center justify-center p-6 pl-[68px] md:pl-6">
+              <div className="max-w-[380px] rounded-[4px] border border-dashed border-[var(--lab-line)] bg-[var(--lab-panel)] px-5 py-4 text-center">
+                <p className="text-[15px] font-semibold text-[var(--lab-ink)]">เริ่มจากวางภาพก่อน</p>
+                <p className="mt-1 text-[13px] leading-relaxed text-[var(--lab-muted)]">ลากโหนด Image Input จากหมวด INPUT ในคลังทางซ้ายมาวางที่นี่ หรือเลือก workflow สำเร็จรูปในหน้า Templates แล้วกด “เปิดใน Lab”</p>
+              </div>
+            </div>
+          )}
           <ReactFlow
             nodes={nodes} edges={edges}
             onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}

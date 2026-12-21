@@ -63,11 +63,11 @@ const TemplateContextMenu: React.FC<TemplateContextMenuProps> = ({
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="px-3 py-2 border-b border-slate-700 bg-slate-900/90">
-        <div className="text-[11px] font-semibold text-teal-300 truncate">
+        <div className="text-[12px] font-semibold text-teal-300 truncate">
           {template.name}
         </div>
         {template.descriptor && (
-          <div className="text-[11px] text-slate-400 mt-0.5 line-clamp-2">
+          <div className="text-[12px] text-slate-400 mt-0.5 line-clamp-2">
             {template.descriptor[currentLang] || template.description}
           </div>
         )}
@@ -82,7 +82,7 @@ const TemplateContextMenu: React.FC<TemplateContextMenuProps> = ({
             onClose();
           }}
         >
-          <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-teal-500/20 text-teal-300 text-[10px]">
+          <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-teal-500/20 text-teal-300 text-[12px]">
             ▶
           </span>
           <span>Load this template</span>
@@ -97,7 +97,7 @@ const TemplateContextMenu: React.FC<TemplateContextMenuProps> = ({
             onClose();
           }}
         >
-          <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-slate-500/20 text-slate-300 text-[10px]">
+          <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-slate-500/20 text-slate-300 text-[12px]">
             i
           </span>
           <span>Quick preview</span>
@@ -109,7 +109,7 @@ const TemplateContextMenu: React.FC<TemplateContextMenuProps> = ({
           className="w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-800/80 text-slate-400 hover:text-slate-200 transition-colors"
           onClick={onClose}
         >
-          <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-slate-600/30 text-slate-300 text-[10px]">
+          <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-slate-600/30 text-slate-300 text-[12px]">
             ✕
           </span>
           <span>Cancel</span>

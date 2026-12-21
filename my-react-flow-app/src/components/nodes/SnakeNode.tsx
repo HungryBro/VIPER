@@ -67,7 +67,7 @@ interface NumProps {
 
 const Num = ({ label, value, onChange, step = 1, min, max, onBlur }: NumProps) => (
   <label className="block">
-    <span className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">{label}</span>
+    <span className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">{label}</span>
     <input
       type="number"
       step={step}
@@ -85,7 +85,7 @@ const Num = ({ label, value, onChange, step = 1, min, max, onBlur }: NumProps) =
 interface SelectProps { label: string; value: string; onChange: (v: string) => void; options: { label: string; value: string }[]; }
 const Select = ({ label, value, onChange, options }: SelectProps) => (
   <label className="block">
-    <span className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">{label}</span>
+    <span className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">{label}</span>
     <select
       className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-pink-500"
       value={value}
@@ -406,7 +406,7 @@ const SnakeNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
         onClick={handleClick}
       >
         {imgSize && (
-            <div className="text-[10px] text-gray-400 font-semibold tracking-tight">
+            <div className="text-[11px] text-gray-400 font-semibold tracking-tight">
                 Dimensions: {imgSize.w} x {imgSize.h}
             </div>
         )}
@@ -451,8 +451,8 @@ const SnakeNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
           </div>
         )}
         
-        {displayImage && isEditing && form.init_mode === 'point' && <div className="text-[10px] text-gray-400 text-center mt-1">Click to set seed point</div>}
-        {displayImage && isEditing && form.init_mode === 'bbox' && <div className="text-[10px] text-gray-400 text-center mt-1">Drag to draw bounding box</div>}
+        {displayImage && isEditing && form.init_mode === 'point' && <div className="text-[11px] text-gray-400 text-center mt-1">Click to set seed point</div>}
+        {displayImage && isEditing && form.init_mode === 'bbox' && <div className="text-[11px] text-gray-400 text-center mt-1">Drag to draw bounding box</div>}
       </div>
 
       <div className="grid grid-cols-4 border-t-2 border-gray-700 px-1 pb-2 pt-1.5 text-xs font-medium">
@@ -468,7 +468,7 @@ const SnakeNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
       
          <div className="space-y-5 text-xs text-gray-300 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar" onMouseDown={stopAll} onClick={stopAll} onDoubleClick={stopAll}>
             <div className="space-y-2">
-                <div className="font-semibold text-pink-300 uppercase text-[10px] tracking-wider mb-2">Core Parameters</div>
+                <div className="font-semibold text-pink-300 uppercase text-[11px] tracking-wider mb-2">Core Parameters</div>
                 <div className="grid grid-cols-2 gap-2">
                     <Num 
                         label="alpha (elasticity)" 
@@ -509,7 +509,7 @@ const SnakeNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
             </div>
             
             <div className="space-y-2 border-t border-gray-700 pt-2">
-                <button className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 text-[10px] uppercase font-bold tracking-wider" onClick={(e) => { stopAll(e); setShowAdv((s) => !s); }}>{showAdv ? '▾ Advanced (hide)' : '▸ Advanced (show)'}</button>
+                <button className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 text-[11px] uppercase font-bold tracking-wider" onClick={(e) => { stopAll(e); setShowAdv((s) => !s); }}>{showAdv ? '▾ Advanced (hide)' : '▸ Advanced (show)'}</button>
                 {showAdv && (
                     <div className="space-y-4 pt-2">
                         <div className="grid grid-cols-3 gap-2">
@@ -522,7 +522,7 @@ const SnakeNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
                             />
                         </div>
                         <div className="space-y-2">
-                            <div className="font-semibold text-pink-300 uppercase text-[10px] tracking-wider mb-2">Init</div>
+                            <div className="font-semibold text-pink-300 uppercase text-[11px] tracking-wider mb-2">Init</div>
                             <Select label="Init mode" value={form.init_mode} onChange={(v) => { 
                                 const newMode = v as InitMode;
                                 setForm(s => ({ ...s, init_mode: newMode }));

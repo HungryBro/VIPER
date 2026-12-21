@@ -87,7 +87,7 @@ const ModelInputNode = memo(({ id, data, selected }: Props) => {
       </div>
       <div className="space-y-3 p-4">
         <label className="nodrag block">
-          <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">YOLO model</span>
+          <span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-gray-400">YOLO model</span>
           <select
             value={modelPath}
             onChange={(e) => {

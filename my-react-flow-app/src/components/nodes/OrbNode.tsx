@@ -151,7 +151,7 @@ const OrbNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
       </div>
 
       <div className="p-4 space-y-3">
-        {displaySize && <div className="text-[10px] text-gray-400 font-semibold tracking-tight">Dimensions: {displaySize}</div>}
+        {displaySize && <div className="text-[11px] text-gray-400 font-semibold tracking-tight">Dimensions: {displaySize}</div>}
         {displayUrl && <img src={displayUrl} className="w-full rounded-lg border border-gray-700 shadow-md object-contain max-h-56" draggable={false} />}
         <p className="text-sm text-gray-300 break-words leading-relaxed">{caption}</p>
       </div>
@@ -166,17 +166,17 @@ const OrbNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
       <Modal open={open} title="ORB Settings" onClose={() => setOpen(false)}>
         <div className="grid grid-cols-2 gap-4 text-xs text-gray-300 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
           <div className="col-span-2 border-b border-gray-700 pb-2 mb-2">
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">nFeatures</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">nFeatures</label>
             <input 
               type="number" min="0" step="10"
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-green-500" 
               value={form.nfeatures} 
               onChange={(e) => setForm((s: Params) => ({ ...s, nfeatures: Number(e.target.value) }))} 
             />
-            {form.nfeatures === 0 && <div className="text-[9px] text-amber-400 mt-1 italic">⚠ 0 = Unlimited</div>}
+            {form.nfeatures === 0 && <div className="text-[10px] text-amber-400 mt-1 italic">⚠ 0 = Unlimited</div>}
           </div>
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Scale Factor</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Scale Factor</label>
             <input 
               type="number" step="0.1" min="1.01"
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-green-500" 
@@ -186,7 +186,7 @@ const OrbNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
             />
           </div>
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Levels</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Levels</label>
             <input 
               type="number" min="1"
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-green-500" 
@@ -196,7 +196,7 @@ const OrbNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
             />
           </div>
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Edge Thresh</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Edge Thresh</label>
             <input 
               type="number" min="1"
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-green-500" 
@@ -206,7 +206,7 @@ const OrbNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
             />
           </div>
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Patch Size</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Patch Size</label>
             <input 
               type="number" min="2"
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-green-500" 
@@ -216,7 +216,7 @@ const OrbNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
             />
           </div>
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">WTA_K</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">WTA_K</label>
             <select 
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-green-500" 
               value={form.WTA_K} 
@@ -226,7 +226,7 @@ const OrbNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
             </select>
           </div>
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Score Type</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Score Type</label>
             <select 
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-green-500" 
               value={form.scoreType} 
@@ -236,7 +236,7 @@ const OrbNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
             </select>
           </div>
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">Fast Thresh</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">Fast Thresh</label>
             <input 
               type="number" 
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-green-500" 
@@ -245,7 +245,7 @@ const OrbNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) => {
             />
           </div>
           <div>
-            <label className="block mb-1 font-bold text-gray-400 uppercase text-[10px] tracking-wider">First Level</label>
+            <label className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">First Level</label>
             <input 
               type="number" 
               className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white font-mono outline-none focus:border-green-500" 

@@ -117,7 +117,7 @@ function CourseForm({
             คำอธิบาย
             <textarea required maxLength={1000} rows={4} value={fields.description} onChange={set('description')} />
           </label>
-          <p className="muted small">คอร์สใหม่เริ่มเป็น Draft ผู้เรียนยังไม่เห็นจนกว่าจะ Publish</p>
+          <p className="muted small">คอร์สใหม่เริ่มเป็นฉบับร่าง ผู้เรียนยังไม่เห็นจนกว่าจะเผยแพร่</p>
         </div>
         <div className="modal-actions">
           <Button kind="secondary" onClick={close}>
@@ -209,7 +209,7 @@ function TeachHome() {
                   {unmet.length > 0 && (
                     <div className="validation-message">
                       <strong>
-                        {course.status === 'published' ? 'ไม่ผ่านเงื่อนไข' : 'ยัง Publish ไม่ได้'} · {unmet.length} ข้อ
+                        {course.status === 'published' ? 'ไม่ผ่านเงื่อนไข' : 'ยังเผยแพร่ไม่ได้'} · {unmet.length} ข้อ
                       </strong>
                       <span>
                         {unmet[0]}
@@ -239,7 +239,7 @@ function TeachHome() {
             </Button>
           }
         >
-          ยังไม่มีคอร์สให้จัดการ สร้างคอร์สเป็น Draft เพิ่มบทเรียน แล้วค่อย Publish
+          ยังไม่มีคอร์สให้จัดการ สร้างคอร์สเป็นฉบับร่าง เพิ่มบทเรียน แล้วค่อยเผยแพร่
         </Empty>
       )}
       {creating && (
@@ -250,7 +250,7 @@ function TeachHome() {
           onClose={() => setCreating(false)}
           onSubmit={async (fields) => {
             const created = await createCourse(fields);
-            notify('สร้างคอร์ส Draft แล้ว เพิ่มบทเรียนได้เลย');
+            notify('สร้างคอร์สฉบับร่างแล้ว เพิ่มบทเรียนได้เลย');
             navigate(`/teach/${created.id}`);
           }}
         />
@@ -261,6 +261,8 @@ function TeachHome() {
 
 // ซ่อนเวลา/ระดับของบทตามข้อเสนออาจารย์ (ข้อมูลและ API ยังอยู่ครบ)
 const SHOW_LESSON_MINUTES_LEVEL = false;
+// R17: ข้อความแผนงาน "จะเพิ่มภายหลัง" ไม่ช่วยผู้สอนทำงาน ซ่อนไว้ ตั้งเป็น true เพื่อแสดงอีกครั้ง
+const SHOW_REMOVE_LEARNER_LATER_NOTE = false;
 const LESSON_LEVELS: LessonLevel[] = ['พื้นฐาน', 'ปานกลาง', 'ขั้นสูง'];
 
 function LessonEditor({ lesson, onSaved, onClose }: { lesson: Lesson; onSaved: () => void; onClose: () => void }) {
@@ -427,34 +429,38 @@ function LessonSection({ courseId, onChanged }: { courseId: string; onChanged: (
             </p>
           </div>
           <Badge>{lesson.activitySummary ? `Lab v${lesson.activitySummary.version}` : 'ยังไม่มี Lab'}</Badge>
+          {/* redesign R15a: ปุ่มหลักมีป้ายชื่อ ปุ่มลบแยกไปชิดขวา ห่างจากปุ่มแก้ไข (confirm เดิมอยู่ใน remove) */}
           <div className="row-actions">
             <Link
-              className="icon-btn"
+              className="icon-btn labeled"
               aria-label={`ออกแบบ Lab ของ ${lesson.title}`}
               title="ออกแบบ Lab"
               to={`/teach/${courseId}/lessons/${lesson.id}/lab`}
             >
               <Wrench size={15} />
+              <span className="row-action-label">ออกแบบ Lab</span>
             </Link>
             <button
               type="button"
-              className="icon-btn"
+              className="icon-btn labeled"
               aria-label={`เฉลยใน Lab ของ ${lesson.title}`}
               title="เฉลยใน Lab"
               disabled={openingAnswerFor === lesson.id}
               onClick={() => void openAnswerForLesson(lesson)}
             >
               <Play size={15} />
+              <span className="row-action-label">เฉลย</span>
             </button>
             {lesson.activitySummary && (
               <button
                 type="button"
-                className="icon-btn"
+                className="icon-btn labeled"
                 aria-label={`งานที่ส่งของ ${lesson.title}`}
                 title="งานที่ส่ง"
                 onClick={() => setReviewing(lesson)}
               >
                 <Inbox size={15} />
+                <span className="row-action-label">งานที่ส่ง</span>
               </button>
             )}
             <button
@@ -477,21 +483,23 @@ function LessonSection({ courseId, onChanged }: { courseId: string; onChanged: (
             </button>
             <button
               type="button"
-              className="icon-btn"
+              className="icon-btn labeled"
               aria-label={`แก้ ${lesson.title}`}
               disabled={busy}
               onClick={() => setEditing(lesson)}
             >
               <Pencil size={15} />
+              <span className="row-action-label">แก้ไข</span>
             </button>
             <button
               type="button"
-              className="icon-btn"
+              className="icon-btn labeled row-action-delete"
               aria-label={`ลบ ${lesson.title}`}
               disabled={busy}
               onClick={() => remove(lesson)}
             >
               <Trash2 size={15} />
+              <span className="row-action-label">ลบ</span>
             </button>
           </div>
         </div>
@@ -527,22 +535,22 @@ function LessonSection({ courseId, onChanged }: { courseId: string; onChanged: (
 const STATUS_ACTIONS = {
   publish: {
     to: 'published',
-    ask: 'Publish คอร์สนี้? ผู้เรียนจะเห็นคอร์สและลงทะเบียนได้',
-    done: 'Publish คอร์สแล้ว',
+    ask: 'เผยแพร่คอร์สนี้? ผู้เรียนจะเห็นคอร์สและลงทะเบียนได้',
+    done: 'เผยแพร่คอร์สแล้ว',
   },
   unpublish: {
     to: 'draft',
-    ask: 'Unpublish คอร์สนี้? คอร์สจะกลับเป็น Draft ผู้ที่ยังไม่ลงทะเบียนจะไม่เห็นคอร์ส',
-    done: 'Unpublish เป็น Draft แล้ว',
+    ask: 'ยกเลิกเผยแพร่คอร์สนี้? คอร์สจะกลับเป็นฉบับร่าง ผู้ที่ยังไม่ลงทะเบียนจะไม่เห็นคอร์ส',
+    done: 'ยกเลิกเผยแพร่แล้ว คอร์สกลับเป็นฉบับร่าง',
   },
   archive: {
     to: 'archived',
-    ask: 'Archive คอร์สนี้? คอร์สจะปิดรับผู้ลงทะเบียนใหม่',
-    done: 'Archive คอร์สแล้ว',
+    ask: 'เก็บถาวรคอร์สนี้? คอร์สจะปิดรับผู้ลงทะเบียนใหม่',
+    done: 'เก็บถาวรคอร์สแล้ว',
   },
 } satisfies Record<string, { to: CourseStatus; ask: string; done: string }>;
 
-const DELETE_DRAFT_ASK = 'ลบคอร์ส Draft นี้? บทเรียนทั้งหมดจะถูกลบด้วย';
+const DELETE_DRAFT_ASK = 'ลบคอร์สฉบับร่างนี้? บทเรียนทั้งหมดจะถูกลบด้วย';
 
 // ใช้เฉพาะ admin ลบคอร์สที่ไม่ใช่ Draft หรือมีผู้ลงทะเบียน: ต้องกรอกเหตุผล (เก็บใน audit log)
 function DeleteCourseModal({
@@ -673,16 +681,16 @@ function CourseStatusPanel({ course, onChange }: { course: Course; onChange: (ne
       <div className="course-heading-actions">
         {(course.status === 'draft' || course.status === 'archived') && (
           <Button disabled={busy || blockers.length > 0} onClick={() => void apply(STATUS_ACTIONS.publish)}>
-            {course.status === 'draft' ? 'Publish' : 'Publish อีกครั้ง'}
+            {course.status === 'draft' ? 'เผยแพร่' : 'เผยแพร่อีกครั้ง'}
           </Button>
         )}
         {course.status === 'published' && (
           <>
             <Button kind="secondary" disabled={busy} onClick={() => void apply(STATUS_ACTIONS.unpublish)}>
-              Unpublish เป็น Draft
+              ยกเลิกเผยแพร่
             </Button>
             <Button kind="secondary" disabled={busy} onClick={() => void apply(STATUS_ACTIONS.archive)}>
-              Archive
+              เก็บถาวร
             </Button>
           </>
         )}
@@ -734,7 +742,7 @@ function EnrollmentSection({ courseId }: { courseId: string }) {
         </div>
       )}
       {data && !rows.length && <p className="muted small">ยังไม่มีผู้ลงทะเบียน</p>}
-      <p className="muted small">การนำผู้เรียนออกจากคอร์สจะเพิ่มภายหลัง</p>
+      {SHOW_REMOVE_LEARNER_LATER_NOTE && <p className="muted small">การนำผู้เรียนออกจากคอร์สจะเพิ่มภายหลัง</p>}
     </section>
   );
 }

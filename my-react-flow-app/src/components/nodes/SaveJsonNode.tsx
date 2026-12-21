@@ -55,7 +55,7 @@ const SaveJsonNode = ({ id, data, selected }: NodeProps<CustomNodeData>) => {
       </button>
 
       {data.output?.saved_path && (
-        <div className="mt-2 p-1 bg-gray-900 rounded text-[10px] text-gray-300 break-all border border-gray-700">
+        <div className="mt-2 p-1 bg-gray-900 rounded text-[11px] text-gray-300 break-all border border-gray-700">
           File: {data.output.saved_path.split(/[/\\]/).pop()}
         </div>
       )}

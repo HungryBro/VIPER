@@ -8,9 +8,9 @@ export type CourseStatus = 'draft' | 'published' | 'archived';
 // ป้ายสถานะคอร์ส [ข้อความ, tone ของ Badge] ใช้ร่วมกันที่ Courses และ Teach
 // สถานะที่ไม่รู้จัก (server เพิ่มสถานะใหม่ภายหลัง) แสดงชื่อสถานะตรงๆ แทนการทำให้หน้าพัง
 const COURSE_STATUS: Record<CourseStatus, readonly [string, string]> = {
-  draft: ['Draft', 'amber'],
-  published: ['Published', 'teal'],
-  archived: ['Archived', 'neutral'],
+  draft: ['ฉบับร่าง', 'amber'],
+  published: ['เผยแพร่แล้ว', 'teal'],
+  archived: ['เก็บถาวรแล้ว', 'neutral'],
 };
 export const courseStatusBadge = (status: string): readonly [string, string] =>
   COURSE_STATUS[status as CourseStatus] ?? [status, 'neutral'];

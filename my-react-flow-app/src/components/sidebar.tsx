@@ -52,6 +52,31 @@ const GROUP_PALETTE: Record<string, { fill: string; dark: string; light: string 
   'Quality Assessment': { fill: '#2563eb', dark: '#60a5fa', light: '#1d4ed8' },
   'Saver': { fill: '#4b5563', dark: '#9ca3af', light: '#374151' },
 };
+// redesign R6: ชื่อหมวดภาษาไทย ชื่อเดิมภาษาอังกฤษยังเป็นกุญแจของ GROUP_PALETTE และแสดงเป็นคำรอง
+const GROUP_LABEL_TH: Record<string, string> = {
+  'Input': 'นำเข้าภาพ',
+  'Enhancement': 'ปรับปรุงภาพ',
+  'Restoration': 'ฟื้นฟูภาพ',
+  'Segmentation': 'แบ่งส่วนภาพ',
+  'Feature Extraction': 'สกัดจุดเด่น',
+  'Matching': 'จับคู่จุดเด่น',
+  'Object Alignment': 'จัดแนวภาพ',
+  'Classification': 'จำแนกประเภท',
+  'Evaluation': 'ประเมินผล',
+  'Object Detection & XAI': 'ตรวจจับวัตถุและอธิบายผล',
+  'Quality Assessment': 'วัดคุณภาพภาพ',
+  'Saver': 'บันทึกผล',
+};
+// ผู้ใช้สั่ง (20 ธ.ค.): หัวหมวดโหนดกลับเป็นชื่ออังกฤษอย่างเดียว ตั้งเป็น true เพื่อแสดงชื่อไทยพร้อมชื่ออังกฤษรองอีกครั้ง
+const SHOW_GROUP_LABEL_TH: boolean = false;
+const GroupName = ({ name }: { name: string }) => (
+  SHOW_GROUP_LABEL_TH ? (
+    <span className="flex flex-col leading-tight">
+      <span>{GROUP_LABEL_TH[name] ?? name}</span>
+      {GROUP_LABEL_TH[name] && <span className="text-[12px] font-medium text-[var(--lab-muted)]">{name}</span>}
+    </span>
+  ) : <span className="uppercase">{name}</span>
+);
 const FALLBACK_PALETTE = { fill: '#4b5563', dark: '#9ca3af', light: '#374151' };
 
 // --- Icons ---
@@ -342,7 +367,7 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
                     key={view}
                     type="button"
                     onClick={() => setTemplateView(view)}
-                    className={`min-h-9 touch-manipulation rounded-md px-1 py-1.5 text-[9px] font-black uppercase transition-colors ${templateView === view ? 'bg-teal-600/20 text-teal-300 ring-1 ring-teal-500/40' : 'text-gray-500 hover:bg-gray-800 hover:text-gray-300'}`}
+                    className={`min-h-9 touch-manipulation rounded-md px-1 py-1.5 text-[12px] font-black uppercase transition-colors ${templateView === view ? 'bg-teal-600/20 text-teal-300 ring-1 ring-teal-500/40' : 'text-gray-500 hover:bg-gray-800 hover:text-gray-300'}`}
                   >
                     {view}
                   </button>
@@ -362,8 +387,8 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
                 const palette = GROUP_PALETTE[job.name] ?? FALLBACK_PALETTE;
                 return (
                   <div key={job.name} style={{ '--group-fill': palette.fill, '--group-dark': palette.dark, '--group-light': palette.light } as React.CSSProperties} className="mb-[9px] overflow-hidden rounded-md border border-[var(--lab-line)] bg-[var(--lab-subtle)]">
-                    <button type="button" aria-expanded={Boolean(isOpen)} className="flex min-h-10 w-full touch-manipulation items-center justify-between gap-2 px-[11px] py-[13px] text-left text-xs font-bold uppercase text-[var(--lab-ink)]" onClick={() => toggleNodeGroup(job.name)}>
-                      <span className="flex items-center gap-2"><span aria-hidden="true" className="lab-group-dot h-[7px] w-[7px] shrink-0 rounded-full" />{job.name}</span>
+                    <button type="button" aria-expanded={Boolean(isOpen)} className="flex min-h-10 w-full touch-manipulation items-center justify-between gap-2 px-[11px] py-[6px] text-left text-[13px] font-bold text-[var(--lab-ink)]" onClick={() => toggleNodeGroup(job.name)}>
+                      <span className="flex items-center gap-2"><span aria-hidden="true" className="lab-group-dot h-[7px] w-[7px] shrink-0 rounded-full" /><GroupName name={job.name} /></span>
                       <ChevronDown size={14} className={`text-[var(--lab-muted)] transition-transform duration-200 ${isOpen ? '' : '-rotate-90'}`} />
                     </button>
                     {isOpen && (
@@ -386,7 +411,7 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
                               if (window.matchMedia(COMPACT_MOBILE_QUERY).matches || window.matchMedia('(pointer: coarse)').matches) addNodeFromLibrary(alg.type);
                             }}
                             aria-label={`เพิ่ม ${alg.label} ลง canvas`}
-                            className="block min-h-11 w-full touch-manipulation rounded-[5px] border border-[var(--lab-line)] bg-[var(--lab-blue-soft)] px-[9px] py-2 text-center text-xs font-bold uppercase tracking-[0.03em] text-[var(--lab-blue-ink)] hover:bg-[var(--lab-action)] hover:text-white focus-visible:bg-[var(--lab-action)] focus-visible:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lab-blue)] active:bg-[var(--lab-action)] active:text-white md:min-h-[34px] [@media(pointer:coarse)]:min-h-11 md:cursor-grab md:active:cursor-grabbing"
+                            className="block min-h-11 w-full touch-manipulation rounded-[5px] border border-[var(--lab-line)] bg-[var(--lab-blue-soft)] px-[9px] py-2 text-center text-xs font-bold uppercase tracking-[0.03em] text-[var(--lab-blue-ink)] hover:bg-[var(--lab-action)] hover:text-[color:var(--lab-on-action)] focus-visible:bg-[var(--lab-action)] focus-visible:text-[color:var(--lab-on-action)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lab-blue)] active:bg-[var(--lab-action)] active:text-[color:var(--lab-on-action)] md:min-h-[34px] [@media(pointer:coarse)]:min-h-11 md:cursor-grab md:active:cursor-grabbing"
                           >
                             {/* a name with a bracket, such as "Snake (Active Contour)", keeps the bracket on a second line */}
                             {alg.label.split(/ (?=\()/).map((part, i) => <React.Fragment key={i}>{i > 0 && <br />}{part}</React.Fragment>)}
@@ -412,7 +437,7 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
                     <div key={job.name} className="rounded-lg overflow-hidden border border-gray-800/50 bg-gray-800/30 mb-2">
                       <button type="button" aria-expanded={Boolean(isOpen)} className={`flex min-h-11 w-full touch-manipulation items-center justify-between p-2.5 text-left transition-colors ${isOpen ? 'bg-gray-800 text-gray-200' : 'text-gray-400 hover:bg-gray-800'}`} onClick={() => toggleTemplateGroup(job.name)}>
                         <div className="flex items-center gap-2">
-                            <span className={`text-[10px] font-bold uppercase tracking-tight ${isOpen ? job.headerColor : ''}`}>{job.name}</span>
+                            <span className={`text-[13px] font-bold ${isOpen ? job.headerColor : ''}`}><GroupName name={job.name} /></span>
                         </div>
                         <svg className={`w-3 h-3 text-gray-500 transform transition-transform duration-200 ${isOpen ? 'rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
                       </button>
@@ -423,8 +448,8 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
                             return (
                               <button type="button" key={idx} onClick={() => loadOfficialTemplate(t.name)} onContextMenu={(e) => openContextMenu(e, t)} className={`group w-full touch-manipulation rounded-lg border border-gray-700 bg-gray-800/50 p-2 text-left hover:bg-gray-800 ${style.border} relative overflow-hidden shadow-md transition`}>
                                 <div className={`absolute left-0 top-0 bottom-0 w-1 ${style.stripe} opacity-0 group-hover:opacity-100 transition`} />
-                                <h3 className={`text-[10px] font-black uppercase ${style.text} ${style.hoverText} mb-0.5`}>{t.name}</h3>
-                                <p className="text-[9px] text-gray-500 leading-tight line-clamp-2">{t.description}</p>
+                                <h3 className={`text-[12px] font-black uppercase ${style.text} ${style.hoverText} mb-0.5`}>{t.name}</h3>
+                                <p className="text-[12px] text-gray-500 leading-tight line-clamp-2">{t.description}</p>
                               </button>
                             );
                           })}
@@ -450,7 +475,7 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
       </aside>
 
       {contextMenu.visible && (
-        <div className="fixed z-[9999] bg-gray-800 border border-gray-700 text-[11px] font-bold uppercase rounded-md shadow-2xl py-1 w-48 overflow-hidden" style={{ top: contextMenu.y, left: contextMenu.x }}>
+        <div className="fixed z-[9999] bg-gray-800 border border-gray-700 text-[12px] font-bold uppercase rounded-md shadow-2xl py-1 w-48 overflow-hidden" style={{ top: contextMenu.y, left: contextMenu.x }}>
           <button className="w-full text-left px-3 py-2 hover:bg-teal-600 text-white transition-colors flex items-center gap-2" onClick={() => { loadOfficialTemplate(contextMenu.template!.name); setContextMenu((c) => ({ ...c, visible: false })); }}>
              <span className="text-xs">▶</span> Load Template
           </button>
@@ -467,7 +492,7 @@ const Sidebar = ({ getCurrentWorkflow, onLoadPlatformTemplate, onAddNode, onAddN
         <div
           aria-hidden="true"
           style={{ left: ghost.x, top: ghost.y }}
-          className="pointer-events-none fixed z-[200] -translate-x-1/2 -translate-y-[130%] rounded-[5px] border border-[var(--lab-line)] bg-[var(--lab-action)] px-3 py-2 text-xs font-bold uppercase tracking-[0.03em] text-white shadow-lg"
+          className="pointer-events-none fixed z-[200] -translate-x-1/2 -translate-y-[130%] rounded-[5px] border border-[var(--lab-line)] bg-[var(--lab-action)] px-3 py-2 text-xs font-bold uppercase tracking-[0.03em] text-[color:var(--lab-on-action)] shadow-lg"
         >
           {ghost.label}
         </div>

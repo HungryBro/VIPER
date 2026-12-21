@@ -1,7 +1,7 @@
 // header ของผู้เยี่ยมชม (ย้ายจาก GuestHeader ใน mockup) ลิงก์ที่ไม่ใช่หน้าแรกพาไป Login พร้อม next
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { LogIn, Moon, Sun, UserRound } from 'lucide-react';
+import { LogIn, Menu, Moon, Sun, UserRound, X } from 'lucide-react';
 
 import { loginPathFor } from './safeNext';
 import type { PlatformTheme } from './theme';
@@ -16,6 +16,7 @@ const GUEST_NAV = [
 
 export function GuestHeader({ theme, onToggleTheme }: { theme: PlatformTheme; onToggleTheme: () => void }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -23,7 +24,10 @@ export function GuestHeader({ theme, onToggleTheme }: { theme: PlatformTheme; on
       if (!menu.current?.contains(event.target as Node)) setMenuOpen(false);
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false);
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+        setNavOpen(false);
+      }
     };
     document.addEventListener('pointerdown', close);
     document.addEventListener('keydown', escape);
@@ -46,7 +50,7 @@ export function GuestHeader({ theme, onToggleTheme }: { theme: PlatformTheme; on
             <small>Learning Platform</small>
           </span>
         </Link>
-        <nav className="global-nav" aria-label="เมนูหลัก">
+        <nav id="global-nav" className={cx('global-nav', navOpen && 'open')} aria-label="เมนูหลัก" onClick={() => setNavOpen(false)}>
           {GUEST_NAV.map((item) =>
             // 23 พ.ย. (ผู้ใช้สั่ง): Dashboard, Courses, Templates เปิดได้โดยไม่ login ; Lab พาไป /login?next=/lab
             item.to !== '/lab' ? (
@@ -97,6 +101,17 @@ export function GuestHeader({ theme, onToggleTheme }: { theme: PlatformTheme; on
               </div>
             )}
           </div>
+          {/* redesign R14: จอแคบ (≤ 699px) เมนูหลักพับเป็นปุ่มนี้ แทนการเลื่อนแนวนอน ; จอกว้างซ่อนปุ่มด้วย CSS */}
+          <button
+            type="button"
+            className="icon-btn nav-toggle"
+            aria-expanded={navOpen}
+            aria-controls="global-nav"
+            aria-label={navOpen ? 'ปิดเมนูหลัก' : 'เปิดเมนูหลัก'}
+            onClick={() => setNavOpen((open) => !open)}
+          >
+            {navOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
         </div>
       </header>
     </>

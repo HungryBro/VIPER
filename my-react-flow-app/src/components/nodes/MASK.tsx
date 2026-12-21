@@ -136,7 +136,7 @@ const MaskRCNNNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) =>
 
       <div className="p-4 space-y-3">
         {displaySize && (
-          <div className="text-[10px] text-gray-400 font-semibold tracking-tight">
+          <div className="text-[11px] text-gray-400 font-semibold tracking-tight">
             Dimensions: {displaySize}
           </div>
         )}
@@ -147,7 +147,7 @@ const MaskRCNNNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) =>
 
         {detections.length > 0 && (
             <div className="max-h-24 overflow-y-auto bg-gray-900/50 p-2 rounded border border-gray-700 scrollbar-hide">
-                <table className="w-full text-[10px] text-left">
+                <table className="w-full text-[11px] text-left">
                     <thead>
                         <tr className="text-gray-500 border-b border-gray-700">
                             <th className="pb-1 pl-1">Class</th>
@@ -180,7 +180,7 @@ const MaskRCNNNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>) =>
         <div className="grid grid-cols-1 gap-5 text-xs text-gray-300">
           <div className="space-y-4">
             <div className="flex justify-between items-center">
-              <label className="uppercase font-bold text-gray-400 text-[10px] tracking-wider">Confidence Threshold</label>
+              <label className="uppercase font-bold text-gray-400 text-[11px] tracking-wider">Confidence Threshold</label>
               <input 
                 type="number" step="0.05" min="0.1" max="1.0"
                 className="nodrag w-16 bg-gray-900 border border-gray-700 rounded px-2 py-1 text-white font-mono text-right outline-none focus:border-yellow-500"

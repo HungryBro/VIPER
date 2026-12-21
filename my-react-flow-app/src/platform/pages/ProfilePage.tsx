@@ -14,7 +14,7 @@ import { kindOf } from '../templateAccess';
 import { VisibilityBadge } from '../TemplateBadges';
 import { errorText, num, useLoaded } from '../useLoaded';
 import { useOpenInLab } from '../useOpenInLab';
-import { Badge, Button, Empty, cx, time } from '../ui';
+import { Badge, Button, Empty, cx, initialsOf, time } from '../ui';
 
 type Tab = 'overview' | 'history' | 'works';
 const TABS: Array<[Tab, string, typeof UserRound]> = [
@@ -146,7 +146,7 @@ export default function ProfilePage() {
   const works = useLoaded<TemplateSummary[]>(listMyTemplates, 'โหลดผลงานไม่สำเร็จ');
 
   if (!user) return null;
-  const initials = user.display_name.slice(0, 2).toUpperCase();
+  const initials = initialsOf(user.display_name);
   const stats = summary.data;
   const templates = works.data ?? [];
 
@@ -226,7 +226,7 @@ export default function ProfilePage() {
           <div className="section-title">
             <div>
               <h2>Workflow และ Template ของฉัน</h2>
-              <p>ทั้งผลงาน Public และร่าง Private ของบัญชีนี้</p>
+              <p>ทั้งผลงานสาธารณะและร่างส่วนตัว ของบัญชีนี้</p>
             </div>
             <Button kind="secondary" onClick={() => navigate('/templates')}>
               <Library size={14} />

@@ -19,7 +19,7 @@ export default function AnswerTemplatePicker({ onPick, onClose }: Props) {
 
   useEffect(() => {
     Promise.all([listOfficialTemplates(), listMyTemplates()])
-      .then(([official, mine]) => setGroups([['Template ทางการ', official], ['Template ของฉัน', mine]]))
+      .then(([official, mine]) => setGroups([['Template Official', official], ['Template ของฉัน', mine]]))
       .catch((cause) => setError(cause instanceof Error ? cause.message : 'โหลดรายการ Template ไม่สำเร็จ'));
   }, []);
 

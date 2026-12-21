@@ -1,7 +1,7 @@
 // File: src/pages/LabPage.tsx (editor เดิมจาก src/App.tsx ย้ายมาเป็นหน้า /lab ใน T4)
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, CircleHelp, FolderOpen, Play, Save, Square } from 'lucide-react';
+import { ArrowLeft, CircleHelp, FolderOpen, Monitor, Play, Save, Square, X } from 'lucide-react';
 import { ReactFlowProvider } from 'reactflow';
 import 'reactflow/dist/style.css';
 
@@ -37,6 +37,8 @@ const COMPACT_MOBILE_QUERY = '(max-width: 767px), (max-height: 560px) and (point
 
 // true = พื้นที่ทำงานของ Lab ล็อกชุดสีมืดเสมอ (แบบเดิม), false = ทดลองแบบ A: ตามธีมแพลตฟอร์ม รวมโหนดบน canvas (สีโหนดธีมสว่างอยู่ใน index.css)
 const LAB_FORCE_DARK: boolean = false;
+// redesign R16: ปิดแถบแจ้งจอแคบแล้วจำไว้จนปิดแท็บ
+const SMALL_SCREEN_NOTICE_KEY = 'viper_lab_small_screen_notice_closed';
 
 // true = canvas (พื้น เส้นเชื่อม Controls MiniMap ปุ่ม Save/Load/Clear) เป็นสีมืดเสมอ กรอบรอบๆ ตามธีม, false = canvas ตามธีม
 const LAB_DARK_CANVAS: boolean = false;
@@ -67,6 +69,12 @@ function answerSignature(nodes: WorkflowTab['nodes'], edges: WorkflowTab['edges'
 type PlatformMenuToggle = { open: boolean; toggle: () => void };
 
 export default function LabPage({ active = true, platformMenu }: { active?: boolean; platformMenu?: PlatformMenuToggle }) {
+  const [smallScreenNoticeClosed, setSmallScreenNoticeClosed] = useState(() => sessionStorage.getItem(SMALL_SCREEN_NOTICE_KEY) === '1');
+  const closeSmallScreenNotice = () => {
+    sessionStorage.setItem(SMALL_SCREEN_NOTICE_KEY, '1');
+    setSmallScreenNoticeClosed(true);
+  };
+
   const navigate = useNavigate();
   const [theme] = usePlatformTheme();
   const [isRunning, setIsRunning] = useState(false);
@@ -879,6 +887,21 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
       {/* หัวของแพลตฟอร์ม (Header) แสดงอยู่เหนือ editor ใน LabHost แล้ว (ชื่อผู้ใช้ แผงจัดการผู้ใช้ของ admin และ Log out อยู่ที่นั่น) */}
       {/* แถวหัว Lab และพื้นที่ทำงานใช้ชุดสีมืดเสมอ แม้แพลตฟอร์มเป็นธีมสว่าง (dialog ที่เปิดจากแถวหัวยังตามธีมแพลตฟอร์ม) */}
       <div data-lab-theme={LAB_FORCE_DARK ? 'dark' : theme} data-lab-canvas={LAB_DARK_CANVAS ? 'dark' : 'theme'} data-lab-nodes={LAB_LIGHT_NODES ? 'light' : 'dark'} className="contents">
+      {/* redesign R16 (Q-D5): จอแคบแจ้งว่าใช้คอมพิวเตอร์สะดวกกว่า ปิดได้ จำไว้ในแท็บนี้ ; จอกว้างซ่อนด้วย CSS */}
+      {!smallScreenNoticeClosed && (
+        <div className="lab-small-screen-notice flex items-center gap-2 border-b border-[var(--lab-line)] bg-[var(--lab-subtle)] px-3 text-[13px] text-[var(--lab-ink)]" role="note">
+          <Monitor size={16} aria-hidden="true" className="shrink-0 text-[var(--lab-muted)]" />
+          <span className="min-w-0 flex-1 truncate">Lab ใช้บนคอมพิวเตอร์หรือแท็บเล็ตสะดวกกว่า</span>
+          <button
+            type="button"
+            aria-label="ปิดคำแนะนำเรื่องขนาดจอ"
+            className="flex h-8 w-8 shrink-0 touch-manipulation items-center justify-center rounded-md text-[var(--lab-muted)] hover:text-[var(--lab-ink)]"
+            onClick={closeSmallScreenNotice}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
       <div className="viper-header relative z-30 flex min-h-11 items-center gap-2 border-b border-[var(--lab-line)] bg-[var(--lab-panel)] px-3 sm:gap-3 sm:px-5">
         <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
           <button
@@ -900,7 +923,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
             aria-expanded={platformMenu.open}
             aria-label={platformMenu.open ? 'ซ่อนเมนูแพลตฟอร์ม' : 'เมนูแพลตฟอร์ม (บัญชี หน้าอื่น ออกจากระบบ)'}
             title="เมนูแพลตฟอร์ม"
-            className="flex h-8 shrink-0 touch-manipulation items-center justify-center rounded-md border border-[var(--lab-line)] bg-[var(--lab-panel)] px-2 text-[11px] font-semibold text-[var(--lab-muted)] hover:border-[var(--lab-blue)]"
+            className="flex h-8 shrink-0 touch-manipulation items-center justify-center rounded-md border border-[var(--lab-line)] bg-[var(--lab-panel)] px-2 text-[12px] font-semibold text-[var(--lab-muted)] hover:border-[var(--lab-blue)]"
           >
             {platformMenu.open ? 'ซ่อนเมนู' : 'เมนู'}
           </button>
@@ -956,7 +979,7 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
           type="button"
           onClick={isRunning ? handleStop : handleStart}
           aria-label={isRunning ? 'Stop' : 'Start'}
-          className={`flex h-8 min-w-8 shrink-0 touch-manipulation items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-semibold sm:min-w-[82px] ${isRunning ? 'bg-[var(--lab-danger)] text-[color:var(--lab-on-danger)] hover:brightness-95' : 'bg-[var(--lab-action)] text-white hover:bg-[var(--lab-action-hover)]'}`}
+          className={`flex h-8 min-w-8 shrink-0 touch-manipulation items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-semibold sm:min-w-[82px] ${isRunning ? 'bg-[var(--lab-danger)] text-[color:var(--lab-on-danger)] hover:brightness-95' : 'bg-[var(--lab-action)] text-[color:var(--lab-on-action)] hover:bg-[var(--lab-action-hover)]'}`}
         >
           {isRunning ? <Square size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
           <span className="workflow-control-label">{isRunning ? 'Stop' : 'Start'}</span>
@@ -964,8 +987,8 @@ export default function LabPage({ active = true, platformMenu }: { active?: bool
       </div>
       <WorkflowTabs tabs={tabs.map(t => ({ id: t.id, name: t.name }))} activeTabId={activeTabId} onSwitch={handleSwitchTab} onAdd={handleAddTab} onClose={handleCloseTab} onRename={handleRenameTab} />
       <div className="viper-canvas-toolbar flex items-center border-b border-[var(--lab-line)] bg-[var(--lab-panel)] px-3 py-1">
-        <span className="rounded-[5px] border border-[var(--lab-line)] px-2 py-0.5 text-[11px] font-medium text-[var(--lab-muted)]">{activeTab?.nodes.length ?? 0} โหนด</span>
-        <a href="https://reactflow.dev" target="_blank" rel="noopener noreferrer" aria-label="React Flow attribution" className="viper-flow-attribution ml-auto text-[10px] text-[var(--lab-muted)] hover:text-[var(--lab-ink)]">React Flow</a>
+        <span className="rounded-[5px] border border-[var(--lab-line)] px-2 py-0.5 text-[12px] font-medium text-[var(--lab-muted)]">{activeTab?.nodes.length ?? 0} โหนด</span>
+        <a href="https://reactflow.dev" target="_blank" rel="noopener noreferrer" aria-label="React Flow attribution" className="viper-flow-attribution ml-auto text-[12px] text-[var(--lab-muted)] hover:text-[var(--lab-ink)]">React Flow</a>
       </div>
       <div className="flex flex-grow overflow-hidden relative">
         <LessonLabReactContext.Provider value={activeLessonContext}>

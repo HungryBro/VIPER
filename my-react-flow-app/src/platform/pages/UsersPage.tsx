@@ -15,6 +15,7 @@ import {
 import { isAdmin, roleLabel } from '../permissions';
 import { useToast } from '../toast';
 import { Badge, Button, Empty, Modal, cx, time } from '../ui';
+import { useStackedTable } from '../useStackedTable';
 
 // banMs: ระยะแบน คำนวณ banned_until ตอนกดยืนยัน ไม่ใช่ตอนเปิด modal (เปิดค้างไว้นานแล้วระยะจะไม่สั้นลง)
 type Confirm = { title: string; message: string; update: AdminUserUpdate; done: string; user: AdminUser; banMs?: number };
@@ -27,6 +28,7 @@ const joinedOn = (value: string): string =>
   new Date(value).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric' });
 
 function UsersTable({ currentUserId }: { currentUserId: number }) {
+  const stackRef = useStackedTable();
   const notify = useToast();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
@@ -94,7 +96,7 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
     <div className="page">
       <div className="page-heading">
         <div>
-          <h1>User Management</h1>
+          <h1>Users</h1>
           <p>จัดการบัญชี สิทธิ์ผู้สอน และสถานะของผู้ใช้</p>
         </div>
         <Badge>{users.length} ผู้ใช้</Badge>
@@ -124,7 +126,7 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
         </section>
       ) : (
         <section className="panel table-scroll">
-          <table>
+          <table ref={stackRef} className="stack-table">
             <thead>
               <tr>
                 <th>ผู้ใช้</th>
@@ -162,10 +164,10 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
                           void apply(account, { role: event.target.value as 'admin' | 'user' }, 'อัปเดตบทบาทและบันทึก Platform Log แล้ว')
                         }
                       >
-                        <option value="user">User</option>
-                        <option value="admin">Admin</option>
+                        <option value="user">ผู้ใช้</option>
+                        <option value="admin">ผู้ดูแล</option>
                       </select>
-                      <small>{roleLabel(account)}</small>
+                      {/* redesign R15b: บทบาทแสดงครั้งเดียว (เดิมมีป้าย roleLabel ซ้ำใต้ช่องเลือก) สิทธิ์ผู้สอนอยู่ในคอลัมน์ถัดไป */}
                     </td>
                     <td>
                       <div className="comment-switch-row">

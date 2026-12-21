@@ -195,7 +195,7 @@ const MultiImageInputNode = memo(({ id, data, selected }: NodeProps<CustomNodeDa
         </div>
         <input ref={fileRef} type="file" multiple accept=".jpg,.jpeg,.png,.bmp,.webp,.tif,.tiff" onChange={onUpload} className="hidden" />
         <p className="text-xs text-gray-400">{images.length ? `${images.length} image(s) ready for annotation` : 'No images uploaded yet'}</p>
-        {!!images.length && <div className="max-h-24 overflow-y-auto rounded bg-gray-900 p-2 text-[10px] text-gray-300">
+        {!!images.length && <div className="max-h-24 overflow-y-auto rounded bg-gray-900 p-2 text-[11px] text-gray-300">
           {images.map((image, index) => (
             <div key={`${image.path}-${index}`} className="flex items-center gap-1">
               <span className="min-w-0 flex-1 truncate">{index + 1}. {image.name}</span>

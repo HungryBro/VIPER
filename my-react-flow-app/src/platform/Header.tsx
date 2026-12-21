@@ -1,7 +1,7 @@
 // header ของแพลตฟอร์ม (ย้ายจาก PlatformHeader ใน mockup) เมนูตามสิทธิ์จริงจาก useAuth()
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, LogOut, Moon, Sun, UserRound, Users, X } from 'lucide-react';
+import { Bell, LogOut, Menu, Moon, Sun, UserRound, Users, X } from 'lucide-react';
 
 import { useAuth } from '../auth/AuthContext';
 import AdminUserPanel from '../components/AdminUserPanel';
@@ -11,7 +11,7 @@ import { isAdmin, navItemsFor, roleLabel } from './permissions';
 import type { PlatformTheme } from './theme';
 import { TRASH_CHANGED } from './trashEvents';
 import { useLoaded } from './useLoaded';
-import { Badge, Empty, cx, time } from './ui';
+import { Badge, Empty, cx, initialsOf, time } from './ui';
 
 // แผง Admin Control Center เดิม (AdminUserPanel) ซ่อนไว้ ผู้ใช้สั่งเอาออก 27 พ.ย. 2569 เพราะหน้า /users และ /logs ทำได้ครบแล้ว
 // โค้ดของแผงยังอยู่ เปิดกลับได้ด้วยค่านี้
@@ -24,6 +24,7 @@ export function Header({ theme, onToggleTheme }: { theme: PlatformTheme; onToggl
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [adminPanelOpen, setAdminPanelOpen] = useState(false);
@@ -61,6 +62,7 @@ export function Header({ theme, onToggleTheme }: { theme: PlatformTheme; onToggl
       if (event.key === 'Escape') {
         setNotificationsOpen(false);
         setAccountOpen(false);
+        setNavOpen(false);
       }
     };
     document.addEventListener('pointerdown', close);
@@ -77,7 +79,7 @@ export function Header({ theme, onToggleTheme }: { theme: PlatformTheme; onToggl
   const allNotifications = (notifications.data?.items ?? []).map((item) => ({ ...item, read: item.read || readIds.includes(item.id) }));
   const unread = allNotifications.filter((item) => !item.read).length;
   const shownNotifications = unreadOnly ? allNotifications.filter((item) => !item.read) : allNotifications;
-  const initials = user.display_name.slice(0, 2).toUpperCase();
+  const initials = initialsOf(user.display_name);
 
   return (
     <>
@@ -92,7 +94,7 @@ export function Header({ theme, onToggleTheme }: { theme: PlatformTheme; onToggl
             <small>Learning Platform</small>
           </span>
         </Link>
-        <nav className="global-nav" aria-label="เมนูหลัก">
+        <nav id="global-nav" className={cx('global-nav', navOpen && 'open')} aria-label="เมนูหลัก" onClick={() => setNavOpen(false)}>
           {nav.map((item) => (
             <NavLink
               key={item.label}
@@ -268,6 +270,17 @@ export function Header({ theme, onToggleTheme }: { theme: PlatformTheme; onToggl
               </div>
             )}
           </div>
+          {/* redesign R14: จอแคบ (≤ 699px) เมนูหลักพับเป็นปุ่มนี้ แทนการเลื่อนแนวนอน ; จอกว้างซ่อนปุ่มด้วย CSS */}
+          <button
+            type="button"
+            className="icon-btn nav-toggle"
+            aria-expanded={navOpen}
+            aria-controls="global-nav"
+            aria-label={navOpen ? 'ปิดเมนูหลัก' : 'เปิดเมนูหลัก'}
+            onClick={() => setNavOpen((open) => !open)}
+          >
+            {navOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
         </div>
       </header>
       {SHOW_LEGACY_ADMIN_PANEL && isAdmin(user) && (

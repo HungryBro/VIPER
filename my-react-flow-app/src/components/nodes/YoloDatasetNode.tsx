@@ -125,7 +125,7 @@ const YoloDatasetNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>)
       </div>
 
       <div className="space-y-2 p-3">
-        <label className="block text-[10px] text-gray-400">
+        <label className="block text-[11px] text-gray-400">
           <span className="mb-1 block">Class names (comma separated)</span>
           <input
             className="nodrag nowheel w-full rounded border border-gray-600 bg-gray-900 px-2 py-1 text-xs text-gray-100 outline-none focus:border-cyan-400"
@@ -140,7 +140,7 @@ const YoloDatasetNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>)
 
         {!!images.length && <>
           <div className="flex max-h-20 flex-wrap gap-1 overflow-y-auto rounded bg-gray-900 p-1">
-            {images.map((image, index) => <button key={`${image.path}-${index}`} onClick={() => setSelectedIndex(index)} className={`nodrag rounded px-2 py-1 text-[10px] ${index === activeIndex ? 'bg-cyan-600 text-white' : 'bg-gray-700 text-gray-300'}`}>
+            {images.map((image, index) => <button key={`${image.path}-${index}`} onClick={() => setSelectedIndex(index)} className={`nodrag rounded px-2 py-1 text-[11px] ${index === activeIndex ? 'bg-cyan-600 text-white' : 'bg-gray-700 text-gray-300'}`}>
               {index + 1}. {image.name}
             </button>)}
           </div>
@@ -164,9 +164,9 @@ const YoloDatasetNode = memo(({ id, data, selected }: NodeProps<CustomNodeData>)
           </div>
         </>}
 
-        <p className="text-[10px] text-gray-400">{images.length} image(s) · {annotationCount} box(es). Select a class, then drag on an image to draw a box.</p>
-        {payload.dataset_yaml && <p className="text-[10px] text-green-400">Dataset ready — connect this node to YOLO Train.</p>}
-        {error && <p className="text-[10px] text-red-400">{error}</p>}
+        <p className="text-[11px] text-gray-400">{images.length} image(s) · {annotationCount} box(es). Select a class, then drag on an image to draw a box.</p>
+        {payload.dataset_yaml && <p className="text-[11px] text-green-400">Dataset ready — connect this node to YOLO Train.</p>}
+        {error && <p className="text-[11px] text-red-400">{error}</p>}
       </div>
 
       <div className="grid grid-cols-4 border-t-2 border-gray-700 px-1 pb-2 pt-1.5 text-xs font-medium">
