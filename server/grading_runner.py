@@ -15,6 +15,8 @@ from dataclasses import dataclass, replace
 from typing import Optional
 
 from sqlalchemy import select, update
+from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.orm import Session
 
 from . import grading, platform_settings, utils_io
@@ -36,6 +38,9 @@ SYSTEM_FAILURE = "ระบบตรวจขัดข้อง"
 CRITERIA_FAILURE = "ตรวจไม่ได้เพราะเกณฑ์ของบท"
 # How long a child that has answered, or was told to stop, gets before it is forced.
 _EXIT_GRACE_S = 5
+# The database could not be reached: the same step is tried again after this long.
+_DB_DOWN = (OperationalError, InterfaceError, PoolTimeout)
+RETRY_S = 5
 
 _executor = ThreadPoolExecutor(max_workers=MAX_GRADING_SLOTS, thread_name_prefix="viper-grading")
 _slots = threading.Condition()
@@ -80,9 +85,18 @@ def _slot():
             _slots.notify_all()
 
 
+def _later(task, *args) -> None:
+    timer = threading.Timer(RETRY_S, task, args)
+    timer.daemon = True  # a database that stays down must not keep the server from stopping
+    timer.start()
+
+
 def _work_logged() -> None:
     try:
         work_once()
+    except _DB_DOWN:  # nothing was claimed: the row still waits, and nobody else will ask for it
+        logger.exception("grading worker: trying again in %s s", RETRY_S)
+        _later(submit)
     except Exception:  # nobody reads the future: without this the error would vanish
         logger.exception("grading worker")
 
@@ -143,19 +157,28 @@ def _claim() -> Optional[_Job]:
                 update(Submission).where(Submission.id == row.id, Submission.status == "queued")
                 .values(status="running")
             ).rowcount
-            db.commit()
             if not taken:
+                db.commit()
                 continue  # another slot got it first
+            # One commit for the whole claim: if the database fails in here, the row is still queued.
+            db.refresh(row)
             activity = db.get(LessonActivity, row.activity_id)
             if activity is None or activity.deleted_at is not None:
                 row.status, row.failure_reason = "failed", SYSTEM_FAILURE
                 db.commit()
                 continue
-            row.workflow = _with_current_locked(activity, row.workflow)
+            try:
+                row.workflow = _with_current_locked(activity, row.workflow)
+            except Exception:  # left in the queue, it would be first in line for ever
+                logger.exception("workflow of submission %s", row.id)
+                row.status, row.failure_reason = "failed", SYSTEM_FAILURE
+                db.commit()
+                continue
             row.activity_version = activity.version
             minutes = activity.timeout_minutes or platform_settings.read(db)["grading_timeout_minutes"]
+            job = _Job(row.id, row.queue_seq, minutes)
             db.commit()
-            return _Job(row.id, row.queue_seq, minutes)
+            return job
 
 
 def work_once() -> bool:
@@ -179,7 +202,7 @@ def _grade_next() -> bool:
             outcome, value = "failed", SYSTEM_FAILURE
         if outcome == "timeout":
             outcome, value = "failed", f"ใช้เวลาตรวจเกิน {job.timeout_minutes} นาที"
-        _finish(job, outcome, value)
+        _record(job, outcome, value)
     finally:
         shutil.rmtree(out_root, ignore_errors=True)
     return True
@@ -289,6 +312,15 @@ def grade_submission(submission_id: int, out_root: str, timeout_s: float) -> dic
             raise RuntimeError("the answer is still being run") from exc
         raise
     return _json_safe(result)
+
+
+def _record(job: _Job, outcome: str, value) -> None:
+    """_finish, until the database takes it: the work is not graded a second time for that."""
+    try:
+        _finish(job, outcome, value)
+    except _DB_DOWN:
+        logger.exception("outcome of submission %s: trying again in %s s", job.submission_id, RETRY_S)
+        _later(_record, job, outcome, value)
 
 
 def _finish(job: _Job, outcome: str, value) -> None:
