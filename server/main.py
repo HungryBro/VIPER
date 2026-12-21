@@ -48,6 +48,8 @@ def _ensure_user_columns(bind: Engine | None = None) -> None:
     with bind.begin() as connection:
         if "can_teach" not in columns:
             connection.execute(text("ALTER TABLE users ADD COLUMN can_teach BOOLEAN NOT NULL DEFAULT FALSE"))
+        if "password_hash" not in columns:
+            connection.execute(text("ALTER TABLE users ADD COLUMN password_hash VARCHAR(255)"))
 
 
 def _ensure_template_columns(bind: Engine | None = None) -> None:
