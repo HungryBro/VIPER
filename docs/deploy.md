@@ -220,7 +220,7 @@ VIPER_DOMAIN=<ชื่อ>.duckdns.org VIPER_VM=<user>@172.16.x.x scripts/renew
 ## 10. เปิดด้วย IP โดยไม่ใช้ชื่อเว็บ (Q287–Q289)
 
 ใช้ช่วงที่ยังไม่มีโดเมนของสถาบัน เพราะ DNS ของสถาบันบล็อกชื่อ DuckDNS (พบ 21 ธ.ค. 2026)
-Google ไม่รับ redirect URI ที่เป็น IP จึง login ด้วยอีเมลกับรหัสผ่านแทน ต้องเปิดด้วย `https://` เพราะเครือข่ายสถาบันเข้าพอร์ต 80 ไม่ได้
+Google ไม่รับ redirect URI ที่เป็น IP จึงเข้าด้วยชื่อบัญชีแทน มีแค่ admin ที่ใช้รหัสผ่าน ต้องเปิดด้วย `https://` เพราะเครือข่ายสถาบันเข้าพอร์ต 80 ไม่ได้
 
 1. บน VM สร้างใบรับรองของ IP (ออกเอง อายุ 1 ปี กุญแจไม่ออกจาก VM):
 
@@ -236,10 +236,10 @@ BACKEND_URL=https://<IP>
 VIPER_SITE_ADDRESS=<IP>
 VIPER_TLS=tls /certs/ip-cert.pem /certs/ip-key.pem
 VIPER_GOOGLE_LOGIN=false
-VIPER_PASSWORD_LOGIN=true
+VIPER_NAME_LOGIN=true
 ```
 
-3. ใส่อีเมลของบัญชี admin ใน `VIPER_ADMIN_EMAILS` ด้วย เพื่อไม่ให้ admin คนอื่นลดสิทธิ์ และไม่ให้ใครใช้อีเมลนี้สมัคร แล้วเปิดระบบใหม่:
+3. เพิ่ม `admin@viper.local` ใน `VIPER_ADMIN_EMAILS` ด้วย เพื่อไม่ให้ admin คนอื่นลดสิทธิ์ แล้วเปิดระบบใหม่:
 
 ```bash
 sudo docker compose -f docker-compose.prod.yml up -d --build
@@ -248,15 +248,16 @@ sudo docker compose -f docker-compose.prod.yml up -d --build
 4. สร้างบัญชี admin (ถามรหัสผ่านตอนรัน):
 
 ```bash
-sudo docker compose -f docker-compose.prod.yml exec backend python -m server.set_password admin@viper.local --admin --name "VIPER Admin"
+sudo docker compose -f docker-compose.prod.yml exec backend python -m server.set_password admin
 ```
 
-- คนอื่นกด "สมัครใช้งาน" ที่หน้า login ได้เอง ทุกบัญชีเป็น user ปกติ admin เปิดสิทธิ์ผู้สอนหรือ admin ให้ในหน้าผู้ใช้
-- อีเมลที่สมัครไม่มีการยืนยัน ตรวจว่าเป็นเจ้าตัวก่อนเปิดสิทธิ์ให้
-- ลืมรหัสผ่าน: รันคำสั่งในข้อ 4 กับอีเมลนั้น โดยไม่ใส่ `--admin`
-- ใส่รหัสผิด 10 ครั้งใน 15 นาที อีเมลนั้นจะ login ไม่ได้ชั่วคราว
+- พิมพ์ชื่อ `admin` ที่หน้า login จะขึ้น popup ให้ใส่รหัสผ่าน ใส่ผิด 10 ครั้งใน 15 นาทีจะเข้าไม่ได้ชั่วคราว
+- คนอื่นพิมพ์ชื่อที่ไม่ซ้ำแล้วเข้าได้เลย เป็น user ปกติ admin เปิดสิทธิ์ผู้สอนให้ในหน้า Users
+- กลับเข้าชื่อเดิมได้จากเบราว์เซอร์ที่ใช้ครั้งแรกเท่านั้น (จำด้วย cookie 1 ปี) บนเครื่องที่ใช้ร่วมกัน คนอื่นพิมพ์ชื่อนั้นก็เข้าได้
+- คนที่เปลี่ยนเครื่อง หรือคนที่จะให้เป็น admin: ตั้งรหัสผ่านให้ด้วยคำสั่งในข้อ 4 โดยใส่ชื่อบัญชีแทน `admin` แล้วเข้าได้จากทุกเครื่อง
+- ลืมรหัสผ่าน: รันคำสั่งเดียวกันอีกครั้ง
 - browser เตือนว่าไม่ปลอดภัยเพราะใบรับรองออกเอง กด ขั้นสูง → ไปต่อ
-- เมื่อได้โดเมน: ตั้งค่ากลับตามข้อ 9 และ `VIPER_GOOGLE_LOGIN=true` บัญชีที่สมัครด้วยรหัสผ่านจะผูกกับ Google ที่อีเมลตรงกันเมื่อ login ครั้งแรก งานเดิมอยู่ครบ และรหัสผ่านเดิมใช้ไม่ได้อีก
+- เมื่อได้โดเมน: ตั้งค่ากลับตามข้อ 9, `VIPER_GOOGLE_LOGIN=true` และ `VIPER_NAME_LOGIN=false` บัญชีชื่อกับบัญชี Google เป็นคนละบัญชี งานไม่ย้ายตามให้เอง
 
 ## 11. อัปเดตระบบ
 
