@@ -217,7 +217,48 @@ VIPER_DOMAIN=<ชื่อ>.duckdns.org VIPER_VM=<user>@172.16.x.x scripts/renew
 - token ของ DuckDNS อยู่บนเครื่องตัวเองเท่านั้น ไม่ขึ้น VM
 - เมื่อได้โดเมนของสถาบัน: ตั้งสามค่าแรกเป็นโดเมนนั้น ถ้าอินเทอร์เน็ตเข้าถึงพอร์ต 80/443 ได้ ให้ `VIPER_TLS=` ว่าง Caddy จะขอใบรับรองเอง ถ้าเข้าถึงได้เฉพาะภายใน ให้ขอไฟล์ใบรับรองจากสถาบันมาวางใน `VIPER_CERT_DIR` ชื่อ `cert.pem` และ `key.pem`
 
-## 10. อัปเดตระบบ
+## 10. เปิดด้วย IP โดยไม่ใช้ชื่อเว็บ (Q287–Q289)
+
+ใช้ช่วงที่ยังไม่มีโดเมนของสถาบัน เพราะ DNS ของสถาบันบล็อกชื่อ DuckDNS (พบ 21 ธ.ค. 2026)
+Google ไม่รับ redirect URI ที่เป็น IP จึง login ด้วยอีเมลกับรหัสผ่านแทน ต้องเปิดด้วย `https://` เพราะเครือข่ายสถาบันเข้าพอร์ต 80 ไม่ได้
+
+1. บน VM สร้างใบรับรองของ IP (ออกเอง อายุ 1 ปี กุญแจไม่ออกจาก VM):
+
+```bash
+IP=172.16.x.x; openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=$IP" -addext "subjectAltName=IP:$IP" -keyout /data/certs/ip-key.pem -out /data/certs/ip-cert.pem && chmod 600 /data/certs/ip-key.pem
+```
+
+2. แก้ `.env`:
+
+```
+FRONTEND_URL=https://<IP>
+BACKEND_URL=https://<IP>
+VIPER_SITE_ADDRESS=<IP>
+VIPER_TLS=tls /certs/ip-cert.pem /certs/ip-key.pem
+VIPER_GOOGLE_LOGIN=false
+VIPER_PASSWORD_LOGIN=true
+```
+
+3. ใส่อีเมลของบัญชี admin ใน `VIPER_ADMIN_EMAILS` ด้วย เพื่อไม่ให้ admin คนอื่นลดสิทธิ์ และไม่ให้ใครใช้อีเมลนี้สมัคร แล้วเปิดระบบใหม่:
+
+```bash
+sudo docker compose -f docker-compose.prod.yml up -d --build
+```
+
+4. สร้างบัญชี admin (ถามรหัสผ่านตอนรัน):
+
+```bash
+sudo docker compose -f docker-compose.prod.yml exec backend python -m server.set_password admin@viper.local --admin --name "VIPER Admin"
+```
+
+- คนอื่นกด "สมัครใช้งาน" ที่หน้า login ได้เอง ทุกบัญชีเป็น user ปกติ admin เปิดสิทธิ์ผู้สอนหรือ admin ให้ในหน้าผู้ใช้
+- อีเมลที่สมัครไม่มีการยืนยัน ตรวจว่าเป็นเจ้าตัวก่อนเปิดสิทธิ์ให้
+- ลืมรหัสผ่าน: รันคำสั่งในข้อ 4 กับอีเมลนั้น โดยไม่ใส่ `--admin`
+- ใส่รหัสผิด 10 ครั้งใน 15 นาที อีเมลนั้นจะ login ไม่ได้ชั่วคราว
+- browser เตือนว่าไม่ปลอดภัยเพราะใบรับรองออกเอง กด ขั้นสูง → ไปต่อ
+- เมื่อได้โดเมน: ตั้งค่ากลับตามข้อ 9 และ `VIPER_GOOGLE_LOGIN=true` บัญชีที่สมัครด้วยรหัสผ่านจะผูกกับ Google ที่อีเมลตรงกันเมื่อ login ครั้งแรก งานเดิมอยู่ครบ และรหัสผ่านเดิมใช้ไม่ได้อีก
+
+## 11. อัปเดตระบบ
 
 สำรองก่อน แล้วดึงโค้ดและ build ใหม่ งานเทรนที่กำลังรันอยู่จะถูกตัด
 
