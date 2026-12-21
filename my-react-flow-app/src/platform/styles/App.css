@@ -984,6 +984,10 @@
   font-size:var(--text-sm);
   background:none
 }
+/* กรอบ focus อยู่ที่กล่องค้นหาแล้ว ช่องข้างในไม่วาดซ้อน (ชนะกฎ input:focus-visible ใน Density.css) */
+.viper-platform .search-field input:focus {
+  outline:none
+}
 .viper-platform .search-field:focus-within {
   border-color:var(--blue);
   box-shadow:0 0 0 2px color-mix(in srgb,var(--blue) 8%,transparent)
