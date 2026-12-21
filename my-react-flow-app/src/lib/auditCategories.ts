@@ -29,7 +29,7 @@ export function categoryOfAction(action: string): AuditCategoryKey {
   if (action.startsWith('template.')) return 'template';
   if (action.startsWith('comment.')) return 'comment';
   if (action.startsWith('ban.') || action === 'account.ban_expired') return 'ban';
-  if (action.startsWith('permission.')) return 'permission';
+  if (action.startsWith('permission.') || action.startsWith('user.')) return 'permission';
   if (action.startsWith('processing.')) return 'processing';
   // งานของคอร์ส บทเรียน และ Lab ของบท รวมไฟล์ของบทและงานที่ส่ง
   const course = ['course.', 'lesson.', 'enrollment.', 'lesson_asset.', 'activity.', 'submission.', 'draft.', 'answer_template.'];

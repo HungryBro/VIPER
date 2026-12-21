@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
-from .. import grading_runner, platform_settings, reference_runner
+from .. import grading_runner, platform_settings, reference_runner, trash, user_delete
 from ..auth import require_admin, utc_now
 from ..config import settings
 from ..database import get_db
@@ -16,6 +16,7 @@ from ..schemas import (
     AdminSettings,
     AdminSettingsUpdate,
     AdminTemplateCommentsUpdate,
+    AdminUserDeletion,
     AdminUserPublic,
     AdminUserUpdate,
     TemplateSummary,
@@ -311,6 +312,42 @@ def update_user_access(
     db.commit()
     db.refresh(target)
     return target
+
+
+def _deletion_target(db: Session, user_id: int) -> User:
+    # Locked until the commit, so no course can be created for this owner in between.
+    target = db.scalar(select(User).where(User.id == user_id).with_for_update())
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ไม่พบผู้ใช้นี้")
+    return target
+
+
+@router.get("/users/{user_id}/deletion", response_model=AdminUserDeletion)
+def preview_user_deletion(user_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    target = _deletion_target(db, user_id)
+    return {"blockers": user_delete.blockers(db, target, admin), "counts": user_delete.counts(db, user_id)}
+
+
+@router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_user(
+    user_id: int,
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Delete an account and its own work for good (Q293). Courses are never deleted this way."""
+    target = _deletion_target(db, user_id)
+    blockers = user_delete.blockers(db, target, admin)
+    if blockers:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=" · ".join(blockers))
+    details = {"name": target.display_name, "email": target.email, **user_delete.counts(db, user_id)}
+    file_keys = user_delete.delete_user(db, target)
+    _add_admin_audit(db, admin_id=admin.id, action="user.delete", target_type="user", target_id=user_id,
+                     details=details, request=request)
+    db.commit()
+    for key in file_keys:
+        trash._remove_stored(key)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.patch(

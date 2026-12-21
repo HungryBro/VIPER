@@ -2,15 +2,18 @@
 // รวมความสามารถของ AdminUserPanel เดิม: เปลี่ยน role, แบนแบบเลือกระยะเวลา, ยกเลิกแบน
 // สิทธิ์ผู้สอน (can_teach) เปิด/ปิดผ่าน modal ยืนยัน (C-10) ฝั่ง server ตรวจสิทธิ์ admin ซ้ำทุกครั้ง
 import { useCallback, useEffect, useState } from 'react';
-import { Clock3, Search, ShieldAlert } from 'lucide-react';
+import { Clock3, Search, ShieldAlert, Trash2 } from 'lucide-react';
 
 import { useAuth } from '../../auth/AuthContext';
 import {
   banOptions,
+  deleteAdminUser,
   listAdminUsers,
+  previewUserDeletion,
   updateAdminUser,
   type AdminUser,
   type AdminUserUpdate,
+  type UserDeletion,
 } from '../../lib/adminApi';
 import { isAdmin, roleLabel } from '../permissions';
 import { useToast } from '../toast';
@@ -27,6 +30,83 @@ const isSystemAccount = (user: AdminUser): boolean => user.provider === 'system'
 const joinedOn = (value: string): string =>
   new Date(value).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric' });
 
+const COUNT_LABELS: [keyof UserDeletion['counts'], string][] = [
+  ['submissions', 'งานที่ส่ง'],
+  ['templates', 'Template'],
+  ['comments', 'ความคิดเห็น'],
+  ['enrollments', 'การลงทะเบียน'],
+  ['drafts', 'งานที่ทำค้าง'],
+];
+
+/** กล่องยืนยันลบบัญชี (Q293): ถาม server ก่อนว่าลบได้ไหมและอะไรจะหาย จึงกดยืนยันได้ */
+function DeleteUserDialog({ user, onClose, onDeleted }: { user: AdminUser; onClose: () => void; onDeleted: () => void }) {
+  const [found, setFound] = useState<UserDeletion | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    previewUserDeletion(user.id)
+      .then(setFound)
+      .catch((err) => setError(err instanceof Error ? err.message : 'โหลดรายละเอียดไม่สำเร็จ'));
+  }, [user.id]);
+
+  const remove = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteAdminUser(user.id);
+      onDeleted();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'ลบบัญชีไม่สำเร็จ');
+      setBusy(false);
+    }
+  };
+
+  const lost = found ? COUNT_LABELS.filter(([key]) => found.counts[key] > 0) : [];
+  return (
+    <Modal title={`ลบบัญชี ${user.display_name} ถาวร?`} subtitle={user.email} onClose={onClose}>
+      <div className="modal-body">
+        {error && (
+          <p className="auth-error" role="alert">
+            {error}
+          </p>
+        )}
+        {!found ? (
+          !error && <p role="status">กำลังตรวจสิ่งที่ผูกกับบัญชีนี้</p>
+        ) : found.blockers.length > 0 ? (
+          <>
+            <p><strong>ยังลบบัญชีนี้ไม่ได้</strong></p>
+            <ul className="delete-user-list">
+              {found.blockers.map((reason) => <li key={reason}>{reason}</li>)}
+            </ul>
+          </>
+        ) : (
+          <>
+            <p><strong>ลบแล้วกู้คืนไม่ได้</strong></p>
+            <p>{lost.length ? 'สิ่งที่จะหายไปด้วย:' : 'บัญชีนี้ไม่มีงานหรือ Template ในระบบ'}</p>
+            {lost.length > 0 && (
+              <ul className="delete-user-list">
+                {lost.map(([key, label]) => <li key={key}>{label} {found.counts[key]}</li>)}
+              </ul>
+            )}
+            <p className="muted small">เจ้าของบัญชีกลับเข้ามาสร้างบัญชีใหม่ได้ ถ้าไม่ต้องการให้เข้า ให้แบนแทน</p>
+          </>
+        )}
+      </div>
+      <div className="modal-actions">
+        <Button kind="secondary" onClick={onClose}>
+          {found?.blockers.length ? 'ปิด' : 'ยกเลิก'}
+        </Button>
+        {found?.blockers.length === 0 && (
+          <Button kind="danger" disabled={busy} onClick={() => void remove()}>
+            ลบถาวร
+          </Button>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 function UsersTable({ currentUserId }: { currentUserId: number }) {
   const stackRef = useStackedTable();
   const notify = useToast();
@@ -36,6 +116,7 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
   const [query, setQuery] = useState('');
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [deleting, setDeleting] = useState<AdminUser | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -197,32 +278,44 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
                       {banned && <small>ถึง {account.banned_until ? time(account.banned_until) : 'ไม่มีกำหนด'}</small>}
                     </td>
                     <td>
-                      {banned ? (
-                        <Button
-                          kind="secondary"
+                      <div className="user-actions">
+                        {banned ? (
+                          <Button
+                            kind="secondary"
+                            disabled={locked || busy}
+                            onClick={() => void apply(account, { status: 'active' }, 'ยกเลิกแบนแล้ว')}
+                          >
+                            ยกเลิกแบน
+                          </Button>
+                        ) : (
+                          <select
+                            value=""
+                            disabled={locked || busy}
+                            aria-label={`แบน ${account.email}`}
+                            onChange={(event) => {
+                              const option = banOptions.find((item) => item.label === event.target.value);
+                              if (option) askBan(account, option.label, option.durationMs);
+                            }}
+                          >
+                            <option value="">แบนชั่วคราว…</option>
+                            {banOptions.map((option) => (
+                              <option key={option.label} value={option.label}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          aria-label={`ลบบัญชี ${account.email}`}
+                          title={isSelf ? 'ลบบัญชีของตัวเองไม่ได้' : system ? 'บัญชีระบบลบไม่ได้' : 'ลบบัญชี'}
                           disabled={locked || busy}
-                          onClick={() => void apply(account, { status: 'active' }, 'ยกเลิกแบนแล้ว')}
+                          onClick={() => setDeleting(account)}
                         >
-                          ยกเลิกแบน
-                        </Button>
-                      ) : (
-                        <select
-                          value=""
-                          disabled={locked || busy}
-                          aria-label={`แบน ${account.email}`}
-                          onChange={(event) => {
-                            const option = banOptions.find((item) => item.label === event.target.value);
-                            if (option) askBan(account, option.label, option.durationMs);
-                          }}
-                        >
-                          <option value="">แบนชั่วคราว…</option>
-                          {banOptions.map((option) => (
-                            <option key={option.label} value={option.label}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      )}
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -237,9 +330,20 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
         </section>
       )}
       <p className="muted small admin-note">
-        แบนได้ครั้งละ 1 นาที 1 ชั่วโมง 24 ชั่วโมง หรือ 7 วัน · เปลี่ยนบทบาท แบน หรือปิดสิทธิ์ของตัวเองไม่ได้ ·
+        แบนได้ครั้งละ 1 นาที 1 ชั่วโมง 24 ชั่วโมง หรือ 7 วัน · เปลี่ยนบทบาท แบน ปิดสิทธิ์ หรือลบบัญชีของตัวเองไม่ได้ ·
         ทุกการเปลี่ยนแปลงบันทึกใน Platform Logs
       </p>
+      {deleting && (
+        <DeleteUserDialog
+          user={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            setUsers((current) => current.filter((item) => item.id !== deleting.id));
+            setDeleting(null);
+            notify('ลบบัญชีและบันทึก Platform Log แล้ว');
+          }}
+        />
+      )}
       {confirm && (
         <Modal title={confirm.title} onClose={() => setConfirm(null)}>
           <div className="modal-body">
