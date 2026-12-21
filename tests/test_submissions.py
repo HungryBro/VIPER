@@ -15,6 +15,7 @@ os.environ["AUTO_CREATE_TABLES"] = "false"
 
 import pytest
 from sqlalchemy import create_engine, select
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.orm import Session
 
 import test_lesson_assets
@@ -700,6 +701,58 @@ def test_concurrency_follows_the_setting_without_a_new_pool(file_lab, queued_ref
     assert all(future.result(timeout=60) for future in futures)
     assert grading_runner._executor is pool and grading_runner._running == 0
     assert {stored(file_lab, i).status for i in ids} == {"failed"}
+
+
+@pytest.mark.parametrize("step", ["slot", "claim", "finish"])
+def test_a_database_that_fails_for_a_moment_loses_no_work_and_grades_it_once(
+    file_lab, queued_reference_runs, monkeypatch, step
+):
+    """Each row is asked for once: a worker that failed left it queued (or running) until a restart."""
+    setup(file_lab, queued_reference_runs, criteria=STRUCTURE_ONLY)
+    save_draft(file_lab)
+    ids = [submit(file_lab).json()["id"] for _ in range(2)]
+    failures, graded_ids = [], []
+
+    def flaky(real):
+        def call(*args, **kwargs):
+            if len(failures) < 3:
+                failures.append(step)
+                raise PoolTimeout("QueuePool limit reached")
+            return real(*args, **kwargs)
+        return call
+
+    if step == "slot":
+        monkeypatch.setattr(grading_runner, "_has_free_slot", flaky(grading_runner._has_free_slot))
+    elif step == "claim":  # after the row was marked running, inside the claim
+        monkeypatch.setattr(grading_runner, "_with_current_locked", lambda activity, workflow: workflow)
+        monkeypatch.setattr(grading_runner, "_has_free_slot", lambda: True)
+        monkeypatch.setattr(grading_runner.platform_settings, "read", flaky(grading_runner.platform_settings.read))
+    else:
+        monkeypatch.setattr(grading_runner, "_locked_row", flaky(grading_runner._locked_row))
+    monkeypatch.setattr(
+        grading_runner, "_run_process", lambda target, args, timeout_s: graded_ids.append(args[0]) or ("failed", "x")
+    )
+    monkeypatch.setattr(grading_runner, "RETRY_S", 0.05, raising=False)
+    monkeypatch.setattr(grading_runner, "submit", lambda: grading_runner._executor.submit(grading_runner._work_logged))
+    for _ in ids:
+        grading_runner.submit()
+
+    deadline = time.time() + 5
+    while {stored(file_lab, i).status for i in ids} != {"failed"} and time.time() < deadline:
+        time.sleep(0.05)
+    assert [(row.status, row.failure_reason) for row in (stored(file_lab, i) for i in ids)] == [("failed", "x")] * 2
+    assert len(failures) == 3 and sorted(graded_ids) == ids
+
+
+def test_work_that_cannot_be_read_fails_instead_of_blocking_the_queue(lab, queued_reference_runs, inline):
+    setup(lab, queued_reference_runs)
+    broken, good = hand_in(lab), hand_in(lab)
+    set_row(lab, broken, workflow={"version": 1})
+
+    assert grading_runner.work_once()
+
+    assert (stored(lab, broken).status, stored(lab, broken).failure_reason) == ("failed", grading_runner.SYSTEM_FAILURE)
+    assert stored(lab, good).status == "done"
 
 
 def test_a_real_grading_process_grades_a_submission(file_lab, queued_reference_runs):
