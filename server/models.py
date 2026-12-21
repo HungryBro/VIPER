@@ -64,9 +64,6 @@ class User(Base):
     email = Column(String(320), nullable=False, unique=True, index=True)
     display_name = Column(String(255), nullable=False)
     avatar_url = Column(Text, nullable=True)
-    # Only for accounts that sign in with a password (Q287); see server/passwords.py.
-    # Existing databases receive it through _ensure_user_columns in main.py.
-    password_hash = Column(String(255), nullable=True)
     role = Column(String(16), nullable=False, default="user", server_default="user")
     status = Column(String(16), nullable=False, default="active", server_default="active")
     banned_until = Column(DateTime(timezone=True), nullable=True)

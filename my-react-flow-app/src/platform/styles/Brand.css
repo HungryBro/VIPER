@@ -431,6 +431,3 @@
   gap: 4px;
   justify-content: center;
 }
-
-/* Q288: บรรทัดสลับระหว่างเข้าสู่ระบบกับสมัครใช้งาน */
-.viper-platform .login-switch { margin-top: 16px; text-align: center; font-size: var(--text-sm); color: var(--muted); }

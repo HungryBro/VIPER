@@ -27,8 +27,6 @@ const categoryOptions: Array<{ value: AuditCategory; label: string }> = [
 export const actionLabels: Record<string, string> = {
   'auth.login': 'Signed in',
   'auth.logout': 'Signed out',
-  'auth.register': 'Signed up',
-  'auth.password_set': 'Set a password on the server',
   'template.create': 'Created template',
   'template.update': 'Updated template',
   'template.cover_update': 'Updated template cover',

@@ -27,28 +27,6 @@ class UserPublic(BaseModel):
     can_teach: bool = False
 
 
-LoginEmail = Annotated[str, StringConstraints(
-    strip_whitespace=True, to_lower=True, max_length=320, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
-)]
-
-
-class PasswordLogin(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    email: LoginEmail
-    password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
-
-
-class PasswordRegister(BaseModel):
-    """A sign-up (Q288). extra="forbid": nobody can send a role or can_teach."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    email: LoginEmail
-    password: Annotated[str, StringConstraints(min_length=8, max_length=128)]
-    display_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
-
-
 class AdminUserPublic(UserPublic):
     provider: str
     last_login_at: datetime | None
