@@ -145,6 +145,18 @@ def _delete_collected(db: Session, found: dict[str, list], details: dict, actor_
     return file_keys - set(db.scalars(select(LessonAsset.storage_key).where(LessonAsset.storage_key.in_(file_keys))))
 
 
+def delete_templates(db: Session, templates: list[Template]) -> set[str]:
+    """Delete the templates and their comments. Returns the cover files to remove after the commit."""
+    template_ids = [row.id for row in templates]
+    cover_keys = {row.cover_key for row in templates if row.cover_key}
+    _run(db, update(LessonActivity).where(LessonActivity.source_template_id.in_(template_ids))
+         .values(source_template_id=None))
+    _run(db, delete(Comment).where(Comment.template_id.in_(template_ids)))
+    _run(db, delete(Template).where(Template.id.in_(template_ids)))
+    # A file another row still names is kept.
+    return cover_keys - set(db.scalars(select(Template.cover_key).where(Template.cover_key.in_(cover_keys))))
+
+
 def collect_picked(db: Session, picks: set[tuple[str, int]]) -> dict[str, list]:
     """collect() for the trash rows an admin picked: (kind, id) with kind course, lesson or lab."""
 
@@ -179,17 +191,10 @@ def purge(db: Session, now: datetime | None = None) -> int:
     # A deleted Official template stays: its row is what stops the seed from creating it again.
     templates = list(db.scalars(select(Template).where(
         Template.deleted_at < cutoff, Template.official_key.is_(None)).with_for_update()))
-    template_ids = [row.id for row in templates]
-    cover_keys = {row.cover_key for row in templates if row.cover_key}
     _record_rows(db, "template", templates, details)
 
     file_keys = _delete_collected(db, found, details)
-    _run(db, update(LessonActivity).where(LessonActivity.source_template_id.in_(template_ids))
-         .values(source_template_id=None))
-    _run(db, delete(Comment).where(Comment.template_id.in_(template_ids)))
-    _run(db, delete(Template).where(Template.id.in_(template_ids)))
-
-    cover_keys -= set(db.scalars(select(Template.cover_key).where(Template.cover_key.in_(cover_keys))))
+    cover_keys = delete_templates(db, templates)
     orphans = set(_orphan_covers(db, cutoff)) - cover_keys if PURGE_ORPHAN_COVERS else set()
     for key in sorted(orphans):
         _record(db, "template_cover", key, details)

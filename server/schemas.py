@@ -50,6 +50,13 @@ class AdminUserPublic(UserPublic):
     created_at: datetime
 
 
+class AdminUserDeletion(BaseModel):
+    """What deleting an account would do (Q293)."""
+
+    blockers: list[str]
+    counts: dict[str, int]
+
+
 class AdminUserUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

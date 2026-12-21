@@ -65,6 +65,24 @@ export async function listAdminUsers(): Promise<AdminUser[]> {
 }
 
 
+// ลบบัญชีถาวร (Q293): blockers = เหตุที่ลบไม่ได้, counts = สิ่งที่จะหายไปด้วย
+export type UserDeletion = {
+  blockers: string[];
+  counts: { submissions: number; templates: number; comments: number; enrollments: number; drafts: number };
+};
+
+export async function previewUserDeletion(id: number): Promise<UserDeletion> {
+  const response = await apiFetch(`/api/admin/users/${id}/deletion`);
+  if (!response.ok) throw new Error(await responseDetail(response));
+  return response.json();
+}
+
+export async function deleteAdminUser(id: number): Promise<void> {
+  const response = await apiFetch(`/api/admin/users/${id}`, { method: 'DELETE' });
+  if (!response.ok) throw new Error(await responseDetail(response));
+}
+
+
 export async function listAdminAuditLogs(limit = 200): Promise<AdminAuditLog[]> {
   const response = await apiFetch(`/api/admin/audit-logs?limit=${limit}`);
   if (!response.ok) throw new Error(await responseDetail(response));

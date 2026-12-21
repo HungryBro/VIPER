@@ -434,3 +434,7 @@
 
 /* Q288: คำอธิบายใต้ช่องชื่อในหน้า login */
 .viper-platform .login-hint { margin-top: 14px; font-size: var(--text-sm); color: var(--muted); }
+
+/* Q293: แบนกับลบบัญชีในหน้า Users อยู่บรรทัดเดียวกัน และรายการในกล่องยืนยัน */
+.viper-platform .user-actions { display: flex; align-items: center; gap: 8px; }
+.viper-platform .delete-user-list { margin: 8px 0 12px; padding-left: 20px; list-style: disc; }

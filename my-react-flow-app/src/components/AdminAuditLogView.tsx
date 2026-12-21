@@ -28,6 +28,7 @@ export const actionLabels: Record<string, string> = {
   'auth.login': 'Signed in',
   'auth.logout': 'Signed out',
   'auth.register': 'Signed up',
+  'user.delete': 'Deleted user account',
   'auth.password_set': 'Set a password on the server',
   'template.create': 'Created template',
   'template.update': 'Updated template',
