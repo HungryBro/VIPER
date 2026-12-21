@@ -1,3 +1,8 @@
+{
+	# A browser that opens https://<IP> names no site, so Caddy must be told which certificate to use (Q289).
+	default_sni {$VIPER_SITE_ADDRESS::80}
+}
+
 # VIPER_SITE_ADDRESS: ":80" without a domain; a domain name makes Caddy serve HTTPS itself.
 {$VIPER_SITE_ADDRESS::80} {
 	# VIPER_TLS: empty = Caddy's default. "tls /certs/cert.pem /certs/key.pem" = a certificate made
