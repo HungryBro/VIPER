@@ -43,6 +43,10 @@ class Settings:
     )
     admin_emails: frozenset[str] = _admin_emails()
     auto_create_tables: bool = _env_bool("AUTO_CREATE_TABLES", True)
+    # Q287: a site opened by IP address cannot use Google (it refuses a redirect to a raw IP),
+    # so it turns sign-in by account name on (server/name_login.py) and hides the Google button.
+    google_login: bool = _env_bool("VIPER_GOOGLE_LOGIN", True)
+    name_login: bool = _env_bool("VIPER_NAME_LOGIN", False)
 
 
 settings = Settings()

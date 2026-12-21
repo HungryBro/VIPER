@@ -27,6 +27,23 @@ class UserPublic(BaseModel):
     can_teach: bool = False
 
 
+class NameLogin(BaseModel):
+    """extra="forbid": nobody can send a role or can_teach with a new name."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    password: Annotated[str, StringConstraints(min_length=1, max_length=128)] | None = None
+
+    @field_validator("name")
+    @classmethod
+    def printable(cls, value: str) -> str:
+        # Invisible characters would make a name that looks the same as someone else's.
+        if not value.isprintable():
+            raise ValueError("name has characters that cannot be shown")
+        return " ".join(value.split())
+
+
 class AdminUserPublic(UserPublic):
     provider: str
     last_login_at: datetime | None
