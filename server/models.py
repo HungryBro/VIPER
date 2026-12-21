@@ -64,7 +64,7 @@ class User(Base):
     email = Column(String(320), nullable=False, unique=True, index=True)
     display_name = Column(String(255), nullable=False)
     avatar_url = Column(Text, nullable=True)
-    # Only for accounts that sign in with a password (Q287); see server/passwords.py.
+    # Only for accounts that sign in with a password (Q288); see server/name_login.py.
     # Existing databases receive it through _ensure_user_columns in main.py.
     password_hash = Column(String(255), nullable=True)
     role = Column(String(16), nullable=False, default="user", server_default="user")

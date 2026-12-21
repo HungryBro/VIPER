@@ -1,77 +1,70 @@
-"""Create an account, or set a new password for one that exists (Q288).
+"""Create the admin account, or set a new password for an account (Q288).
 
-    python -m server.set_password EMAIL [--admin] [--name NAME]
+    python -m server.set_password admin              creates it the first time
+    python -m server.set_password "account name"     an account that exists
 
 Asks for the password at the prompt; it is never an argument, so it stays out of the shell
-history. Also how a forgotten password is reset. --admin makes the account an administrator;
-without it the role of an existing account stays as it is.
+history. An account with a password can sign in from any browser.
 """
 import argparse
 import getpass
 import sys
 
-from pydantic import ValidationError
 from sqlalchemy import select
 
 from .database import SessionLocal
 from .models import AuditLog, User
-from .passwords import hash_password
-from .schemas import PasswordRegister
+from .name_login import ADMIN_NAME, hash_password, name_email, name_key, name_subject
+
+MIN_PASSWORD, MAX_PASSWORD = 8, 128  # the upper limit is NameLogin.password in schemas.py
 
 
-def set_password(db, email: str, password: str, *, admin: bool = False, name: str | None = None) -> tuple[User, bool]:
+def set_password(db, name: str, password: str) -> tuple[User, bool]:
     """Returns the account and whether it was created. The caller commits."""
-    values = PasswordRegister(email=email, password=password, display_name=name or email.split("@")[0])
-    user = db.scalar(select(User).where(User.email == values.email))
+    if not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
+        raise ValueError(f"รหัสผ่านต้องยาว {MIN_PASSWORD} ถึง {MAX_PASSWORD} ตัว")
+    user = db.scalar(select(User).where(User.provider_subject == name_subject(name)))
     created = user is None
     if created:
+        if name_key(name) != ADMIN_NAME:
+            raise ValueError("ไม่พบบัญชีชื่อนี้")
         user = User(
-            provider="password",
-            provider_subject=f"password:{values.email}",
-            email=values.email,
-            display_name=values.display_name,
+            provider="name",
+            provider_subject=name_subject(name),
+            email=name_email(name),
+            display_name=ADMIN_NAME,
+            role="admin",
         )
         db.add(user)
-    elif user.provider == "system":
-        raise ValueError("บัญชีของระบบตั้งรหัสผ่านไม่ได้")
-    user.password_hash = hash_password(values.password)
-    if admin:
-        user.role = "admin"
+    user.password_hash = hash_password(password)
     db.flush()
     db.add(AuditLog(
         actor_id=None,
         action="auth.password_set",
         target_type="user",
         target_id=str(user.id),
-        details={"created": created, "admin": admin, "source": "command line"},
+        details={"created": created, "source": "command line"},
     ))
     return user, created
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m server.set_password")
-    parser.add_argument("email")
-    parser.add_argument("--admin", action="store_true")
-    parser.add_argument("--name")
+    parser.add_argument("name")
     args = parser.parse_args()
 
-    password = getpass.getpass("รหัสผ่านใหม่ (อย่างน้อย 8 ตัว): ")
+    password = getpass.getpass(f"รหัสผ่านใหม่ (อย่างน้อย {MIN_PASSWORD} ตัว): ")
     if password != getpass.getpass("พิมพ์อีกครั้ง: "):
         print("รหัสผ่านสองครั้งไม่ตรงกัน ยังไม่ได้บันทึก", file=sys.stderr)
         return 1
     with SessionLocal() as db:
         try:
-            user, created = set_password(db, args.email, password, admin=args.admin, name=args.name)
-        except ValidationError as exc:
-            # Never print the error itself: it repeats the password.
-            fields = ", ".join(str(error["loc"][0]) for error in exc.errors())
-            print(f"ค่าไม่ถูกต้อง: {fields} ยังไม่ได้บันทึก", file=sys.stderr)
-            return 1
+            user, created = set_password(db, args.name, password)
         except ValueError as exc:
-            print(exc, file=sys.stderr)
+            print(f"{exc} ยังไม่ได้บันทึก", file=sys.stderr)
             return 1
         db.commit()
-        print(f"{'สร้างบัญชีแล้ว' if created else 'ตั้งรหัสผ่านใหม่แล้ว'}: {user.email} (role {user.role})")
+        print(f"{'สร้างบัญชีแล้ว' if created else 'ตั้งรหัสผ่านใหม่แล้ว'}: {user.display_name} (role {user.role})")
     return 0
 
 

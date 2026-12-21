@@ -432,5 +432,5 @@
   justify-content: center;
 }
 
-/* Q288: บรรทัดสลับระหว่างเข้าสู่ระบบกับสมัครใช้งาน */
-.viper-platform .login-switch { margin-top: 16px; text-align: center; font-size: var(--text-sm); color: var(--muted); }
+/* Q288: คำอธิบายใต้ช่องชื่อในหน้า login */
+.viper-platform .login-hint { margin-top: 14px; font-size: var(--text-sm); color: var(--muted); }

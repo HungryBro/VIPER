@@ -1,5 +1,5 @@
 // หน้า Login ตามแบบ mockup (P-30) ปกติมีปุ่ม Google ปุ่มเดียวที่เรียก login() จริง
-// server บอกผ่าน /api/auth/providers ว่าเปิดทางไหน (Q287: เว็บที่เปิดด้วย IP ใช้อีเมลกับรหัสผ่านแทน Google)
+// server บอกผ่าน /api/auth/providers ว่าเปิดทางไหน (Q287: เว็บที่เปิดด้วย IP เข้าด้วยชื่อแทน Google)
 // ก่อนไปหน้า Google เก็บ next (ที่ผ่าน safeNext แล้ว) ไว้ใน sessionStorage เพราะ backend redirect กลับ "/" เสมอ
 import { BookOpen, CheckCircle2, ChevronRight, GraduationCap, ShieldCheck, Workflow } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -11,14 +11,14 @@ import '../platform/styles/index.css';
 import { rememberNext, safeNext } from '../platform/safeNext';
 import { readStoredTheme } from '../platform/theme';
 import { Badge, Button } from '../platform/ui';
-import PasswordLoginForm from './PasswordLoginForm';
+import NameLoginForm from './NameLoginForm';
 
 
 export default function LoginPage() {
   const { user, error, login } = useAuth();
   const [params] = useSearchParams();
   const next = safeNext(params.get('next'));
-  const [providers, setProviders] = useState<{ google?: boolean; password?: boolean } | null>(null);
+  const [providers, setProviders] = useState<{ google?: boolean; name?: boolean } | null>(null);
 
   useEffect(() => {
     apiFetch('/api/auth/providers')
@@ -28,7 +28,7 @@ export default function LoginPage() {
   }, []);
   // อ่านค่าไม่ได้: แสดงปุ่ม Google เหมือนเดิม
   const google = providers !== null && providers.google !== false;
-  const password = providers?.password === true;
+  const byName = providers?.name === true;
 
   // login แล้วไม่ต้องอยู่หน้านี้
   if (user) return <Navigate to={next} replace />;
@@ -95,14 +95,14 @@ export default function LoginPage() {
                 กลับหน้าหลัก
               </Link>
               <h2>เข้าสู่ระบบ VIPER</h2>
-              <p>เข้าสู่ระบบ{google && !password ? 'ด้วยบัญชี Google ' : ''}เพื่อใช้ Lab บันทึก Template และส่งงาน</p>
+              <p>เข้าสู่ระบบ{google && !byName ? 'ด้วยบัญชี Google ' : ''}เพื่อใช้ Lab บันทึก Template และส่งงาน</p>
               {error && (
                 <p className="auth-error" role="alert">
                   {error}
                 </p>
               )}
-              {password && <PasswordLoginForm />}
-              {password && google && (
+              {byName && <NameLoginForm />}
+              {byName && google && (
                 <div className="login-divider">
                   <span>หรือ</span>
                 </div>

@@ -27,26 +27,21 @@ class UserPublic(BaseModel):
     can_teach: bool = False
 
 
-LoginEmail = Annotated[str, StringConstraints(
-    strip_whitespace=True, to_lower=True, max_length=320, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
-)]
-
-
-class PasswordLogin(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    email: LoginEmail
-    password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
-
-
-class PasswordRegister(BaseModel):
-    """A sign-up (Q288). extra="forbid": nobody can send a role or can_teach."""
+class NameLogin(BaseModel):
+    """extra="forbid": nobody can send a role or can_teach with a new name."""
 
     model_config = ConfigDict(extra="forbid")
 
-    email: LoginEmail
-    password: Annotated[str, StringConstraints(min_length=8, max_length=128)]
-    display_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    password: Annotated[str, StringConstraints(min_length=1, max_length=128)] | None = None
+
+    @field_validator("name")
+    @classmethod
+    def printable(cls, value: str) -> str:
+        # Invisible characters would make a name that looks the same as someone else's.
+        if not value.isprintable():
+            raise ValueError("name has characters that cannot be shown")
+        return " ".join(value.split())
 
 
 class AdminUserPublic(UserPublic):
