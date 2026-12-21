@@ -58,6 +58,13 @@ def sync_google_user(db: Session, user_info: dict[str, Any]) -> User:
 
     user = db.scalar(select(User).where(User.provider_subject == subject))
     email_owner = db.scalar(select(User).where(User.email == email))
+    if user is None and email_owner is not None and email_owner.provider == "password":
+        # Signed up with a password while Google was unavailable: keep the account and its work.
+        # Nobody checked that email at sign-up, so the password someone chose stops working here.
+        user = email_owner
+        user.provider = "google"
+        user.provider_subject = subject
+        user.password_hash = None
     if email_owner is not None and (user is None or email_owner.id != user.id):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

@@ -103,6 +103,7 @@ def test_user_columns_add_can_teach_false_for_existing_rows_and_keep_other_data(
 
     assert "can_teach" in column_names(engine, "users")
     assert read_rows(engine, "users", "can_teach") == [(0,), (0,), (0,), (0,)]
+    assert read_rows(engine, "users", "password_hash") == [(None,)] * 4
     # Every column that existed before keeps exactly the same values.
     assert read_rows(engine, "users", "id, provider, provider_subject, email, display_name, avatar_url, "
                      "role, status, banned_until, last_login_at, created_at, updated_at") == users_before
@@ -261,7 +262,7 @@ def test_alter_sql_types_match_the_postgresql_ddl_of_the_models():
 
     dialect = postgresql.dialect()
     alters = {**_captured_alters(_ensure_user_columns), **_captured_alters(_ensure_template_columns)}
-    model_columns = {"can_teach": User.__table__.c.can_teach}
+    model_columns = {name: User.__table__.c[name] for name in ("can_teach", "password_hash")}
     model_columns.update({name: Template.__table__.c[name] for name in ("cover_url", "is_official", "official_key", "deleted_at", "cover_key", "kind", "lesson_id")})
 
     assert set(alters) == set(model_columns)
