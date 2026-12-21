@@ -29,6 +29,7 @@ export const time = (date?: string | number | Date | null): string =>
 export type ButtonKind = 'primary' | 'secondary' | 'ghost' | 'danger' | (string & {});
 
 // R17: ตัวย่อชื่อตามตัวอักษรที่เห็น (grapheme) ไม่ตัดสระหรือวรรณยุกต์ไทยออกจากพยัญชนะ
+// eslint-disable-next-line react-refresh/only-export-components
 export const initialsOf = (name: string, count = 2): string =>
   [...new Intl.Segmenter('th', { granularity: 'grapheme' }).segment(name.trim())].slice(0, count).map((part) => part.segment).join('').toUpperCase();
 
