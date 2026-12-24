@@ -16,6 +16,7 @@ import { nodeRunner, nodeTypes as baseNodeTypes } from './lib/nodeRegistry';
 import { useLessonLabContext } from './platform/lessonLabContext';
 import { withLessonLock } from './platform/lessonLockedNode';
 import { nodeSpec } from './lib/nodeCatalog';
+import { runOrder } from './lib/runOrder';
 import { defaultParams } from './lib/nodeDefaults';
 import { draftNode } from './platform/draftSync';
 import { markStartThenRunning } from './lib/runners/utils';
@@ -583,7 +584,7 @@ const FlowCanvas = forwardRef<FlowCanvasHandle, FlowCanvasProps>(
             return;
           }
 
-          const sortedNodes = allNodes.sort((a, b) => (nodeSpec(a.type)?.order ?? 100) - (nodeSpec(b.type)?.order ?? 100));
+          const sortedNodes = runOrder(allNodes, getEdges());
 
           for (const node of sortedNodes) {
             if (isCanceledRef.current) { addLog('Pipeline stopped.', 'warning'); break; }
@@ -616,7 +617,7 @@ const FlowCanvas = forwardRef<FlowCanvasHandle, FlowCanvasProps>(
       setTimeout(() => runAllNodes(), 0);
 
       return () => { isProcessingRef.current = false; };
-    }, [addLog, getNodes, isRunning, onPipelineDone, runNodeById, setNodes]);
+    }, [addLog, getEdges, getNodes, isRunning, onPipelineDone, runNodeById, setNodes]);
 
     const onValidateConnection = useCallback((connection: Connection) => {
       return validateConnection(connection, nodes, edges);

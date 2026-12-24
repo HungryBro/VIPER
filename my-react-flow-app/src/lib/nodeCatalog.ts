@@ -57,7 +57,7 @@ export type NodeSpec = {
   group: NodeGroupName;
   inputs: readonly DataKind[];
   output: DataKind;
-  /** Position in "run all": lower runs first. */
+  /** "run all" follows the wires (runOrder.ts); of the nodes ready to run, the lower goes first. */
   order: number;
   /** Pause after this node during "run all", in ms. Heavy models need longer to settle. */
   settleMs?: number;
@@ -93,9 +93,8 @@ export const NODE_CATALOG = [
   { type: 'unet', label: 'U-Net', group: 'Segmentation', inputs: ['image'], output: 'image', order: 35, settleMs: 500 },
 
   // --- Frequency Domain ---
-  // order: after whatever feeds them a picture (10-20), so a spectrum can look at a filtered one.
-  // Among themselves "run all" follows the number, not the wires: a combined picture can be
-  // filtered, and a filtered one notched, but not the other way round.
+  // order: "run all" follows the wires, so these chain in any sequence. The number only decides
+  // between nodes that are ready at the same time.
   { type: 'frequency-filter', label: 'Frequency Filter', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 21.2 },
   { type: 'notch-filter', label: 'Notch Filter', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 21.3 },
   { type: 'fourier-combine', label: 'Fourier Combine', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 21.1 },

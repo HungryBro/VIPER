@@ -2016,6 +2016,36 @@ with sync_playwright() as p:
     ok("Q92 ปุ่มจัดการยังไปหน้าคอร์ส", pg.url.endswith('/teach/c6'), pg.url)
     ok("Q92 no errors", not errs, str(errs[:2]))
 
+    # หน้าต่างตั้งค่าของโหนด Frequency Domain อยู่ในตัวโหนด ตำแหน่งจึงตามการจัดมุมมองครั้งแรก ซึ่งได้ต่างกันระหว่างรอบ
+    # (ภาพใน Image Input โหลดเสร็จก่อนหรือหลังแอปวัดโหนด) จึงลาก canvas แบบที่ผู้ใช้ทำ ให้หน้าต่างมาอยู่ที่ว่างก่อนกดในนั้น
+    EMPTY_SPOT = """([dx, dy]) => { const r = document.querySelector('.react-flow__pane').getBoundingClientRect();
+      for (let y = r.top + 40; y < r.bottom - 10; y += 20) for (let x = r.right - 40; x > r.left + 80; x -= 20)
+        if (x + dx > 0 && x + dx < innerWidth && y + dy > 0 && y + dy < innerHeight
+          && document.elementFromPoint(x, y)?.classList.contains('react-flow__pane')) return [x, y];
+      return null; }"""
+    UNCOVERED = """(b) => [[10, 10], [b.width - 10, 10], [10, b.height - 10], [b.width - 10, b.height - 10]]
+      .every(([x, y]) => document.elementFromPoint(b.x + x, b.y + y)?.closest('.max-w-md'))"""
+
+    panned = {}
+
+    def drag_canvas(pg, dx, dy):
+        x, y = pg.evaluate(EMPTY_SPOT, [dx, dy])
+        pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x + dx, y + dy, steps=8); pg.mouse.up(); pg.wait_for_timeout(200)
+
+    def open_settings(pg, node, label):
+        node.get_by_role("button", name=f"Open {label} settings").click(); pg.wait_for_timeout(300)
+        dialog = node.locator(".max-w-md")
+        box, free = dialog.bounding_box(), pg.locator(".react-flow__pane").bounding_box()
+        dx = free["x"] + free["width"] * 0.4 - box["x"] - box["width"] / 2
+        dy = free["y"] + free["height"] / 2 - box["y"] - box["height"] / 2
+        panned[pg] = (dx, dy); drag_canvas(pg, dx, dy)
+        box = dialog.bounding_box()
+        ok(f"C หน้าต่างตั้งค่า {label} ไม่มีอะไรบัง", pg.evaluate(UNCOVERED, box), str(box))
+
+    def save_settings(pg, node):
+        node.get_by_role("button", name="Save").click(); pg.wait_for_timeout(700)
+        dx, dy = panned.pop(pg); drag_canvas(pg, -dx, -dy)  # กลับที่เดิม: ปุ่ม Run บนหัวโหนดที่สูงต้องยังอยู่บนจอ
+
     # C1: โหนด Fourier Spectrum อยู่ในคลัง ค่า view ถูกเก็บ และรันแล้วเห็นแกน u, v
     import cv2, numpy as np
     pg, errs = page_for(user("user", True))
@@ -2037,8 +2067,8 @@ with sync_playwright() as p:
     run_button = spec.get_by_role("button", name="Run")
     run_button.click(); pg.wait_for_timeout(1500)
     ok("C1 รันครั้งแรกส่งค่าเริ่มต้น magnitude", [b.get("view") for b in posted] == ["magnitude"], str(posted))
-    spec.get_by_role("button", name="Open Fourier Spectrum settings").click(); pg.wait_for_timeout(300)
-    spec.locator('select').select_option("phase"); spec.get_by_role("button", name="Save").click(); pg.wait_for_timeout(700)
+    open_settings(pg, spec, "Fourier Spectrum")
+    spec.locator('select').select_option("phase"); save_settings(pg, spec)
     ok("C1 เปลี่ยน view แล้วเตือนว่าภาพยังเป็นของค่าเดิม", "run again" in spec.inner_text() and "View: Phase" in spec.inner_text(), spec.inner_text())
     run_button.click(); pg.wait_for_timeout(1500)
     ok("C1 รันใหม่ส่ง phase และคำเตือนหาย", [b.get("view") for b in posted] == ["magnitude", "phase"] and "run again" not in spec.inner_text(), str(posted))
@@ -2086,6 +2116,7 @@ with sync_playwright() as p:
     def frequency_lab(kind, label, endpoint, reply=None, sources=(("i", None),)):
         """เฉลยที่มี Image Input ต่อเข้าโหนด f ใน Lab พร้อมรายการ body ที่โหนดส่ง"""
         pg, errs = page_for(user("user", True))
+        pg.set_viewport_size({"width": 1440, "height": 900})  # สูง 720 เมื่อแผง log เปิด ช่องตั้งค่าทั้งห้าของตัวกรองไม่พอ
         posted = []
         pg.route("**/static/**", lambda r, q: r.fulfill(body=spectrum_png, content_type="image/png"))
         pg.route(f"**/api/frequency/{endpoint}", lambda r, q: (posted.append(q.post_data_json), r.fulfill(json={"tool": kind, "image_url": "/static/out.png", "width": 200, "height": 100, "json_url": "/static/out.json", "json_path": "out.json", **(reply or {})})))
@@ -2099,12 +2130,6 @@ with sync_playwright() as p:
 
     def press_run(pg, node):
         node.get_by_role("button", name="Run").click(); pg.wait_for_timeout(1500)
-
-    def open_settings(pg, node, label):
-        node.get_by_role("button", name=f"Open {label} settings").click(); pg.wait_for_timeout(300)
-
-    def save_settings(pg, node):
-        node.get_by_role("button", name="Save").click(); pg.wait_for_timeout(700)
 
     def control(node, label):
         return node.locator("label", has_text=label).locator("input, select")
@@ -2238,5 +2263,29 @@ with sync_playwright() as p:
     pg.get_by_role("button", name="Start", exact=True).click(); pg.wait_for_timeout(3500)
     ok("C run all รัน Combine -> Filter -> Notch ตามลำดับ แต่ละโหนดรับภาพของโหนดก่อนหน้า", ran == [("combine", {"magnitude_path": "in.png", "phase_path": "in.png"}), ("filter", {"image_path": "combine.png"}), ("notch", {"image_path": "filter.png"})], str(ran))
     ok("C run all no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
+
+    # C6: ปุ่ม Start ตามเส้น ไม่ใช่เลขของชนิดโหนด: Image Input -> Notch -> Filter -> Spectrum
+    pg, errs = page_for(user("user", True))
+    ran.clear()
+    pg.route("**/static/**", lambda r, q: r.fulfill(body=spectrum_png, content_type="image/png"))
+    pg.route("**/api/frequency/*", answer_for)
+    chain = {"version": 1, "nodes": [
+        chain_node("s", "fourier-spectrum", 900, {}),
+        chain_node("f", "frequency-filter", 600, {}),
+        chain_node("n", "notch-filter", 300, {"params": {"points": [[5, 0]], "r": 2}}),
+        chain_node("i", "image-input", 0, {"name": "in.png", "url": "/static/uploads/in.png", "path": "/static/uploads/in.png", "width": 200, "height": 100}),
+    ], "edges": [
+        {"id": "in", "source": "i", "sourceHandle": "img", "target": "n"},
+        {"id": "nf", "source": "n", "target": "f"}, {"id": "fs", "source": "f", "target": "s"},
+    ]}
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    pg.evaluate("(wf) => { sessionStorage.setItem('answerWf', JSON.stringify(wf)); }", chain)
+    pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first.click(); pg.wait_for_timeout(1500)
+    pg.get_by_role("button", name="Start", exact=True).click(); pg.wait_for_timeout(3500)
+    ok("C6 Start รัน Notch -> Filter -> Spectrum ตามเส้น", ran == [("notch", {"image_path": "in.png"}), ("filter", {"image_path": "notch.png"}), ("spectrum", {"image_path": "filter.png"})], str(ran))
+    lit = {nid: pg.locator(f'.react-flow__node[data-id="{nid}"] .bg-green-500').count() for nid in "infs"}
+    text = pg.locator("body").inner_text()
+    ok("C6 ทุกโหนดจบด้วย success และ pipeline จบ", lit == {"i": 1, "n": 1, "f": 1, "s": 1} and "Pipeline Finished" in text and text.count("✅ Completed") == 4, f"{lit} {text.count('✅ Completed')}")
+    ok("C6 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
     b.close()
 print(f"{sum(res)}/{len(res)}")
