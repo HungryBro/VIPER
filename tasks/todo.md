@@ -50,9 +50,9 @@
 - ตรวจ: `tests/test_frequency.py` (ภาพลายคลื่นความถี่ที่รู้ ต้องเห็นจุดสว่างตรงพิกัด), `test_node_catalog.py`, check.sh · ขึ้นกับ: ไม่มี
 - ไฟล์ใหม่: `server/algos/frequency/`, `server/routers/frequency.py`, `FrequencyNode.tsx`, `runners/frequency.ts` · ทะเบียน: `main.py`, `node_catalog.py`, `workflow_runner.py`, `schemas.py`, `nodeCatalog.ts`, `nodeRegistry.tsx`, `nodeDefaults.json`, `criteria.ts`
 
-### [ ] C2 Frequency Filter (M)
-- [ ] ครบ 3 โหมด × 3 รูปแบบ · D0 ≥ D1 ในโหมด band ถูกปฏิเสธพร้อมข้อความไทย
-- [ ] low + high ของค่าเดียวกันรวมแล้วได้ภาพเดิม (คลาดไม่เกิน 1 ระดับสี)
+### [x] C2 Frequency Filter (M)
+- [x] ครบ 3 โหมด × 3 รูปแบบ · D0 ≥ D1 ในโหมด band ถูกปฏิเสธพร้อมข้อความไทย
+- [x] low + high ของค่าเดียวกันรวมแล้วได้ภาพเดิม (คลาดไม่เกิน 1 ระดับสี)
 - ตรวจ: `tests/test_frequency.py` · ขึ้นกับ: C1
 
 ### [ ] C3 Notch Filter (M)

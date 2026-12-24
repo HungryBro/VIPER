@@ -4,9 +4,13 @@
 export type FrequencySetting = {
   key: string;
   label: string;
-  /** [value sent to the server, name shown] */
-  options: readonly (readonly [string, string])[];
-};
+  /** Used only while the setting of this key has this value. Otherwise hidden; its value is kept. */
+  when?: readonly [string, string];
+} & (
+  /** options: [value sent to the server, name shown] */
+  | { kind: 'select'; options: readonly (readonly [string, string])[] }
+  | { kind: 'number' }
+);
 
 export type FrequencyNodeSpec = {
   title: string;
@@ -22,6 +26,22 @@ export const FREQUENCY_NODES: Record<string, FrequencyNodeSpec> = {
     title: 'Fourier Spectrum',
     endpoint: 'spectrum',
     axes: true,
-    settings: [{ key: 'view', label: 'View', options: [['magnitude', 'Magnitude (log)'], ['phase', 'Phase']] }],
+    settings: [{ key: 'view', label: 'View', kind: 'select', options: [['magnitude', 'Magnitude (log)'], ['phase', 'Phase']] }],
+  },
+  'frequency-filter': {
+    title: 'Frequency Filter',
+    endpoint: 'filter',
+    settings: [
+      { key: 'mode', label: 'Mode', kind: 'select', options: [['low', 'Low pass'], ['high', 'High pass'], ['band', 'Band pass']] },
+      { key: 'shape', label: 'Shape', kind: 'select', options: [['ideal', 'Ideal'], ['gaussian', 'Gaussian'], ['butterworth', 'Butterworth']] },
+      { key: 'd0', label: 'D0 (pixels)', kind: 'number' },
+      { key: 'd1', label: 'D1 (pixels)', kind: 'number', when: ['mode', 'band'] },
+      { key: 'order', label: 'Order', kind: 'number', when: ['shape', 'butterworth'] },
+    ],
   },
 };
+
+/** The settings that count with these values. */
+export function usedSettings(spec: FrequencyNodeSpec, params: Record<string, unknown>): FrequencySetting[] {
+  return spec.settings.filter((s) => !s.when || params[s.when[0]] === s.when[1]);
+}

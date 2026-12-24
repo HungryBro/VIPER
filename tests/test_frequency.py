@@ -1,4 +1,4 @@
-"""The Frequency Domain nodes (server/algos/frequency/, /api/frequency). Todo C1: Fourier Spectrum."""
+"""The Frequency Domain nodes (server/algos/frequency/, /api/frequency). Todo C1-C5."""
 import json
 import os
 import threading
@@ -13,7 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from server import utils_io
-from server.algos.frequency import common, spectrum_adapter
+from server.algos.frequency import common, filter_adapter, spectrum_adapter
+from server.algos.frequency.filter_adapter import filter_pixels
 from server.algos.frequency.spectrum_adapter import spectrum_pixels
 from server.models import AuditLog
 from server.routers import frequency as route
@@ -247,3 +248,159 @@ def test_an_answer_with_this_node_gets_an_image_criterion(lab, queued_reference_
 
     assert result["status"] == "done", result
     assert (result["score"] == result["max_score"]) is full, json.dumps(result, ensure_ascii=False)
+
+
+# ---- C2: Frequency Filter ----
+
+
+def expected_gain(shape, distance, cutoff, order=2) -> float:
+    if shape == "ideal":
+        return 1.0 if distance <= cutoff else 0.0
+    if shape == "gaussian":
+        return float(np.exp(-distance ** 2 / (2 * cutoff ** 2)))
+    return 1 / (1 + (distance / cutoff) ** (2 * order))
+
+
+@pytest.mark.parametrize("shape", filter_adapter.SHAPES)
+@pytest.mark.parametrize("mode", filter_adapter.MODES)
+@pytest.mark.parametrize("width, height", [(128, 128), (120, 75)])
+def test_each_mode_and_shape_scales_a_wave_by_its_gain(mode, shape, width, height):
+    """A wave at distance 20 on a mean of 128: the filter's gain at 0 scales the mean and its
+    gain at 20 the stripes."""
+    params = {"mode": mode, "shape": shape, "d0": 10 if mode == "band" else 25}
+    if mode == "band":
+        params["d1"] = 40
+    if shape == "butterworth":
+        params["order"] = 2
+
+    def gain(distance):
+        low = expected_gain(shape, distance, params["d0"])
+        return {"low": low, "high": 1 - low, "band": expected_gain(shape, distance, 40) - low}[mode]
+
+    stripes = wave(width, height, 20, 0).astype(float) - 128
+    expected = 128 * gain(0) + stripes * gain(20) + (0 if mode == "low" else 128)
+
+    pixels = filter_pixels(wave(width, height, 20, 0), **params)
+
+    assert pixels.shape == (height, width) and pixels.dtype == np.uint8
+    assert np.abs(pixels - np.clip(expected, 0, 255)).max() <= 1
+
+
+@pytest.mark.parametrize("shape", filter_adapter.SHAPES)
+@pytest.mark.parametrize("width, height", [(64, 64), (65, 40)])
+def test_low_and_high_of_one_cutoff_add_up_to_the_picture(shape, width, height):
+    # Values near the middle, so that neither result is clipped.
+    picture = np.random.default_rng(4).integers(100, 157, (height, width), np.uint8)
+    params = {"shape": shape, "d0": 9, **({"order": 2} if shape == "butterworth" else {})}
+
+    low = filter_pixels(picture, mode="low", **params).astype(int)
+    high = filter_pixels(picture, mode="high", **params).astype(int)
+
+    assert np.abs(low + (high - 128) - picture).max() <= 1
+
+
+@pytest.mark.parametrize("params, word", [
+    ({"d0": 0}, "D0"), ({"d0": -3}, "D0"), ({"d0": float("nan")}, "D0"), ({"d0": float("inf")}, "D0"),
+    ({"d0": ""}, "D0"), ({"d0": "abc"}, "D0"), ({"d0": None}, "D0"), ({"d0": 10 ** 400}, "D0"),
+    ({"mode": "band", "d0": 40, "d1": 40}, "น้อยกว่า D1"), ({"mode": "band", "d0": 50, "d1": 40}, "น้อยกว่า D1"),
+    ({"mode": "band", "d1": float("nan")}, "D1"), ({"mode": "band", "d1": -1}, "D1"),
+    ({"shape": "butterworth", "order": 0}, "order"), ({"shape": "butterworth", "order": 1.5}, "order"),
+    ({"shape": "butterworth", "order": 21}, "order"), ({"shape": "butterworth", "order": float("nan")}, "order"),
+    ({"mode": "both"}, "mode"), ({"shape": "square"}, "shape"),
+])
+def test_a_setting_in_use_that_cannot_work_is_refused_in_thai(tmp_path, params, word):
+    path = tmp_path / "in.png"
+    path.write_bytes(png(wave(16, 16, 2, 0)))
+
+    with pytest.raises(ValueError, match=word):
+        filter_adapter.run(str(path), str(tmp_path), **params)
+
+
+def test_what_is_left_in_an_unused_field_does_not_stop_a_run(tmp_path):
+    path = tmp_path / "in.png"
+    path.write_bytes(png(wave(16, 16, 2, 0)))
+
+    plain = filter_adapter.run(str(path), str(tmp_path))[1]
+
+    assert filter_adapter.run(str(path), str(tmp_path), d1="", order=float("nan"))[1] == plain
+
+
+@pytest.mark.parametrize("cutoff", [1e-320, 1e308])
+@pytest.mark.parametrize("shape", filter_adapter.SHAPES)
+def test_an_extreme_cutoff_gives_no_warning_and_no_broken_pixels(shape, cutoff):
+    picture = wave(16, 16, 2, 0)
+
+    pixels = filter_pixels(picture, "low", shape, cutoff, order=20)
+
+    # Nothing but the mean passes a tiny cutoff, everything passes a huge one.
+    assert np.abs(pixels - (128.0 if cutoff < 1 else picture)).max() <= 1
+
+
+def test_the_filter_route_refuses_in_thai_never_500(api):
+    url = asset(api, png(wave(16, 16, 2, 0)))
+    client = api["login"]("learner")
+
+    assert client.post("/api/frequency/filter", json={"image_path": url, "mode": "high"}).status_code == 200
+    band = client.post("/api/frequency/filter", json={"image_path": url, "mode": "band", "d0": 9, "d1": 3})
+    assert (band.status_code, band.json()["detail"]) == (400, "โหมด band ต้องให้ D0 น้อยกว่า D1")
+    for value in ("NaN", "Infinity", "-Infinity"):  # not JSON, but Python's parser takes them
+        sent = client.post("/api/frequency/filter", content=f'{{"image_path": "{url}", "d0": {value}}}',
+                           headers={"Content-Type": "application/json"})
+        assert (sent.status_code, sent.json()["detail"]) == (400, "D0 ต้องเป็นตัวเลขมากกว่า 0")
+    assert post_to(api, "learner", "filter", image_path=asset(api, png(wave(8, 8, 1, 0)), hidden=True)).status_code == 404
+
+
+# ---- every node of one picture: the run button, the server and the grade ----
+
+
+def post_to(api, who, endpoint, **body):
+    return api["login"](who).post(f"/api/frequency/{endpoint}", json=body)
+
+
+# node type: (route, the answer's settings, settings that give another picture)
+ONE_PICTURE = {
+    "frequency-filter": ("filter", {"mode": "low", "shape": "gaussian", "d0": 12}, {"mode": "low", "shape": "gaussian", "d0": 4}),
+}
+
+
+def striped() -> np.ndarray:
+    """Noise with stripes at (8, 4) on it."""
+    noise = np.random.default_rng(3).integers(60, 196, (48, 64)).astype(float)
+    y, x = np.mgrid[0:48, 0:64]
+    return np.clip(np.rint(noise + 50 * np.sin(2 * np.pi * (8 * x / 64 + 4 * y / 48))), 0, 255).astype(np.uint8)
+
+
+def one_node_answer(lab, kind, params) -> dict:  # noqa: F811
+    url = asset(lab, png(striped()))
+    return graph([node("img", "image-input", url=url), node("it", kind, params=params)], [edge("img", "it")])
+
+
+@pytest.mark.parametrize("kind", ONE_PICTURE)
+def test_every_node_gives_the_same_pixels_from_the_button_and_the_server(api, kind):
+    endpoint, params, _ = ONE_PICTURE[kind]
+    workflow = one_node_answer(api, kind, params)
+    url = workflow["nodes"][0]["data"]["payload"]["url"]
+
+    pressed = post_to(api, "learner", endpoint, image_path=url, **params)
+    assert pressed.status_code == 200, pressed.text
+    graded_on = run(api, workflow)["it"]
+
+    assert np.array_equal(
+        cv2.imread(utils_io.resolve_image_path(pressed.json()["image_url"]), cv2.IMREAD_UNCHANGED),
+        cv2.imread(graded_on.image_path, cv2.IMREAD_UNCHANGED),
+    )
+
+
+@pytest.mark.parametrize("right", [True, False])
+@pytest.mark.parametrize("kind", ONE_PICTURE)
+def test_every_node_is_graded_by_its_picture(lab, queued_reference_runs, inline, kind, right):  # noqa: F811
+    _, params, wrong = ONE_PICTURE[kind]
+    body = set_answer(lab, one_node_answer(lab, kind, params))
+    assert [(c["kind"], c["node_type"]) for c in body["criteria"] if c["kind"] != "structure"] == [("image", kind)]
+    weighted = [{**c, "weight": 100 if c["kind"] == "image" else 0} for c in body["criteria"]]
+    setup(lab, queued_reference_runs, answer=one_node_answer(lab, kind, params), criteria=weighted)
+
+    result = graded(lab, [node("mine", kind, params=params if right else wrong)], [edge("img", "mine")])
+
+    assert result["status"] == "done", result
+    assert (result["score"] == result["max_score"]) is right, json.dumps(result, ensure_ascii=False)

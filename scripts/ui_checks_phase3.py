@@ -2081,5 +2081,64 @@ with sync_playwright() as p:
     kept = pg.evaluate("window.__savedAnswer.nodes.find((n) => n.id === 'f').data.payload.params")
     ok("C1 ค่า view ถูกเก็บในเฉลย", kept == {"view": "phase"}, str(kept))
     ok("C1 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
+
+    # C2-C5: โหนดของ Frequency Domain อื่น ค่าที่ตั้งถูกส่งและถูกเก็บ
+    def frequency_lab(kind, label, endpoint, reply=None, sources=(("i", None),)):
+        """เฉลยที่มี Image Input ต่อเข้าโหนด f ใน Lab พร้อมรายการ body ที่โหนดส่ง"""
+        pg, errs = page_for(user("user", True))
+        posted = []
+        pg.route("**/static/**", lambda r, q: r.fulfill(body=spectrum_png, content_type="image/png"))
+        pg.route(f"**/api/frequency/{endpoint}", lambda r, q: (posted.append(q.post_data_json), r.fulfill(json={"tool": kind, "image_url": "/static/out.png", "width": 200, "height": 100, "json_url": "/static/out.json", "json_path": "out.json", **(reply or {})})))
+        nodes = [{"id": nid, "type": "image-input", "position": {"x": 0, "y": 260 * n}, "data": {"label": "Image Input", "payload": {"name": f"{nid}.png", "url": f"/static/uploads/{nid}.png", "path": f"/static/uploads/{nid}.png", "width": 200, "height": 100}}} for n, (nid, _) in enumerate(sources)]
+        nodes.append({"id": "f", "type": kind, "position": {"x": 400, "y": 0}, "data": {"label": label, "payload": {}}})
+        edges = [{"id": f"{nid}f", "source": nid, "sourceHandle": "img", "target": "f", **({"targetHandle": handle} if handle else {})} for nid, handle in sources]
+        pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+        pg.evaluate("(wf) => { sessionStorage.setItem('answerWf', JSON.stringify(wf)); }", {"version": 1, "nodes": nodes, "edges": edges})
+        pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first.click(); pg.wait_for_timeout(1500)
+        return pg, errs, pg.locator('.react-flow__node[data-id="f"]'), posted
+
+    def press_run(pg, node):
+        node.get_by_role("button", name="Run").click(); pg.wait_for_timeout(1500)
+
+    def open_settings(pg, node, label):
+        node.get_by_role("button", name=f"Open {label} settings").click(); pg.wait_for_timeout(300)
+
+    def save_settings(pg, node):
+        node.get_by_role("button", name="Save").click(); pg.wait_for_timeout(700)
+
+    def control(node, label):
+        return node.locator("label", has_text=label).locator("input, select")
+
+    def saved_params(pg):
+        pg.get_by_role("button", name="เก็บเฉลย").click(); pg.wait_for_timeout(500)
+        pg.get_by_role("button", name="เก็บและใช้เลย").click(); pg.wait_for_timeout(500)
+        return pg.evaluate("window.__savedAnswer.nodes.find((n) => n.id === 'f').data.payload.params")
+
+    def without_image(posted):
+        return [{k: v for k, v in body.items() if k != "image_path"} for body in posted]
+
+    # C2: Frequency Filter
+    pg, errs, filt, posted = frequency_lab("frequency-filter", "Frequency Filter", "filter")
+    pg.get_by_role("button", name="Open all").click(); pg.wait_for_timeout(200)
+    ok("C2 คลังมีโหนด Frequency Filter", pg.locator('[aria-label="เพิ่ม Frequency Filter ลง canvas"]').count() == 1)
+    press_run(pg, filt)
+    start = {"mode": "low", "shape": "gaussian", "d0": 30, "d1": 60, "order": 2}
+    ok("C2 รันครั้งแรกส่งค่าเริ่มต้น", without_image(posted) == [start], str(posted))
+    open_settings(pg, filt, "Frequency Filter")
+    hidden_at_first = (control(filt, "D1 (pixels)").count(), control(filt, "Order").count())
+    control(filt, "Mode").select_option("band"); control(filt, "Shape").select_option("butterworth")
+    control(filt, "D0 (pixels)").fill("10"); control(filt, "D1 (pixels)").fill("45"); control(filt, "Order").fill("3")
+    ok("C2 ช่อง D1 กับ Order แสดงเฉพาะเมื่อใช้", hidden_at_first == (0, 0) and control(filt, "D1 (pixels)").count() == 1 and control(filt, "Order").count() == 1, str(hidden_at_first))
+    control(filt, "Mode").select_option("low"); control(filt, "Mode").select_option("band")
+    ok("C2 ค่าที่พิมพ์ไว้ไม่หายเมื่อช่องถูกซ่อน", control(filt, "D1 (pixels)").input_value() == "45")
+    save_settings(pg, filt)
+    text = filt.inner_text()
+    ok("C2 โหนดบอกค่าที่ใช้และเตือนให้รันใหม่", "Mode: Band pass" in text and "D1 (pixels): 45" in text and "Order: 3" in text and "run again" in text, text)
+    press_run(pg, filt)
+    band = {"mode": "band", "shape": "butterworth", "d0": 10, "d1": 45, "order": 3}
+    ok("C2 รันใหม่ส่งค่าที่ตั้งเป็นตัวเลข", without_image(posted)[-1:] == [band] and "run again" not in filt.inner_text(), str(posted[-1:]))
+    kept = saved_params(pg)
+    ok("C2 ค่าถูกเก็บในเฉลย", kept == band, str(kept))
+    ok("C2 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
     b.close()
 print(f"{sum(res)}/{len(res)}")

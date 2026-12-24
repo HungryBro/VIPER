@@ -29,7 +29,7 @@ from .algos.Classification import otsu_adapter, snake_adapter
 from .algos.detection import dataset_builder, yolo_adapter
 from .algos.evaluation import detection_evaluator, evaluate_classification, yolo_classification_evaluator
 from .algos.feature import orb_adapter, sift_adapter
-from .algos.frequency import spectrum_adapter
+from .algos.frequency import filter_adapter, spectrum_adapter
 from .algos.ObjectAlignment import AffineTransformEstimation, homography_alignment_adapter
 from .algos.quality import brisque_adapter, psnr_adapter, ssim_adapter
 from .models import LessonAsset, TrainingJob, User
@@ -390,11 +390,16 @@ def _alignment(run: _Run, node: dict) -> NodeOutput:
     return NodeOutput(node["type"], image, image, result["json_path"], metrics=metrics)
 
 
-def _fourier_spectrum(run: _Run, node: dict) -> NodeOutput:
-    image = run.input_image(node["id"])
-    req = frequency.SpectrumReq(**{**_params(node), "image_path": image})
-    json_path, picture = spectrum_adapter.run(image, run.out_root, view=req.view)
-    return NodeOutput(node["type"], picture, picture, json_path)
+def _frequency(adapter, request) -> Callable[[_Run, dict], NodeOutput]:
+    """A Frequency Domain node of one picture: `request` is the route's model of its settings."""
+
+    def run_node(run: _Run, node: dict) -> NodeOutput:
+        image = run.input_image(node["id"])
+        req = request(**{**_params(node), "image_path": image})
+        json_path, picture = adapter.run(image, run.out_root, **req.model_dump(exclude={"image_path"}))
+        return NodeOutput(node["type"], picture, picture, json_path)
+
+    return run_node
 
 
 def _otsu(run: _Run, node: dict) -> NodeOutput:
@@ -734,7 +739,8 @@ _ADAPTERS: dict[str, Callable[[_Run, dict], NodeOutput]] = {
     "flannmatcher": _matcher,
     "homography-align": _alignment,
     "affine-align": _alignment,
-    "fourier-spectrum": _fourier_spectrum,
+    "fourier-spectrum": _frequency(spectrum_adapter, frequency.SpectrumReq),
+    "frequency-filter": _frequency(filter_adapter, frequency.FilterReq),
     "otsu": _otsu,
     "snake": _snake,
     "brisque": _brisque,

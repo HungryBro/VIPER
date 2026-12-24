@@ -94,6 +94,9 @@ export const NODE_CATALOG = [
 
   // --- Frequency Domain ---
   // order: after whatever feeds them a picture (10-20), so a spectrum can look at a filtered one.
+  // Among themselves "run all" follows the number, not the wires: a combined picture can be
+  // filtered, and a filtered one notched, but not the other way round.
+  { type: 'frequency-filter', label: 'Frequency Filter', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 19 },
   { type: 'fourier-spectrum', label: 'Fourier Spectrum', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 22 },
 
   // --- Feature Extraction ---

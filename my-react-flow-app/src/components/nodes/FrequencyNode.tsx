@@ -4,14 +4,45 @@ import { createPortal } from 'react-dom';
 import { Handle, Position, type NodeProps, useReactFlow, useEdges } from 'reactflow';
 import type { CustomNodeData } from '../../types';
 import { abs } from '../../lib/api';
-import { FREQUENCY_NODES } from '../../lib/frequencyNodes';
+import { FREQUENCY_NODES, usedSettings, type FrequencySetting } from '../../lib/frequencyNodes';
 import { defaultParams } from '../../lib/nodeDefaults';
 import Modal from '../common/Modal';
 import { useNodeStatus } from '../../hooks/useNodeStatus';
 import { SettingsSlidersIcon } from './SettingsSlidersIcon';
 
 type Size = { w: number; h: number };
+type Params = Record<string, unknown>;
 const ZOOMS = [1, 2, 4];
+const FIELD = 'nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white outline-none focus:border-lime-500';
+
+/** A typed number as a number; anything else as it is, for the server to refuse in words. */
+const typed = (value: unknown) =>
+  typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)) ? Number(value) : value;
+
+function shown(setting: FrequencySetting, value: unknown): string {
+  if (setting.kind === 'select') return setting.options.find(([v]) => v === value)?.[1] ?? String(value);
+  return String(value);
+}
+
+/** The control of one setting in the node's dialog. */
+function Field({ setting, value, onChange }: { setting: FrequencySetting; value: unknown; onChange: (value: unknown) => void }) {
+  const title = <span className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">{setting.label}</span>;
+  return (
+    <label className="block">
+      {title}
+      {setting.kind === 'select' ? (
+        <select className={FIELD} value={String(value)} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => onChange(e.target.value)}>
+          {setting.options.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+        </select>
+      ) : (
+        <input
+          type="number" step="any" className={FIELD} value={String(value ?? '')}
+          onKeyDown={(e) => e.stopPropagation()} onChange={(e) => onChange(e.target.value)}
+        />
+      )}
+    </label>
+  );
+}
 
 /** One axis of a spectrum `length` pixels long (0 at pixel floor(length / 2)), seen at `zoom` around 0. */
 function axis(length: number, zoom: number, labelsPerSide: number) {
@@ -156,7 +187,7 @@ const FrequencyNode = memo(({ id, type, data, selected }: NodeProps<CustomNodeDa
   const { isRunning, isSuccess, isFault, statusDot } = useNodeStatus(data);
   const isConnected = edges.some((e) => e.target === id);
 
-  const params = { ...defaultParams(type), ...(data?.payload?.params as Record<string, string> | undefined) } as Record<string, string>;
+  const params: Params = { ...defaultParams(type), ...(data?.payload?.params as Params | undefined) };
   const [form, setForm] = useState(params);
 
   const url = data?.payload?.result_image_url as string | undefined;
@@ -172,16 +203,19 @@ const FrequencyNode = memo(({ id, type, data, selected }: NodeProps<CustomNodeDa
   }, [src]);
   const size = loaded && loaded.src === src ? loaded : null;
 
-  const ran = data?.payload?.ran_params as Record<string, string> | undefined;
-  const stale = Boolean(ran) && spec.settings.some((s) => (ran![s.key] ?? defaultParams(type)[s.key]) !== params[s.key]);
-  const summary = spec.settings
-    .map((s) => `${s.label}: ${s.options.find(([value]) => value === params[s.key])?.[1] ?? params[s.key]}`)
-    .join(' · ');
+  const used = usedSettings(spec, params);
+  const ran = data?.payload?.ran_params as Params | undefined;
+  const stale = Boolean(ran)
+    && used.some((s) => JSON.stringify(ran![s.key] ?? defaultParams(type)[s.key]) !== JSON.stringify(params[s.key]));
+  const summary = used.map((s) => `${s.label}: ${shown(s, params[s.key])}`).join(' · ');
 
   const onSave = () => {
+    const saved = Object.fromEntries(
+      Object.entries(form).map(([key, value]) => [key, spec.settings.find((s) => s.key === key)?.kind === 'number' ? typed(value) : value]),
+    );
     rf.setNodes((nds) =>
       nds.map((n) =>
-        n.id === id ? { ...n, data: { ...n.data, payload: { ...(n.data?.payload || {}), params: form } } } : n,
+        n.id === id ? { ...n, data: { ...n.data, payload: { ...(n.data?.payload || {}), params: saved } } } : n,
       ),
     );
     setOpen(false);
@@ -261,18 +295,8 @@ const FrequencyNode = memo(({ id, type, data, selected }: NodeProps<CustomNodeDa
 
       <Modal open={open} title={`${spec.title} Settings`} onClose={() => setOpen(false)}>
         <div className="space-y-4 text-xs text-gray-300">
-          {spec.settings.map((setting) => (
-            <label key={setting.key} className="block">
-              <span className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">{setting.label}</span>
-              <select
-                className="nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text-white outline-none focus:border-lime-500"
-                value={form[setting.key]}
-                onKeyDown={(e) => e.stopPropagation()}
-                onChange={(e) => setForm((f) => ({ ...f, [setting.key]: e.target.value }))}
-              >
-                {setting.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
+          {usedSettings(spec, form).map((setting) => (
+            <Field key={setting.key} setting={setting} value={form[setting.key]} onChange={(value) => setForm((f) => ({ ...f, [setting.key]: value }))} />
           ))}
           <div className="flex justify-end gap-2 pt-5 border-t border-gray-700 mt-4">
             <button onClick={() => setOpen(false)} className="px-4 py-1.5 rounded bg-gray-700 text-xs cursor-pointer hover:bg-gray-600 transition text-white">Cancel</button>

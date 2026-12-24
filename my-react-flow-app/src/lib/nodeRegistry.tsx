@@ -80,6 +80,7 @@ const IMPLEMENTATIONS: Record<NodeType, NodeImpl> = {
   unet: { component: UNetNode, run: runSegmentation },
 
   'fourier-spectrum': { component: FrequencyNode, run: runFrequency },
+  'frequency-filter': { component: FrequencyNode, run: runFrequency },
 
   sift: { component: SiftNode, run: runFeature },
   surf: { component: SurfNode, run: runFeature },
