@@ -397,6 +397,17 @@
 /* ผู้สอน: คอร์สเป็นแถบฟิล์ม งานส่งล่าสุดอยู่ข้าง */
 .viper-platform .teach-dashboard-grid { grid-template-columns: minmax(0, 1fr) 380px; align-items: start; }
 .viper-platform .course-lesson-list .text-btn { color: var(--on-rebate); }
+/* Dashboard ผู้สอน: ใช้พื้นแผงแบบการ์ดข้างๆ ไม่ใช้แถบฟิล์มสีเข้ม (ผู้ใช้สั่ง 24 ธ.ค.) หน้าคอร์สยังเป็นแถบฟิล์ม */
+.viper-platform .teach-dashboard-grid .course-lesson-list {
+  --rebate: var(--panel);
+  --on-rebate: var(--ink);
+  --rebate-muted: var(--muted);
+  --edge: var(--blue-ink);
+  border-color: var(--line);
+}
+.viper-platform .teach-dashboard-grid .course-lesson-list .management-row { background: var(--subtle); }
+.viper-platform .teach-dashboard-grid .course-lesson-list .management-row .course-icon { background: var(--panel); }
+.viper-platform .teach-dashboard-grid .course-lesson-list .text-btn { color: var(--blue-ink); }
 .viper-platform .recent-submission-list { list-style: none; margin: 0; padding: 0; }
 .viper-platform .recent-submission-list li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
 .viper-platform .recent-submission-list li > div { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
