@@ -16,6 +16,8 @@ from ..schemas import (
     AdminSettings,
     AdminSettingsUpdate,
     AdminTemplateCommentsUpdate,
+    AdminUserBulk,
+    AdminUserBulkResult,
     AdminUserDeletion,
     AdminUserPublic,
     AdminUserUpdate,
@@ -170,52 +172,53 @@ def list_users(
     return db.scalars(select(User).order_by(User.created_at.desc(), User.id.desc())).all()
 
 
-@router.patch("/users/{user_id}", response_model=AdminUserPublic)
-def update_user_access(
-    user_id: int,
-    payload: AdminUserUpdate,
-    request: Request,
-    admin: User = Depends(require_admin),
-    db: Session = Depends(get_db),
-):
-    target = db.get(User, user_id)
-    if target is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found",
-        )
+def _refusal(target: User, admin: User, payload: AdminUserUpdate) -> tuple[int, str, str] | None:
+    """Why this account cannot take this change: (PATCH status, PATCH message, bulk reason), or None."""
     if target.provider == "system":
         # The system account (VIPER Official, owner of the Official templates)
         # is not a person: its role, status and teaching flag never change.
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="The system account cannot be changed",
+        return status.HTTP_403_FORBIDDEN, "The system account cannot be changed", "บัญชีระบบแก้ไขไม่ได้"
+    protected_admin = target.id == admin.id or target.email.lower() in settings.admin_emails
+    if payload.role == "user" and protected_admin:
+        return (
+            status.HTTP_400_BAD_REQUEST,
+            "Bootstrap or current administrator cannot be demoted",
+            "ผู้ดูแลหลักลดสิทธิ์ไม่ได้",
         )
+    if payload.status == "banned" and protected_admin:
+        return (
+            status.HTTP_400_BAD_REQUEST,
+            "Bootstrap or current administrator cannot be banned",
+            "ผู้ดูแลหลักแบนไม่ได้",
+        )
+    return None
 
+
+def _ban_end(banned_until: datetime | None) -> datetime:
+    if banned_until is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="A temporary ban requires banned_until",
+        )
+    if banned_until.tzinfo is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="banned_until must include a timezone",
+        )
+    banned_until = banned_until.astimezone(timezone.utc)
+    if banned_until <= utc_now():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="banned_until must be in the future",
+        )
+    return banned_until
+
+
+def _apply_access(
+    db: Session, target: User, payload: AdminUserUpdate, admin: User, request: Request
+) -> None:
+    """Change one account and add its audit rows. The caller has checked _refusal and commits."""
     requested = payload.model_fields_set
-    if not requested:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="At least one access field is required",
-        )
-
-    if "banned_until" in requested and payload.status != "banned":
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="banned_until requires status='banned'",
-        )
-
-    protected_admin = target.email.lower() in settings.admin_emails
-    if payload.role == "user" and (target.id == admin.id or protected_admin):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Bootstrap or current administrator cannot be demoted",
-        )
-    if payload.status == "banned" and (target.id == admin.id or protected_admin):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Bootstrap or current administrator cannot be banned",
-        )
 
     if payload.role is not None and payload.role != target.role:
         previous_role = target.role
@@ -252,24 +255,7 @@ def update_user_access(
             )
 
     if payload.status == "banned":
-        if payload.banned_until is None:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="A temporary ban requires banned_until",
-            )
-        if payload.banned_until.tzinfo is None:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="banned_until must include a timezone",
-            )
-
-        banned_until = payload.banned_until.astimezone(timezone.utc)
-        if banned_until <= utc_now():
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="banned_until must be in the future",
-            )
-
+        banned_until = _ban_end(payload.banned_until)
         previous_status = target.status
         previous_until = target.banned_until
         target.status = "banned"
@@ -309,9 +295,106 @@ def update_user_access(
                 request=request,
             )
 
+
+@router.patch("/users/{user_id}", response_model=AdminUserPublic)
+def update_user_access(
+    user_id: int,
+    payload: AdminUserUpdate,
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    target = db.get(User, user_id)
+    if target is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+    refusal = _refusal(target, admin, payload)
+    # The system account is refused before the body is looked at; the other refusals come after.
+    if refusal and refusal[0] == status.HTTP_403_FORBIDDEN:
+        raise HTTPException(status_code=refusal[0], detail=refusal[1])
+
+    requested = payload.model_fields_set
+    if not requested:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="At least one access field is required",
+        )
+
+    if "banned_until" in requested and payload.status != "banned":
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="banned_until requires status='banned'",
+        )
+    if refusal:
+        raise HTTPException(status_code=refusal[0], detail=refusal[1])
+
+    _apply_access(db, target, payload, admin, request)
     db.commit()
     db.refresh(target)
     return target
+
+
+def _bulk_skip(target: User, admin: User, order: AdminUserBulk) -> str | None:
+    """Why the bulk order leaves this account alone (Q305), or None."""
+    if target.id == admin.id:
+        return "บัญชีของคุณเอง"
+    refusal = _refusal(target, admin, order)
+    if refusal:
+        return refusal[2]
+    if order.can_teach is not None:
+        if target.role == "admin":
+            return "ผู้ดูแลสอนได้เสมอ"
+        if target.can_teach == order.can_teach:
+            return "มีสิทธิ์ผู้สอนอยู่แล้ว" if order.can_teach else "ไม่มีสิทธิ์ผู้สอนอยู่แล้ว"
+    if order.role is not None and target.role == order.role:
+        return "เป็นผู้ดูแลอยู่แล้ว" if order.role == "admin" else "เป็นผู้ใช้อยู่แล้ว"
+    # A new ban on a banned account is allowed: it changes the end time.
+    if order.status == "active" and target.status == "active" and target.banned_until is None:
+        return "ไม่ได้ถูกแบนอยู่"
+    return None
+
+
+@router.post("/users/bulk", response_model=AdminUserBulkResult)
+def update_users_access(
+    payload: AdminUserBulk,
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """One order for several accounts, in one transaction (B1)."""
+    if payload.status == "banned":
+        _ban_end(payload.banned_until)  # a bad order is a 422 even if everyone would be skipped
+    # Locked in id order, so two bulk orders cannot deadlock.
+    found = {
+        user.id: user
+        for user in db.scalars(
+            select(User).where(User.id.in_(payload.user_ids)).order_by(User.id).with_for_update()
+        )
+    }
+    updated, skipped = [], []
+    for user_id in sorted(payload.user_ids):
+        target = found.get(user_id)
+        if target is None:
+            skipped.append({"id": user_id, "display_name": f"ผู้ใช้ #{user_id}", "reason": "ไม่มีบัญชีนี้แล้ว"})
+            continue
+        reason = _bulk_skip(target, admin, payload)
+        if reason:
+            skipped.append({"id": user_id, "display_name": target.display_name, "reason": reason})
+            continue
+        _apply_access(db, target, payload, admin, request)
+        updated.append(target)
+
+    # Read the answer before commit or rollback expires the objects.
+    result = AdminUserBulkResult.model_validate(
+        {"updated": [AdminUserPublic.model_validate(user) for user in updated], "skipped": skipped}
+    )
+    if payload.dry_run:
+        db.rollback()
+    else:
+        db.commit()
+    return result
 
 
 def _deletion_target(db: Session, user_id: int) -> User:

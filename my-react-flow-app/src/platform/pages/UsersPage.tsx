@@ -1,18 +1,21 @@
 // หน้า Users (T9) ย้ายจาก AdminUsers ของ mockup v2 ต่อผู้ใช้จริงจาก /api/admin/users
 // รวมความสามารถของ AdminUserPanel เดิม: เปลี่ยน role, แบนแบบเลือกระยะเวลา, ยกเลิกแบน
 // สิทธิ์ผู้สอน (can_teach) เปิด/ปิดผ่าน modal ยืนยัน (C-10) ฝั่ง server ตรวจสิทธิ์ admin ซ้ำทุกครั้ง
+// B1: คำสั่งย้ายจากแต่ละแถวไปแถบคำสั่ง เลือกหลายคนแล้วสั่งครั้งเดียว (Q302) คนที่สั่งไม่ได้ถูกข้าม (Q305)
 import { useCallback, useEffect, useState } from 'react';
 import { Clock3, Search, ShieldAlert, Trash2 } from 'lucide-react';
 
 import { useAuth } from '../../auth/AuthContext';
 import {
   banOptions,
+  bulkUpdateAdminUsers,
   deleteAdminUser,
   listAdminUsers,
   previewUserDeletion,
   updateAdminUser,
   type AdminUser,
   type AdminUserUpdate,
+  type BulkResult,
   type UserDeletion,
 } from '../../lib/adminApi';
 import { isAdmin, roleLabel } from '../permissions';
@@ -26,6 +29,18 @@ type Confirm = { title: string; message: string; update: AdminUserUpdate; done: 
 // บัญชีระบบ (provider "system" เช่น VIPER Official ที่เป็นเจ้าของ template Official) แสดงในรายการแต่ล็อกทุกการแก้ไข
 // server ปฏิเสธ (403) ซ้ำอยู่แล้ว
 const isSystemAccount = (user: AdminUser): boolean => user.provider === 'system';
+
+// ปุ่มสั่งในแต่ละแถว (บทบาท สิทธิ์ผู้สอน แบน ยกเลิกแบน) ย้ายไปแถบคำสั่งแล้ว (Q302) ปิดไว้ ไม่ลบโค้ด
+const SHOW_ROW_ACTIONS: boolean = false;
+const BULK_LIMIT = 500; // ตรงกับ user_ids ของ server
+
+type BulkOrder = { ids: number[]; title: string; message: string; update: AdminUserUpdate; banMs?: number };
+
+const withBanEnd = (update: AdminUserUpdate, banMs?: number): AdminUserUpdate =>
+  banMs === undefined ? update : { ...update, banned_until: new Date(Date.now() + banMs).toISOString() };
+
+const matches = (account: AdminUser, query: string): boolean =>
+  `${account.display_name} ${account.email} ${roleLabel(account)}`.toLowerCase().includes(query.trim().toLowerCase());
 
 const joinedOn = (value: string): string =>
   new Date(value).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric' });
@@ -107,6 +122,82 @@ function DeleteUserDialog({ user, onClose, onDeleted }: { user: AdminUser; onClo
   );
 }
 
+/** กล่องยืนยันคำสั่งหลายคน (B1): ถาม server แบบ dry_run ก่อนว่าใครเปลี่ยนได้ ใครถูกข้ามเพราะอะไร */
+function BulkDialog({ order, onClose, onDone }: { order: BulkOrder; onClose: () => void; onDone: (result: BulkResult) => void }) {
+  const [preview, setPreview] = useState<BulkResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    bulkUpdateAdminUsers(order.ids, withBanEnd(order.update, order.banMs), true)
+      .then(setPreview)
+      .catch((err) => setError(err instanceof Error ? err.message : 'โหลดรายละเอียดไม่สำเร็จ'));
+  }, [order]);
+
+  const send = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      onDone(await bulkUpdateAdminUsers(order.ids, withBanEnd(order.update, order.banMs), false));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'อัปเดตผู้ใช้ไม่สำเร็จ');
+      setBusy(false);
+    }
+  };
+
+  const changing = preview?.updated.length ?? 0;
+  return (
+    <Modal title={order.title} onClose={onClose}>
+      <div className="modal-body">
+        {error && (
+          <p className="auth-error" role="alert">
+            {error}
+          </p>
+        )}
+        {!preview ? (
+          !error && <p role="status">กำลังตรวจว่าใครเปลี่ยนได้บ้าง…</p>
+        ) : (
+          <>
+            {changing > 0 && <p>{order.message}</p>}
+            <p><strong>{changing > 0 ? `จะเปลี่ยน ${changing} คน` : 'ไม่มีใครเปลี่ยนได้'}</strong></p>
+            {changing > 0 && (
+              <ul className="bulk-names" aria-label="คนที่จะเปลี่ยน" tabIndex={0}>
+                {preview.updated.map((user) => (
+                  <li key={user.id}>
+                    {user.display_name} <small className="muted">{user.email}</small>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {preview.skipped.length > 0 && (
+              <>
+                <p><strong>ข้าม {preview.skipped.length} คน</strong></p>
+                <ul className="bulk-names" aria-label="คนที่ถูกข้าม" tabIndex={0}>
+                  {preview.skipped.map((user) => (
+                    <li key={user.id}>
+                      {user.display_name} · {user.reason}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </>
+        )}
+      </div>
+      <div className="modal-actions">
+        <Button kind="secondary" onClick={onClose}>
+          {preview && !changing ? 'ปิด' : 'ยกเลิก'}
+        </Button>
+        {changing > 0 && (
+          <Button disabled={busy} onClick={() => void send()}>
+            ยืนยัน
+          </Button>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 function UsersTable({ currentUserId }: { currentUserId: number }) {
   const stackRef = useStackedTable();
   const notify = useToast();
@@ -117,6 +208,8 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [deleting, setDeleting] = useState<AdminUser | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [order, setOrder] = useState<BulkOrder | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -168,9 +261,35 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
       done: 'แบนผู้ใช้แล้ว',
     });
 
-  const needle = query.trim().toLowerCase();
-  const shown = users.filter((account) =>
-    `${account.display_name} ${account.email} ${roleLabel(account)}`.toLowerCase().includes(needle),
+  const shown = users.filter((account) => matches(account, query));
+  const picked = shown.filter((account) => selected.has(account.id));
+  const allPicked = shown.length > 0 && picked.length === shown.length;
+  const tooMany = picked.length > BULK_LIMIT;
+
+  const search = (value: string) => {
+    setQuery(value);
+    // คนที่คำค้นซ่อนไม่ค้างการเลือก (คำสั่งต้องไม่โดนคนที่มองไม่เห็น)
+    setSelected(new Set(users.filter((account) => selected.has(account.id) && matches(account, value)).map((a) => a.id)));
+  };
+
+  const toggle = (id: number) => {
+    const next = new Set(selected);
+    if (!next.delete(id)) next.add(id);
+    setSelected(next);
+  };
+
+  const ask = (next: Omit<BulkOrder, 'ids'>) => setOrder({ ...next, ids: picked.map((account) => account.id) });
+
+  const selectAll = (
+    <input
+      type="checkbox"
+      aria-label="เลือกทุกคนที่แสดง"
+      ref={(box) => {
+        if (box) box.indeterminate = picked.length > 0 && !allPicked;
+      }}
+      checked={allPicked}
+      onChange={() => setSelected(new Set(allPicked ? [] : shown.map((account) => account.id)))}
+    />
   );
 
   return (
@@ -178,7 +297,7 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
       <div className="page-heading">
         <div>
           <h1>Users</h1>
-          <p>จัดการบัญชี สิทธิ์ผู้สอน และสถานะของผู้ใช้</p>
+          <p>จัดการบัญชี สิทธิ์ผู้สอน และสถานะของผู้ใช้ · เลือกคนในตารางก่อนจึงสั่งได้</p>
         </div>
         <Badge>{users.length} ผู้ใช้</Badge>
       </div>
@@ -187,7 +306,7 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
         <input
           aria-label="ค้นหาผู้ใช้"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => search(event.target.value)}
           placeholder="ค้นหาชื่อ อีเมล หรือบทบาท"
         />
       </label>
@@ -207,9 +326,17 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
         </section>
       ) : (
         <section className="panel table-scroll">
-          <table ref={stackRef} className="stack-table">
+          {/* จอแคบหัวตารางถูกซ่อน จึงมีช่องเลือกทั้งหมดอีกอันตรงนี้ (CSS แสดงทีละอัน) */}
+          {shown.length > 0 && (
+            <label className="users-select-all">
+              {selectAll}
+              <span aria-hidden="true">เลือกทุกคนที่แสดง</span>
+            </label>
+          )}
+          <table ref={stackRef} className="stack-table users-table">
             <thead>
               <tr>
+                <th>{selectAll}</th>
                 <th>ผู้ใช้</th>
                 <th>บทบาท</th>
                 <th>สิทธิ์ผู้สอน</th>
@@ -229,6 +356,16 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
                 return (
                   <tr key={account.id} data-user-id={account.id}>
                     <td>
+                      <label className="users-pick">
+                        <input
+                          type="checkbox"
+                          aria-label={`เลือก ${account.display_name} (${account.email})`}
+                          checked={selected.has(account.id)}
+                          onChange={() => toggle(account.id)}
+                        />
+                      </label>
+                    </td>
+                    <td>
                       <strong>
                         {account.display_name}
                         {isSelf ? ' (คุณ)' : ''}
@@ -237,34 +374,44 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
                       <small>{account.email}</small>
                     </td>
                     <td>
-                      <select
-                        value={account.role}
-                        disabled={locked || busy}
-                        aria-label={`บทบาทของ ${account.email}`}
-                        onChange={(event) =>
-                          void apply(account, { role: event.target.value as 'admin' | 'user' }, 'อัปเดตบทบาทและบันทึก Platform Log แล้ว')
-                        }
-                      >
-                        <option value="user">ผู้ใช้</option>
-                        <option value="admin">ผู้ดูแล</option>
-                      </select>
+                      {SHOW_ROW_ACTIONS ? (
+                        <select
+                          value={account.role}
+                          disabled={locked || busy}
+                          aria-label={`บทบาทของ ${account.email}`}
+                          onChange={(event) =>
+                            void apply(account, { role: event.target.value as 'admin' | 'user' }, 'อัปเดตบทบาทและบันทึก Platform Log แล้ว')
+                          }
+                        >
+                          <option value="user">ผู้ใช้</option>
+                          <option value="admin">ผู้ดูแล</option>
+                        </select>
+                      ) : (
+                        <Badge tone={isAdmin(account) ? 'violet' : 'neutral'}>{isAdmin(account) ? 'ผู้ดูแล' : 'ผู้ใช้'}</Badge>
+                      )}
                       {/* redesign R15b: บทบาทแสดงครั้งเดียว (เดิมมีป้าย roleLabel ซ้ำใต้ช่องเลือก) สิทธิ์ผู้สอนอยู่ในคอลัมน์ถัดไป */}
                     </td>
                     <td>
-                      <div className="comment-switch-row">
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={isAdmin(account) || account.can_teach}
-                          aria-label={`สิทธิ์ผู้สอนของ ${account.display_name}`}
-                          className={cx('toggle-switch', (isAdmin(account) || account.can_teach) && 'on')}
-                          disabled={isAdmin(account) || locked || busy}
-                          title={isAdmin(account) ? 'ผู้ดูแลสอนได้เสมอ' : undefined}
-                          onClick={() => askTeach(account)}
-                        >
-                          <span />
-                        </button>
-                      </div>
+                      {SHOW_ROW_ACTIONS ? (
+                        <div className="comment-switch-row">
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={isAdmin(account) || account.can_teach}
+                            aria-label={`สิทธิ์ผู้สอนของ ${account.display_name}`}
+                            className={cx('toggle-switch', (isAdmin(account) || account.can_teach) && 'on')}
+                            disabled={isAdmin(account) || locked || busy}
+                            title={isAdmin(account) ? 'ผู้ดูแลสอนได้เสมอ' : undefined}
+                            onClick={() => askTeach(account)}
+                          >
+                            <span />
+                          </button>
+                        </div>
+                      ) : (
+                        <Badge tone={isAdmin(account) || account.can_teach ? 'teal' : 'neutral'}>
+                          {isAdmin(account) || account.can_teach ? 'มี' : 'ไม่มี'}
+                        </Badge>
+                      )}
                     </td>
                     <td>
                       <strong className="last-seen">
@@ -279,32 +426,33 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
                     </td>
                     <td>
                       <div className="user-actions">
-                        {banned ? (
-                          <Button
-                            kind="secondary"
-                            disabled={locked || busy}
-                            onClick={() => void apply(account, { status: 'active' }, 'ยกเลิกแบนแล้ว')}
-                          >
-                            ยกเลิกแบน
-                          </Button>
-                        ) : (
-                          <select
-                            value=""
-                            disabled={locked || busy}
-                            aria-label={`แบน ${account.email}`}
-                            onChange={(event) => {
-                              const option = banOptions.find((item) => item.label === event.target.value);
-                              if (option) askBan(account, option.label, option.durationMs);
-                            }}
-                          >
-                            <option value="">แบนชั่วคราว…</option>
-                            {banOptions.map((option) => (
-                              <option key={option.label} value={option.label}>
-                                {option.label}
-                              </option>
-                            ))}
-                          </select>
-                        )}
+                        {SHOW_ROW_ACTIONS &&
+                          (banned ? (
+                            <Button
+                              kind="secondary"
+                              disabled={locked || busy}
+                              onClick={() => void apply(account, { status: 'active' }, 'ยกเลิกแบนแล้ว')}
+                            >
+                              ยกเลิกแบน
+                            </Button>
+                          ) : (
+                            <select
+                              value=""
+                              disabled={locked || busy}
+                              aria-label={`แบน ${account.email}`}
+                              onChange={(event) => {
+                                const option = banOptions.find((item) => item.label === event.target.value);
+                                if (option) askBan(account, option.label, option.durationMs);
+                              }}
+                            >
+                              <option value="">แบนชั่วคราว…</option>
+                              {banOptions.map((option) => (
+                                <option key={option.label} value={option.label}>
+                                  {option.label}
+                                </option>
+                              ))}
+                            </select>
+                          ))}
                         <button
                           type="button"
                           className="icon-btn"
@@ -329,10 +477,111 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
           )}
         </section>
       )}
+      {!loading && !error && picked.length > 0 && (
+        <section className="users-bulk-bar" aria-label="คำสั่งกับผู้ใช้ที่เลือก">
+          <strong role="status">
+            เลือก {picked.length} คน{tooMany ? ` (สั่งได้ครั้งละไม่เกิน ${BULK_LIMIT} คน)` : ''}
+          </strong>
+          <select
+            value=""
+            disabled={tooMany}
+            aria-label="แบนคนที่เลือก"
+            onChange={(event) => {
+              const option = banOptions.find((item) => item.label === event.target.value);
+              if (option)
+                ask({
+                  title: `แบนคนที่เลือก (${option.label})?`,
+                  message: 'บัญชีเหล่านี้จะเข้าใช้งานไม่ได้จนกว่าจะครบกำหนด หรือจนกว่าผู้ดูแลจะยกเลิกแบน คนที่ถูกแบนอยู่จะได้เวลาสิ้นสุดใหม่',
+                  update: { status: 'banned' },
+                  banMs: option.durationMs,
+                });
+            }}
+          >
+            <option value="">แบนชั่วคราว…</option>
+            {banOptions.map((option) => (
+              <option key={option.label} value={option.label}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <Button
+            kind="secondary"
+            disabled={tooMany}
+            onClick={() =>
+              ask({ title: 'ยกเลิกแบนคนที่เลือก?', message: 'บัญชีเหล่านี้จะกลับมาเข้าใช้งานได้ทันที', update: { status: 'active' } })
+            }
+          >
+            ยกเลิกแบน
+          </Button>
+          <Button
+            kind="secondary"
+            disabled={tooMany}
+            onClick={() =>
+              ask({
+                title: 'เปิดสิทธิ์ผู้สอนให้คนที่เลือก?',
+                message: 'บัญชีเหล่านี้จะสร้างคอร์ส ออกแบบ Lab และตรวจงานของผู้เรียนในคอร์สตัวเองได้',
+                update: { can_teach: true },
+              })
+            }
+          >
+            เปิดสิทธิ์ผู้สอน
+          </Button>
+          <Button
+            kind="secondary"
+            disabled={tooMany}
+            onClick={() =>
+              ask({
+                title: 'ปิดสิทธิ์ผู้สอนของคนที่เลือก?',
+                message: 'บัญชีเหล่านี้จะสร้างคอร์สและตรวจงานไม่ได้อีก คอร์สที่มีอยู่จะยังอยู่ในระบบ',
+                update: { can_teach: false },
+              })
+            }
+          >
+            ปิดสิทธิ์ผู้สอน
+          </Button>
+          <select
+            value=""
+            disabled={tooMany}
+            aria-label="เปลี่ยนบทบาทคนที่เลือก"
+            onChange={(event) => {
+              const role = event.target.value as 'admin' | 'user' | '';
+              if (role)
+                ask({
+                  title: `เปลี่ยนบทบาทคนที่เลือกเป็น${role === 'admin' ? 'ผู้ดูแล' : 'ผู้ใช้'}?`,
+                  message:
+                    role === 'admin'
+                      ? 'ผู้ดูแลจัดการผู้ใช้ คอร์ส และการตั้งค่าระบบได้ทั้งหมด'
+                      : 'บัญชีเหล่านี้จะใช้หน้าของผู้ดูแลไม่ได้อีก',
+                  update: { role },
+                });
+            }}
+          >
+            <option value="">เปลี่ยนบทบาท…</option>
+            <option value="user">ผู้ใช้</option>
+            <option value="admin">ผู้ดูแล</option>
+          </select>
+          <Button kind="ghost" onClick={() => setSelected(new Set())}>
+            ล้างการเลือก
+          </Button>
+        </section>
+      )}
       <p className="muted small admin-note">
         แบนได้ครั้งละ 1 นาที 1 ชั่วโมง 24 ชั่วโมง หรือ 7 วัน · เปลี่ยนบทบาท แบน ปิดสิทธิ์ หรือลบบัญชีของตัวเองไม่ได้ ·
         ทุกการเปลี่ยนแปลงบันทึกใน Platform Logs
       </p>
+      {order && (
+        <BulkDialog
+          order={order}
+          onClose={() => setOrder(null)}
+          onDone={(result) => {
+            const changed = new Map(result.updated.map((user) => [user.id, user]));
+            setUsers((current) => current.map((item) => changed.get(item.id) ?? item));
+            setSelected(new Set());
+            setOrder(null);
+            notify(`เปลี่ยนแล้ว ${result.updated.length} คน ข้าม ${result.skipped.length} คน`);
+          }}
+        />
+      )}
       {deleting && (
         <DeleteUserDialog
           user={deleting}
@@ -357,9 +606,7 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
               onClick={() => {
                 const { user, update, done, banMs } = confirm;
                 setConfirm(null);
-                const finalUpdate =
-                  banMs === undefined ? update : { ...update, banned_until: new Date(Date.now() + banMs).toISOString() };
-                void apply(user, finalUpdate, done);
+                void apply(user, withBanEnd(update, banMs), done);
               }}
             >
               ยืนยัน

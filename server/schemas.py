@@ -66,6 +66,40 @@ class AdminUserUpdate(BaseModel):
     can_teach: StrictBool | None = None
 
 
+class AdminUserBulk(AdminUserUpdate):
+    """One order for several accounts (B1). dry_run answers the same and writes nothing."""
+
+    user_ids: list[int] = Field(min_length=1, max_length=500)
+    dry_run: StrictBool = False
+
+    @field_validator("user_ids")
+    @classmethod
+    def unique(cls, value: list[int]) -> list[int]:
+        if len(set(value)) != len(value):
+            raise ValueError("user_ids must be unique")
+        return value
+
+    @model_validator(mode="after")
+    def one_order(self):
+        orders = self.model_fields_set & {"role", "status", "can_teach"}
+        if len(orders) != 1 or getattr(self, orders.pop()) is None:
+            raise ValueError("send exactly one of role, status or can_teach")
+        if "banned_until" in self.model_fields_set and self.status != "banned":
+            raise ValueError("banned_until requires status='banned'")
+        return self
+
+
+class AdminUserSkipped(BaseModel):
+    id: int
+    display_name: str
+    reason: str
+
+
+class AdminUserBulkResult(BaseModel):
+    updated: list[AdminUserPublic]
+    skipped: list[AdminUserSkipped]
+
+
 class AdminSettings(BaseModel):
     trash_retention_days: int
     grading_timeout_minutes: int

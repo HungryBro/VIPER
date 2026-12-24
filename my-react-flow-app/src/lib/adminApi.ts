@@ -65,6 +65,23 @@ export async function listAdminUsers(): Promise<AdminUser[]> {
 }
 
 
+// สั่งหลายคนพร้อมกัน (B1): dryRun ตอบเหมือนสั่งจริงแต่ไม่เขียนอะไร ใช้เติมกล่องยืนยัน
+export type BulkResult = {
+  updated: AdminUser[];
+  skipped: { id: number; display_name: string; reason: string }[];
+};
+
+export async function bulkUpdateAdminUsers(userIds: number[], order: AdminUserUpdate, dryRun: boolean): Promise<BulkResult> {
+  const response = await apiFetch('/api/admin/users/bulk', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...order, user_ids: userIds, dry_run: dryRun }),
+  });
+  if (!response.ok) throw new Error(await responseDetail(response));
+  return response.json();
+}
+
+
 // ลบบัญชีถาวร (Q293): blockers = เหตุที่ลบไม่ได้, counts = สิ่งที่จะหายไปด้วย
 export type UserDeletion = {
   blockers: string[];

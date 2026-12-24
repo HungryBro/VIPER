@@ -70,6 +70,7 @@ class Api:
         self.drop_total_header = False
         self.templates = [template(10, "SIFT"), template(11, "ORB")]
         self.private = []
+        self.users = list(USERS)
 
     def handle(self, route, request):
         url = urlparse(request.url)
@@ -100,7 +101,21 @@ class Api:
             headers = {} if self.drop_total_header else {"X-Total-Count": "300"}
             return send(rows, headers=headers)
         if path == "/api/admin/users":
-            return send(USERS)
+            return send(self.users)
+        if path == "/api/admin/users/bulk" and request.method == "POST":
+            order = json.loads(request.post_data or "{}")
+            ids = order.pop("user_ids")
+            order.pop("dry_run")
+
+            def why(user):
+                if user["provider"] == "system":
+                    return "บัญชีระบบแก้ไขไม่ได้"
+                return "บัญชีของคุณเอง" if user["id"] == ADMIN["id"] else None
+
+            picked = [u for u in self.users if u["id"] in ids]
+            return send({"updated": [{**u, **order} for u in picked if not why(u)],
+                         "skipped": [{"id": u["id"], "display_name": u["display_name"], "reason": why(u)}
+                                     for u in picked if why(u)]})
         if path.startswith("/api/admin/users/") and request.method == "PATCH":
             body = json.loads(request.post_data or "{}")
             user = next(u for u in USERS if u["id"] == int(path.rsplit("/", 1)[1]))
@@ -216,11 +231,79 @@ def run():
         disabled = [controls.nth(i).is_disabled() for i in range(controls.count())]
         check("B5 system account row shows badge", badge == 1)
         check("B5 every control on system row disabled", disabled and all(disabled), str(disabled))
-        page.get_by_label("แบน learner@example.com").select_option("BAN 1M")
+        # ---- B1: เลือกหลายคนแล้วสั่งครั้งเดียว ----
+        def bulk_posts():
+            return [json.loads(c[3]) for c in api.calls if c[0] == "POST" and c[1] == "/api/admin/users/bulk"]
+
+        bar = page.get_by_role("region", name="คำสั่งกับผู้ใช้ที่เลือก")
+        search = page.get_by_label("ค้นหาผู้ใช้")
+        select_all = page.get_by_role("checkbox", name="เลือกทุกคนที่แสดง")
+        ticked = lambda: page.locator("tbody input[type='checkbox']:checked").count()
+        learner_box = page.get_by_role("checkbox", name="เลือก Learner (learner@example.com)")
+        admin_box = page.get_by_role("checkbox", name="เลือก Admin (admin@example.com)")
+        check("B1 rows have no role, teaching or ban controls; delete stays",
+              page.locator("tbody select, tbody [role='switch']").count() == 0 and page.locator("tbody button").count() == 3)
+        check("B1 no action bar while nobody is selected", bar.count() == 0)
+        search.fill("@example.com")
+        select_all.check()
+        shown_count = bar.locator("strong").inner_text()
+        search.fill("")
+        check("B1 select all takes only the people the search shows",
+              shown_count == "เลือก 2 คน" and ticked() == 2 and select_all.evaluate("box => box.indeterminate"),
+              f"bar={shown_count} ticked={ticked()}")
+        search.fill("learner@")
+        search.fill("")
+        check("B1 a person the search hides is no longer selected",
+              ticked() == 1 and learner_box.is_checked() and bar.locator("strong").inner_text() == "เลือก 1 คน",
+              f"ticked={ticked()}")
+        admin_box.focus()
+        page.keyboard.press("Space")
+        check("B1 Space selects a row", ticked() == 2 and admin_box.is_checked())
+        names = ["แบนคนที่เลือก", "เปลี่ยนบทบาทคนที่เลือก"]
+        buttons = ["ยกเลิกแบน", "เปิดสิทธิ์ผู้สอน", "ปิดสิทธิ์ผู้สอน", "ล้างการเลือก"]
+        check("B1 action bar has every order and clear",
+              all(bar.get_by_label(n).count() == 1 for n in names)
+              and all(bar.get_by_role("button", name=n, exact=True).count() == 1 for n in buttons))
+        bar.get_by_role("button", name="ล้างการเลือก").click()
+        check("B1 clear removes the selection and the bar", ticked() == 0 and bar.count() == 0)
+
+        select_all.check()
+        bar.get_by_role("button", name="เปิดสิทธิ์ผู้สอน").click()
+        dialog = page.get_by_role("dialog")
+        dialog.get_by_role("button", name="ยืนยัน").wait_for()
+        text = dialog.inner_text()
+        check("B1 confirmation names who changes and who is skipped with the reason",
+              all(t in text for t in ("จะเปลี่ยน 1 คน", "learner@example.com", "ข้าม 2 คน",
+                                      "VIPER Official · บัญชีระบบแก้ไขไม่ได้", "Admin · บัญชีของคุณเอง")), text.replace("\n", " "))
+        check("B1 opening the box only asks with dry_run", [b["dry_run"] for b in bulk_posts()][-1:] == [True]
+              and all(b["dry_run"] for b in bulk_posts()), str(bulk_posts()))
+        dialog.get_by_role("button", name="ยืนยัน").click()
+        dialog.wait_for(state="detached")
+        sent = bulk_posts()[-1]
+        check("B1 confirm sends one order for everyone selected",
+              sorted(sent["user_ids"]) == [1, 2, 3] and sent["can_teach"] is True and sent["dry_run"] is False
+              and set(sent) == {"user_ids", "can_teach", "dry_run"}, json.dumps(sent))
+        check("B1 rows update, selection clears, toast counts changed and skipped",
+              "มี" == page.locator("tr[data-user-id='3'] td").nth(3).inner_text().strip() and ticked() == 0
+              and bar.count() == 0 and page.get_by_text("เปลี่ยนแล้ว 1 คน ข้าม 2 คน").count() == 1)
+
+        page.get_by_role("checkbox", name="เลือก VIPER Official (official-templates@viper.local)").check()
+        bar.get_by_role("button", name="ยกเลิกแบน").click()
+        dialog.get_by_text("ไม่มีใครเปลี่ยนได้").wait_for()
+        check("B1 nobody can change: no confirm button",
+              dialog.get_by_role("button", name="ยืนยัน").count() == 0
+              and dialog.get_by_role("button", name="ปิด", exact=True).count() >= 1)
+        page.keyboard.press("Escape")
+        bar.get_by_role("button", name="ล้างการเลือก").click()
+
+        learner_box.check()
+        bar.get_by_label("แบนคนที่เลือก").select_option("BAN 1M")
+        dialog.get_by_role("button", name="ยืนยัน").wait_for()
         page.clock.fast_forward(90_000)
-        with page.expect_request(lambda r: r.method == "PATCH") as patch:
-            page.get_by_role("button", name="ยืนยัน").click()
-        body = json.loads(patch.value.post_data)
+        with page.expect_request(
+                lambda r: r.url.endswith("/api/admin/users/bulk") and '"dry_run":false' in (r.post_data or "")) as ban:
+            dialog.get_by_role("button", name="ยืนยัน").click()
+        body = json.loads(ban.value.post_data)
         clicked_at = page.evaluate("Date.now()")
         until = datetime.fromisoformat(body["banned_until"].replace("Z", "+00:00")).timestamp() * 1000
         check("A4b banned_until = confirm time + 1 min", abs(until - (clicked_at + 60_000)) < 5_000,
@@ -229,6 +312,38 @@ def run():
         page.wait_for_timeout(1500)
         stat = page.locator(".stat", has_text="ผู้ใช้ที่เปิดใช้งาน").inner_text() if page.locator(".stat", has_text="ผู้ใช้ที่เปิดใช้งาน").count() else page.get_by_text("ผู้ใช้ที่เปิดใช้งาน").locator("..").inner_text()
         check("B5 admin dashboard active users excludes system (2)", "2" in stat and "3" not in stat, stat.replace("\n", " "))
+        ctx.close()
+
+        # B1 at 375 px with a long table: the bar stays on screen and nothing runs off the side
+        api = Api()
+        api.users += [{**USERS[2], "id": 100 + i, "email": f"student{i}.with.a.long.address@example.ac.th",
+                       "display_name": f"นักศึกษาคนที่ {i} ชื่อยาวมากพอให้ต้องตัดบรรทัด"} for i in range(30)]
+        ctx, page, _ = new_page(browser, api, has_touch=True, is_mobile=True)
+        page.set_viewport_size({"width": 375, "height": 812})
+        page.goto(f"{BASE}/users")
+        page.wait_for_selector("tr[data-user-id='1']")
+        page.get_by_role("checkbox", name="เลือกทุกคนที่แสดง").check()
+        bar = page.get_by_role("region", name="คำสั่งกับผู้ใช้ที่เลือก")
+        outside = lambda: page.evaluate("""() => [...document.querySelectorAll('.page *, .modal *')]
+            .filter(e => { const r = e.getBoundingClientRect();
+                           return r.width > 1 && !e.closest('thead') && (r.right > innerWidth + 1 || r.left < -1); })
+            .map(e => e.tagName + '.' + e.className).slice(0, 5)""")
+        inside = lambda box: box["y"] >= 0 and box["y"] + box["height"] <= 812
+        at_top = bar.bounding_box()
+        page.locator("tr[data-user-id='115']").scroll_into_view_if_needed()
+        in_middle = bar.bounding_box()
+        check("B1 375px: select all works and the bar stays on screen while the list scrolls",
+              bar.locator("strong").inner_text() == "เลือก 33 คน" and inside(at_top) and inside(in_middle),
+              f"top={at_top} middle={in_middle}")
+        check("B1 375px: no sideways overflow with the action bar", not outside(), str(outside()))
+        bar.get_by_role("button", name="ปิดสิทธิ์ผู้สอน", exact=True).click()
+        page.get_by_role("dialog").get_by_role("button", name="ยืนยัน").wait_for()
+        confirm = page.get_by_role("dialog").get_by_role("button", name="ยืนยัน")
+        confirm.scroll_into_view_if_needed()
+        check("B1 375px: the confirmation box fits, long names scroll inside it",
+              not outside() and inside(confirm.bounding_box())
+              and page.get_by_label("คนที่จะเปลี่ยน").evaluate("list => list.scrollHeight > list.clientHeight"),
+              str(outside()))
         ctx.close()
 
         # ---- A1 + A4e + A4f + A4d: Lab ----

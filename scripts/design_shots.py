@@ -149,6 +149,9 @@ def make_handler(me):
                         headers={"X-Total-Count": "6"})
         if path == "/api/admin/users":
             return send([LEARNER, TEACHER, ADMIN])
+        if path == "/api/admin/users/bulk":
+            return send({"updated": [LEARNER, TEACHER],
+                         "skipped": [{"id": ADMIN["id"], "display_name": ADMIN["display_name"], "reason": "บัญชีของคุณเอง"}]})
         if path == "/api/admin/audit-logs/actions":
             return send([{"action": "auth.login", "count": 300}, {"action": "submission.create", "count": 40}])
         if path == "/api/admin/audit-logs":
@@ -213,7 +216,7 @@ PAGES = [
     ("guest", None, ["/", "/login", "/courses", "/courses/1", "/templates"]),
     ("learner", LEARNER, ["/", "/courses", "/courses/1", "/lessons/12", "/submissions", "/profile", "/templates", "/lab"]),
     ("teacher", TEACHER, ["/", "/teach", "/teach/1", "/submissions"]),
-    ("admin", ADMIN, ["/", "/users", "/logs", "/admin/trash"]),
+    ("admin", ADMIN, ["/", "/users", "/users#bulk", "/logs", "/admin/trash"]),  # #bulk: B1 เลือกทุกคน แล้วเปิดกล่องยืนยัน
     ("labempty", LEARNER, ["/lab"]),
     ("lessonlab", LEARNER, ["/lessons/12#lab"]),  # R17: เปิด Lab จากหน้าบท (กดปุ่ม "เปิด Lab ของบทนี้")
 ]
@@ -241,6 +244,8 @@ with sync_playwright() as p:
                 if path.endswith("#lab"):
                     pg.get_by_role("button", name="เปิด Lab ของบทนี้").click()
                     pg.wait_for_timeout(2500)
+                if path.endswith("#bulk"):
+                    pg.get_by_role("checkbox", name="เลือกทุกคนที่แสดง").check()
                 if CSS:
                     pg.add_style_tag(content=CSS)
                     pg.wait_for_timeout(1200)
@@ -248,7 +253,7 @@ with sync_playwright() as p:
                 if args.audit:
                     for line in pg.evaluate(AUDIT_JS):
                         print("LOW", name, line)
-                tall = w == 1440 and path != "/lab" and not path.endswith("#lab")
+                tall = w == 1440 and path != "/lab" and not path.endswith(("#lab", "#bulk"))
                 if tall:  # the platform scrolls inside its own container, so grow the viewport to the content
                     need = pg.evaluate("Math.max(...[...document.querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 4 && getComputedStyle(e).overflowY !== 'visible').map(e => e.scrollHeight - e.clientHeight), 0)")
                     pg.set_viewport_size({"width": w, "height": min(h + need, 4000)})
@@ -256,6 +261,10 @@ with sync_playwright() as p:
                 pg.screenshot(path=os.path.join(OUT, name), full_page=tall)
                 if tall:
                     pg.set_viewport_size({"width": w, "height": h})
+                if path.endswith("#bulk"):
+                    pg.get_by_role("button", name="เปิดสิทธิ์ผู้สอน").click()
+                    pg.wait_for_timeout(500)
+                    pg.screenshot(path=os.path.join(OUT, name.replace(".png", "-confirm.png")))
             if errs:
                 print(role, w, "errors:", errs[:3])
             if backend:
