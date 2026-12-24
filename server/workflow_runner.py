@@ -29,7 +29,7 @@ from .algos.Classification import otsu_adapter, snake_adapter
 from .algos.detection import dataset_builder, yolo_adapter
 from .algos.evaluation import detection_evaluator, evaluate_classification, yolo_classification_evaluator
 from .algos.feature import orb_adapter, sift_adapter
-from .algos.frequency import filter_adapter, notch_adapter, spectrum_adapter
+from .algos.frequency import combine_adapter, filter_adapter, notch_adapter, spectrum_adapter
 from .algos.ObjectAlignment import AffineTransformEstimation, homography_alignment_adapter
 from .algos.quality import brisque_adapter, psnr_adapter, ssim_adapter
 from .models import LessonAsset, TrainingJob, User
@@ -402,6 +402,19 @@ def _frequency(adapter, request) -> Callable[[_Run, dict], NodeOutput]:
     return run_node
 
 
+def _fourier_combine(run: _Run, node: dict) -> NodeOutput:
+    """runners/frequency.tsx: the picture of the parent on each handle, not edge order."""
+    paths = []
+    for parent in run.by_handle(node["id"], "input1", "input2"):
+        _require_image_source(parent)
+        path = run.results[parent["id"]].image_path
+        if not path:
+            raise NodeError("ไม่มีภาพจากโหนดก่อนหน้า")
+        paths.append(path)
+    json_path, picture = combine_adapter.run(*paths, run.out_root)
+    return NodeOutput(node["type"], picture, picture, json_path)
+
+
 def _otsu(run: _Run, node: dict) -> NodeOutput:
     image = run.input_image(node["id"])
     req = classification.OtsuReq(**{**_params(node), "image_path": image})
@@ -742,6 +755,7 @@ _ADAPTERS: dict[str, Callable[[_Run, dict], NodeOutput]] = {
     "fourier-spectrum": _frequency(spectrum_adapter, frequency.SpectrumReq),
     "frequency-filter": _frequency(filter_adapter, frequency.FilterReq),
     "notch-filter": _frequency(notch_adapter, frequency.NotchReq),
+    "fourier-combine": _fourier_combine,
     "otsu": _otsu,
     "snake": _snake,
     "brisque": _brisque,

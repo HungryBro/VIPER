@@ -107,11 +107,18 @@ def _number(value) -> Optional[float]:
 # ---- structure (plan 28) ----
 
 
+# Which input a wire goes into changes what these make, so there it is part of the edge.
+_ORDERED_INPUTS = frozenset({"fourier-combine"})
+
+
 def _shape(workflow: Optional[dict]) -> tuple[Counter, Counter]:
     workflow = workflow or {}
     types = {node["id"]: node["type"] for node in workflow.get("nodes") or []}
     edges = Counter(
-        (types[edge["source"]], types[edge["target"]])
+        (
+            types[edge["source"]], types[edge["target"]],
+            edge.get("targetHandle") if types[edge["target"]] in _ORDERED_INPUTS else None,
+        )
         for edge in workflow.get("edges") or []
         if edge.get("source") in types and edge.get("target") in types
     )

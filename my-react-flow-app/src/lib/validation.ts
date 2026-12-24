@@ -192,6 +192,12 @@ export function validateNodeInput(
         return { isValid: false, message: 'Requires 2 inputs (Original & Processed).' };
       }
       break;
+
+    case 'fourier-combine':
+      if (inputCount < 2) {
+        return { isValid: false, message: 'Requires 2 inputs (Magnitude & Phase).' };
+      }
+      break;
     
     case 'homography-align':
     case 'affine-align':

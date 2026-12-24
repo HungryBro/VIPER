@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from ..algos.frequency import filter_adapter, notch_adapter, spectrum_adapter
+from ..algos.frequency import combine_adapter, filter_adapter, notch_adapter, spectrum_adapter
 from ..database import get_db
 from ..processing import failures_as, public_url, record_result, require_file
 from ..utils_io import OUT, read_json, static_url
@@ -35,6 +35,11 @@ class NotchReq(BaseModel):
     r: Any = 3
 
 
+class CombineReq(BaseModel):
+    magnitude_path: str
+    phase_path: str
+
+
 def _answer(db: Session, node_type: str, tool: str, make: Callable[[], Tuple[str, str]]) -> dict:
     """What every route does with a node's (result JSON, picture)."""
     with failures_as(400):
@@ -61,6 +66,7 @@ def _answer(db: Session, node_type: str, tool: str, make: Callable[[], Tuple[str
             "width": width,
             "height": height,
             "db_record_id": record_id,
+            **({"resized_from": data["resized_from"]} if "resized_from" in data else {}),
         }
 
 
@@ -83,3 +89,11 @@ def notch_filter(req: NotchReq, db: Session = Depends(get_db)):
     img_path = require_file(req.image_path, "ไม่พบไฟล์ภาพ")
     return _answer(db, "notch_filter", "NotchFilter",
                    lambda: notch_adapter.run(img_path, OUT, **req.model_dump(exclude={"image_path"})))
+
+
+@router.post("/combine")
+def fourier_combine(req: CombineReq, db: Session = Depends(get_db)):
+    magnitude = require_file(req.magnitude_path, "ไม่พบไฟล์ภาพของช่อง magnitude")
+    phase = require_file(req.phase_path, "ไม่พบไฟล์ภาพของช่อง phase")
+    return _answer(db, "fourier_combine", "FourierCombine",
+                   lambda: combine_adapter.run(magnitude, phase, OUT))

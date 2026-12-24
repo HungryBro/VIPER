@@ -15,6 +15,8 @@ export type FrequencySetting = {
 );
 
 export type FrequencyNodeSpec = {
+  /** A node of two pictures, on handles input1 and input2: the name the route takes each by. */
+  inputs?: readonly { field: string; label: string }[];
   title: string;
   /** Path under /api/frequency. */
   endpoint: string;
@@ -48,6 +50,12 @@ export const FREQUENCY_NODES: Record<string, FrequencyNodeSpec> = {
       { key: 'points', label: 'Points (u, v)', kind: 'points', max: 20 },
       { key: 'r', label: 'Radius r (pixels)', kind: 'number' },
     ],
+  },
+  'fourier-combine': {
+    title: 'Fourier Combine',
+    endpoint: 'combine',
+    inputs: [{ field: 'magnitude_path', label: 'Magnitude' }, { field: 'phase_path', label: 'Phase' }],
+    settings: [],
   },
 };
 

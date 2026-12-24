@@ -96,8 +96,9 @@ export const NODE_CATALOG = [
   // order: after whatever feeds them a picture (10-20), so a spectrum can look at a filtered one.
   // Among themselves "run all" follows the number, not the wires: a combined picture can be
   // filtered, and a filtered one notched, but not the other way round.
-  { type: 'frequency-filter', label: 'Frequency Filter', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 19 },
-  { type: 'notch-filter', label: 'Notch Filter', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 21 },
+  { type: 'frequency-filter', label: 'Frequency Filter', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 21.2 },
+  { type: 'notch-filter', label: 'Notch Filter', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 21.3 },
+  { type: 'fourier-combine', label: 'Fourier Combine', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 21.1 },
   { type: 'fourier-spectrum', label: 'Fourier Spectrum', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 22 },
 
   // --- Feature Extraction ---
@@ -178,6 +179,7 @@ export const REQUIRED_HANDLES: Record<string, readonly string[]> = {
   flannmatcher: ['file1', 'file2'],
   psnr: ['input1', 'input2'],
   ssim: ['input1', 'input2'],
+  'fourier-combine': ['input1', 'input2'],
 };
 
 /** Q184, Q187: nodes that need no edge at all (a Classification Evaluation in file mode needs none either). */

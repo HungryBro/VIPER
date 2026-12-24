@@ -2091,7 +2091,7 @@ with sync_playwright() as p:
         pg.route(f"**/api/frequency/{endpoint}", lambda r, q: (posted.append(q.post_data_json), r.fulfill(json={"tool": kind, "image_url": "/static/out.png", "width": 200, "height": 100, "json_url": "/static/out.json", "json_path": "out.json", **(reply or {})})))
         nodes = [{"id": nid, "type": "image-input", "position": {"x": 0, "y": 260 * n}, "data": {"label": "Image Input", "payload": {"name": f"{nid}.png", "url": f"/static/uploads/{nid}.png", "path": f"/static/uploads/{nid}.png", "width": 200, "height": 100}}} for n, (nid, _) in enumerate(sources)]
         nodes.append({"id": "f", "type": kind, "position": {"x": 400, "y": 0}, "data": {"label": label, "payload": {}}})
-        edges = [{"id": f"{nid}f", "source": nid, "sourceHandle": "img", "target": "f", **({"targetHandle": handle} if handle else {})} for nid, handle in sources]
+        edges = [{"id": f"{nid}f", "source": nid, "sourceHandle": "img", "target": "f", **({"targetHandle": handle} if handle else {})} for nid, handle in sources if handle != "none"]
         pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
         pg.evaluate("(wf) => { sessionStorage.setItem('answerWf', JSON.stringify(wf)); }", {"version": 1, "nodes": nodes, "edges": edges})
         pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first.click(); pg.wait_for_timeout(1500)
@@ -2176,5 +2176,25 @@ with sync_playwright() as p:
     again = [notch.get_by_label(f"{axis} of point {row}").input_value() for row in (1, 2) for axis in "uv"]
     ok("C3 เปิดเฉลยใหม่แล้วจุดยังอยู่", again == ["40", "-25", "-10", "5"], str(again))
     ok("C3 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
+
+    # C4: Fourier Combine สองช่อง: ลากเส้นเข้าแต่ละช่อง ส่งตามช่อง และบอกเมื่อภาพถูกปรับขนาด
+    pg, errs, combine, posted = frequency_lab("fourier-combine", "Fourier Combine", "combine", {"resized_from": [100, 50]}, sources=(("a", "none"), ("b", "none")))
+    pg.get_by_role("button", name="Open all").click(); pg.wait_for_timeout(200)
+    ok("C4 คลังมีโหนด Fourier Combine", pg.locator('[aria-label="เพิ่ม Fourier Combine ลง canvas"]').count() == 1)
+    text = combine.inner_text()
+    ok("C4 สองช่องมีป้าย และไม่มีปุ่มตั้งค่า", "Input 1: Magnitude" in text and "Input 2: Phase" in text and combine.locator('.react-flow__handle.target').count() == 2 and combine.get_by_role("button", name="Open Fourier Combine settings").count() == 0, text)
+    def wire(source, handle):
+        start = pg.locator(f'.react-flow__node[data-id="{source}"] .react-flow__handle.source').bounding_box()
+        end = combine.locator(f'.react-flow__handle[data-handleid="{handle}"]').bounding_box()
+        pg.mouse.move(start["x"] + start["width"] / 2, start["y"] + start["height"] / 2); pg.mouse.down()
+        pg.mouse.move(end["x"] + end["width"] / 2, end["y"] + end["height"] / 2, steps=12); pg.mouse.up(); pg.wait_for_timeout(300)
+    wire("b", "input2")
+    press_run(pg, combine)
+    ok("C4 ต่อช่องเดียวแล้วรันได้ข้อความบอก ไม่ส่ง request", posted == [] and "Requires 2 inputs (Magnitude & Phase)" in pg.locator("body").inner_text(), str(posted))
+    wire("a", "input1")
+    press_run(pg, combine)
+    ok("C4 ส่งภาพตามช่อง ไม่ใช่ลำดับเส้น", posted == [{"magnitude_path": "/static/uploads/a.png", "phase_path": "/static/uploads/b.png"}], str(posted))
+    ok("C4 โหนดบอกว่าภาพที่สองถูกปรับขนาด", "Input 2 was resized from 100 x 50 to 200 x 100" in combine.inner_text(), combine.inner_text())
+    ok("C4 no errors", not [e for e in errs if "Failed to load resource" not in e and "Requires 2 inputs" not in e], str(errs[:3]))
     b.close()
 print(f"{sum(res)}/{len(res)}")

@@ -224,11 +224,13 @@ const FrequencyNode = memo(({ id, type, data, selected }: NodeProps<CustomNodeDa
   const [larger, setLarger] = useState(false);
   const { isRunning, isSuccess, isFault, statusDot } = useNodeStatus(data);
   const isConnected = edges.some((e) => e.target === id);
+  const wired = (handle: string) => edges.some((e) => e.target === id && e.targetHandle === handle);
 
   const params: Params = { ...defaultParams(type), ...(data?.payload?.params as Params | undefined) };
   const [form, setForm] = useState(params);
 
   const url = data?.payload?.result_image_url as string | undefined;
+  const resized = data?.payload?.resized_from as [number, number] | undefined;
   const src = url ? abs(url) : undefined;
   // The picture's own size, kept with the address it was read from.
   const [loaded, setLoaded] = useState<(Size & { src: string }) | null>(null);
@@ -263,8 +265,8 @@ const FrequencyNode = memo(({ id, type, data, selected }: NodeProps<CustomNodeDa
   if (selected) borderColor = 'border-lime-400 ring-2 ring-lime-500';
   else if (isRunning) borderColor = 'border-yellow-500 ring-2 ring-yellow-500/50';
 
-  const targetHandleClass = `w-2 h-2 rounded-full border-2 transition-all duration-300 ${
-    isFault && !isConnected
+  const targetHandleClass = (connected: boolean) => `w-2 h-2 rounded-full border-2 transition-all duration-300 ${
+    isFault && !connected
       ? '!bg-red-500 !border-red-300 !w-4 !h-4 shadow-[0_0_10px_rgba(239,68,68,1)] ring-4 ring-red-500/30'
       : 'bg-white border-gray-500'
   }`;
@@ -272,7 +274,7 @@ const FrequencyNode = memo(({ id, type, data, selected }: NodeProps<CustomNodeDa
 
   return (
     <div className={`bg-gray-800 border-2 rounded-xl shadow-2xl w-72 text-gray-200 overflow-visible transition-all duration-200 ${borderColor}`}>
-      <Handle type="target" position={Position.Left} className={targetHandleClass} style={{ top: '50%', transform: 'translateY(-50%)' }} />
+      {!spec.inputs && <Handle type="target" position={Position.Left} className={targetHandleClass(isConnected)} style={{ top: '50%', transform: 'translateY(-50%)' }} />}
       <Handle type="source" position={Position.Right} className={sourceHandleClass} style={{ top: '50%', transform: 'translateY(-50%)' }} />
 
       <div className="bg-gray-700 text-lime-400 rounded-t-xl px-2 py-2 flex items-center justify-between font-bold">
@@ -288,7 +290,7 @@ const FrequencyNode = memo(({ id, type, data, selected }: NodeProps<CustomNodeDa
             {isRunning ? 'Running...' : '▶ Run'}
           </button>
 
-          <span className="relative inline-flex items-center group">
+          {spec.settings.length > 0 && <span className="relative inline-flex items-center group">
             <button
               aria-label={`Open ${spec.title} settings`}
               onClick={() => { setForm(params); setOpen(true); }}
@@ -300,11 +302,23 @@ const FrequencyNode = memo(({ id, type, data, selected }: NodeProps<CustomNodeDa
               Settings
               <span className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-gray-900" />
             </span>
-          </span>
+          </span>}
         </div>
       </div>
 
       <div className="p-4 space-y-2">
+        {spec.inputs?.map((input, i) => (
+          // The row spans the node, so that its handle sits on the node's edge beside its name.
+          <div key={input.field} className="relative -mx-4 px-4 text-[11px] font-semibold text-gray-400">
+            <Handle type="target" position={Position.Left} id={`input${i + 1}`} className={targetHandleClass(wired(`input${i + 1}`))} style={{ top: '50%', transform: 'translateY(-50%)' }} />
+            Input {i + 1}: {input.label}
+          </div>
+        ))}
+        {resized && size && (
+          <p role="status" className="text-xs text-yellow-400">
+            Input 2 was resized from {resized[0]} x {resized[1]} to {size.w} x {size.h} to match Input 1.
+          </p>
+        )}
         {size && (
           <div className="flex items-center justify-between gap-2 text-[11px] text-gray-400 font-semibold tracking-tight">
             <span>Dimensions: {size.w} x {size.h}</span>
@@ -318,7 +332,7 @@ const FrequencyNode = memo(({ id, type, data, selected }: NodeProps<CustomNodeDa
           ? <SpectrumPicture src={src} size={size} maxWidth={`calc(2rem + ${(224 * size.w) / size.h}px)`} />
           : <img src={src} alt={spec.title} draggable={false} className="w-full rounded-lg border border-gray-700 shadow-md object-contain max-h-56" />)}
 
-        <p className="text-sm text-gray-300">{isSuccess || url ? summary : 'Connect Image Input and run'}</p>
+        <p className="text-sm text-gray-300">{isSuccess || url ? summary : spec.inputs ? 'Connect two pictures and run' : 'Connect Image Input and run'}</p>
         {stale && <p role="status" className="text-xs text-yellow-400">Settings changed: run again to update the picture.</p>}
       </div>
 

@@ -13,7 +13,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from server import utils_io
-from server.algos.frequency import common, filter_adapter, notch_adapter, spectrum_adapter
+from server.algos.frequency import combine_adapter, common, filter_adapter, notch_adapter, spectrum_adapter
+from server.algos.frequency.combine_adapter import combine_pixels
+from server.grading import structure_pct
+from server.workflow_runner import WorkflowError
 from server.algos.frequency.filter_adapter import filter_pixels
 from server.algos.frequency.notch_adapter import notch_pixels
 from server.algos.frequency.spectrum_adapter import spectrum_pixels
@@ -502,3 +505,128 @@ def test_a_locked_nodes_list_of_points_stays_the_answers(lab, queued_reference_r
 
     kept = next(n for n in saved["nodes"] if n["id"] == "it")
     assert kept["data"]["payload"]["params"] == {"points": [[8, 4]], "r": 2}
+
+
+# ---- C4: Fourier Combine ----
+
+
+def test_the_same_picture_on_both_inputs_comes_back_and_swapping_two_changes_the_result():
+    a = np.random.default_rng(5).integers(0, 256, (48, 65), np.uint8)
+    b = np.random.default_rng(6).integers(0, 256, (48, 65), np.uint8)
+
+    assert np.abs(combine_pixels(a, a).astype(int) - a).max() <= 1
+    assert not np.array_equal(combine_pixels(a, b), combine_pixels(b, a))
+
+
+def test_the_magnitude_is_the_first_inputs_and_the_phase_the_seconds():
+    y, x = np.mgrid[0:64, 0:64]
+
+    def stripes(amplitude, shift):
+        return np.rint(128 + amplitude * np.cos(2 * np.pi * 5 * x / 64 + shift)).astype(np.uint8)
+
+    combined = combine_pixels(stripes(40, 0), stripes(100, 2.0))
+
+    assert np.abs(combined.astype(int) - stripes(40, 2.0)).max() <= 2
+
+
+@pytest.mark.parametrize("other", [(20, 30), (96, 128), (10, 200)])
+def test_a_second_picture_of_another_size_is_resized_to_the_first_and_says_so(tmp_path, other):
+    first, second = tmp_path / "a.png", tmp_path / "b.png"
+    first.write_bytes(png(wave(64, 48, 3, 0)))
+    second.write_bytes(png(np.random.default_rng(2).integers(0, 256, other, np.uint8)))
+
+    json_path, out_path = combine_adapter.run(str(first), str(second), str(tmp_path))
+
+    with open(json_path, encoding="utf-8") as handle:
+        assert json.load(handle)["resized_from"] == [other[1], other[0]]
+    assert cv2.imread(out_path, cv2.IMREAD_UNCHANGED).shape == (48, 64)
+
+
+def test_each_order_of_two_pictures_has_its_own_result_file(tmp_path):
+    first, second = tmp_path / "a.png", tmp_path / "b.png"
+    first.write_bytes(png(wave(32, 32, 3, 0)))
+    second.write_bytes(png(wave(32, 32, 0, 7)))
+
+    one = combine_adapter.run(str(first), str(second), str(tmp_path))
+    other = combine_adapter.run(str(second), str(first), str(tmp_path))
+
+    assert one[1] != other[1]
+    with open(one[0], encoding="utf-8") as handle:
+        assert "resized_from" not in json.load(handle)
+
+
+def two_pictures(lab) -> list:  # noqa: F811
+    rng = np.random.default_rng(8)
+    return [
+        node(name, "image-input", url=asset(lab, png(rng.integers(0, 256, (48, 64), np.uint8))))
+        for name in ("a", "b")
+    ]
+
+
+def combined(lab, magnitude="a", phase="b", *, pictures) -> dict:  # noqa: F811
+    wires = [edge(phase, "it", "input2"), edge(magnitude, "it", "input1")]  # phase drawn first
+    return graph([*pictures, node("it", "fourier-combine")], wires)
+
+
+def test_the_server_reads_the_inputs_by_handle_and_matches_the_button(api):
+    pictures = two_pictures(api)
+    urls = [picture["data"]["payload"]["url"] for picture in pictures]
+
+    pressed = post_to(api, "learner", "combine", magnitude_path=urls[0], phase_path=urls[1])
+    assert pressed.status_code == 200, pressed.text
+    graded_on = run(api, combined(api, pictures=pictures))["it"]
+
+    assert np.array_equal(
+        cv2.imread(utils_io.resolve_image_path(pressed.json()["image_url"]), cv2.IMREAD_UNCHANGED),
+        cv2.imread(graded_on.image_path, cv2.IMREAD_UNCHANGED),
+    )
+
+
+def test_an_input_that_is_missing_or_not_a_picture_fails_with_a_thai_reason(api):
+    pictures = two_pictures(api)
+    half = graph([*pictures, node("it", "fourier-combine")], [edge("a", "it", "input1")])
+    numbers = graph(
+        [*pictures, node("s", "sift"), node("it", "fourier-combine")],
+        [edge("a", "s"), edge("a", "it", "input1"), edge("s", "it", "input2")],
+    )
+
+    with pytest.raises(WorkflowError, match="ครบ"):
+        run(api, half)
+    with pytest.raises(WorkflowError, match="ต้องเป็นภาพ"):
+        run(api, numbers)
+
+
+@pytest.mark.parametrize("field", ["magnitude_path", "phase_path"])
+def test_the_combine_route_hides_a_file_on_either_input(api, field):
+    seen, hidden = asset(api, png(wave(8, 8, 1, 0))), asset(api, png(wave(8, 8, 2, 0)), hidden=True)
+    body = {"magnitude_path": seen, "phase_path": seen, field: hidden}
+
+    assert post_to(api, "learner", "combine", **body).status_code == 404
+    assert post_to(api, "learner", "combine", magnitude_path=seen, phase_path=seen).status_code == 200
+
+
+def test_structure_tells_the_two_inputs_apart():
+    nodes = [node("a", "image-input"), node("f", "frequency-filter"), node("it", "fourier-combine")]
+    wires = [edge("a", "f"), edge("a", "it", "input1"), edge("f", "it", "input2")]
+    swapped = [edge("a", "f"), edge("a", "it", "input2"), edge("f", "it", "input1")]
+
+    assert structure_pct(graph(nodes, wires), graph(nodes, wires[::-1])) == 100
+    assert structure_pct(graph(nodes, wires), graph(nodes, swapped)) < 100
+
+
+@pytest.mark.parametrize("right", [True, False])
+def test_a_combined_picture_is_graded_and_swapped_inputs_do_not_pass(lab, queued_reference_runs, inline, right):  # noqa: F811
+    pictures = two_pictures(lab)
+    body = set_answer(lab, combined(lab, pictures=pictures))
+    weighted = [{**c, "weight": 100 if c["kind"] == "image" else 0} for c in body["criteria"]]
+    setup(lab, queued_reference_runs, answer=combined(lab, pictures=pictures), criteria=weighted,
+          states={"a": "locked", "b": "locked"})
+    order = ("a", "b") if right else ("b", "a")
+
+    result = graded(
+        lab, [node("mine", "fourier-combine")],
+        [edge(order[0], "mine", "input1"), edge(order[1], "mine", "input2")],
+    )
+
+    assert result["status"] == "done", result
+    assert (result["score"] == result["max_score"]) is right, json.dumps(result, ensure_ascii=False)
