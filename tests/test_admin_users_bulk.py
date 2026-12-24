@@ -6,7 +6,7 @@ import os
 os.environ["AUTO_CREATE_TABLES"] = "false"
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
 from server.auth import utc_now
@@ -219,3 +219,62 @@ def test_only_an_admin_may_use_it(env):
         for dry_run in (False, True):
             assert client.post(URL, json={**order, "dry_run": dry_run}).status_code == 403
     assert state(engine) == before and logs(engine) == []
+
+
+def ban(engine, user_id, until):
+    with Session(engine) as db:
+        user = db.get(User, user_id)
+        user.status, user.banned_until = "banned", until
+        db.commit()
+
+
+def test_a_passed_ban_is_ended_once_when_the_list_is_loaded(env):
+    client, engine, ids = env
+    ban(engine, ids["ann"], utc_now() - timedelta(minutes=1))
+    ban(engine, ids["bob"], utc_now() + timedelta(hours=1))
+    ban(engine, ids["other"], None)
+
+    listed = {user["id"]: (user["status"], user["banned_until"] is None) for user in client.get("/api/admin/users").json()}
+
+    assert listed[ids["ann"]] == ("active", True)
+    assert (listed[ids["bob"]], listed[ids["other"]]) == (("banned", False), ("banned", True))
+    now = state(engine)
+    assert now[ids["ann"]][1:3] == ("active", None)
+    assert [now[ids[name]][1] for name in ("bob", "other")] == ["banned", "banned"]
+    assert logs(engine) == [("ban.expire", ids["ann"], {}, ids["ann"])]  # nobody else is named as lifting it
+
+    writes = []
+
+    def capture(conn, cursor, statement, *args):
+        if statement.split(None, 1)[0].upper() in {"INSERT", "UPDATE", "DELETE"}:
+            writes.append(statement)
+
+    event.listen(engine, "before_cursor_execute", capture)
+    client.get("/api/admin/users")
+    event.remove(engine, "before_cursor_execute", capture)
+    assert writes == [] and len(logs(engine)) == 1
+
+
+def test_lifting_skips_someone_whose_ban_has_passed_even_in_a_dry_run(env):
+    client, engine, ids = env
+    ban(engine, ids["ann"], utc_now() - timedelta(minutes=1))
+    order = {"user_ids": [ids["ann"]], "status": "active"}
+
+    preview = client.post(URL, json={**order, "dry_run": True})
+
+    assert reasons(preview) == {ids["ann"]: "ไม่ได้ถูกแบนอยู่"}
+    # ending an old ban is not part of the order, so the dry_run rollback does not undo it
+    assert state(engine)[ids["ann"]][1:3] == ("active", None)
+    assert reasons(client.post(URL, json=order)) == {ids["ann"]: "ไม่ได้ถูกแบนอยู่"}
+    assert [action for action, *_ in logs(engine)] == ["ban.expire"]
+
+
+def test_a_passed_ban_the_sweep_could_not_take_is_still_not_lifted(env, monkeypatch):
+    client, engine, ids = env
+    # as on PostgreSQL when another request holds the row and the sweep skips it
+    monkeypatch.setattr(admin_router, "end_passed_bans", lambda db, request: None)
+    ban(engine, ids["ann"], utc_now() - timedelta(minutes=1))
+
+    lifted = client.post(URL, json={"user_ids": [ids["ann"]], "status": "active"})
+
+    assert reasons(lifted) == {ids["ann"]: "ไม่ได้ถูกแบนอยู่"} and logs(engine) == []

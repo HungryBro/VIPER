@@ -430,6 +430,31 @@ def run():
         check("B5 admin dashboard active users excludes system (2)", "2" in stat and "3" not in stat, stat.replace("\n", " "))
         ctx.close()
 
+        # ---- แบนที่เลยเวลาแล้ว: ข้อมูลที่โหลดมายังบอก banned แต่หน้าเว็บไม่นับว่าแบน ----
+        api = Api()
+        banned = lambda i, name, until: {**USERS[2], "id": i, "display_name": name, "email": f"{name}@example.com",
+                                         "status": "banned", "banned_until": until}
+        ago = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
+        soon = (datetime.now(timezone.utc) + timedelta(seconds=8)).isoformat()
+        api.users = [USERS[0], banned(5, "passed", ago), banned(6, "soon", soon), banned(7, "forever", None)]
+        ctx, page, _ = new_page(browser, api)
+        page.goto(f"{BASE}/users")
+        status = lambda i: page.locator(f"tr[data-user-id='{i}'] .badge", has_text="ถูกแบน").count() == 1
+        page.locator("tr[data-user-id='7']").wait_for()
+        check("an ended ban is not shown as banned, a running and an endless one are",
+              [status(i) for i in (5, 6, 7)] == [False, True, True], str([status(i) for i in (5, 6, 7)]))
+        page.locator("tr[data-user-id='6']").get_by_text("เปิดใช้งาน").wait_for(timeout=15_000)
+        check("a page left open drops 'banned' when the ban ends, without loading again",
+              [status(i) for i in (6, 7)] == [False, True]
+              and len([c for c in api.calls if c[0] == "GET" and c[1] == "/api/admin/users"]) <= 2)
+        api.users = [USERS[0], banned(5, "passed", ago), banned(7, "forever", None)]
+        page.goto(f"{BASE}/")
+        stat = page.get_by_text("ผู้ใช้ที่เปิดใช้งาน").locator("..")
+        stat.filter(has_text="2").wait_for()
+        check("admin dashboard counts someone whose ban has ended as active", "3" not in stat.inner_text(),
+              stat.inner_text().replace("\n", " "))
+        ctx.close()
+
         # ---- B3: กลุ่มของผู้ใช้ ----
         api = Api()
         ctx, page, _ = new_page(browser, api)

@@ -31,6 +31,7 @@ import { isAdmin, roleLabel } from '../permissions';
 import { useToast } from '../toast';
 import { Badge, Button, Empty, Modal, cx, time } from '../ui';
 import { useStackedTable } from '../useStackedTable';
+import { isBanned, useBanExpiry } from '../bans';
 
 // banMs: ระยะแบน คำนวณ banned_until ตอนกดยืนยัน ไม่ใช่ตอนเปิด modal (เปิดค้างไว้นานแล้วระยะจะไม่สั้นลง)
 type Confirm = { title: string; message: string; update: AdminUserUpdate; done: string; user: AdminUser; banMs?: number };
@@ -604,6 +605,7 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [order, setOrder] = useState<BulkOrder | null>(null);
   const [doomedIds, setDoomedIds] = useState<number[] | null>(null);
+  useBanExpiry(users);
 
   const fetchAll = useCallback(async () => {
     const [nextUsers, nextGroups] = await Promise.all([listAdminUsers(), listAdminGroups()]);
@@ -773,7 +775,7 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
                 // locked: แก้บัญชีนี้ไม่ได้ (ตัวเอง หรือบัญชีระบบ)
                 const locked = isSelf || system;
                 const busy = account.id === updatingId;
-                const banned = account.status === 'banned';
+                const banned = isBanned(account);
                 return (
                   <tr key={account.id} data-user-id={account.id}>
                     <td>

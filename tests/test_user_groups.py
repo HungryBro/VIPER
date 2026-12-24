@@ -338,7 +338,9 @@ def test_changes_leave_the_audit_key_share_free_and_only_deletion_takes_the_full
 
     for order in ({"can_teach": True}, {"role": "admin"}, {"status": "banned", "banned_until": until},
                   {"status": "active"}, {"group_id": a}, {"group_id": None}):
-        assert user_locks(lambda: client.post(BULK, json={"user_ids": everyone, **order})) == ["FOR NO KEY UPDATE"], order
+        # first the sweep of passed bans (it never waits), then the accounts of the order
+        assert user_locks(lambda: client.post(BULK, json={"user_ids": everyone, **order})) == [
+            "FOR NO KEY UPDATE SKIP LOCKED", "FOR NO KEY UPDATE"], order
     assert move(client, everyone, a).status_code == 200
     assert user_locks(lambda: client.delete(f"{GROUPS}/{a}")) == ["FOR NO KEY UPDATE"]
 

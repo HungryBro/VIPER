@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from .. import grading_runner, platform_settings, reference_runner, trash, user_delete
-from ..auth import require_admin, utc_now
+from ..auth import end_passed_bans, require_admin, user_is_banned, utc_now
 from ..config import settings
 from ..database import get_db
 from ..models import AuditLog, PlatformSetting, Template, User, UserGroup
@@ -172,9 +172,11 @@ def update_platform_settings(
 
 @router.get("/users", response_model=list[AdminUserPublic])
 def list_users(
+    request: Request,
     _: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
+    end_passed_bans(db, request)  # or the list says "banned" until that person next opens the site
     return db.scalars(select(User).order_by(User.created_at.desc(), User.id.desc())).all()
 
 
@@ -361,7 +363,8 @@ def _bulk_skip(target: User, admin: User, order: AdminUserBulk) -> str | None:
     if order.role is not None and target.role == order.role:
         return "เป็นผู้ดูแลอยู่แล้ว" if order.role == "admin" else "เป็นผู้ใช้อยู่แล้ว"
     # A new ban on a banned account is allowed: it changes the end time.
-    if order.status == "active" and target.status == "active" and target.banned_until is None:
+    # A passed ban can still be stored as "banned" if another request held its row a moment ago.
+    if order.status == "active" and not user_is_banned(target) and (target.status == "banned" or target.banned_until is None):
         return "ไม่ได้ถูกแบนอยู่"
     return None
 
@@ -392,6 +395,8 @@ def update_users_access(
     """One order for several accounts, in one transaction (B1)."""
     if payload.status == "banned":
         _ban_end(payload.banned_until)  # a bad order is a 422 even if everyone would be skipped
+    # Commits on its own, before the locks below: a dry_run rolls back the order, not this.
+    end_passed_bans(db, request)
     moving = "group_id" in payload.model_fields_set
     if moving and payload.group_id is not None:
         # The group before the users, as delete_group does, so the two cannot deadlock.
