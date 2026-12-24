@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from ..algos.frequency import filter_adapter, spectrum_adapter
+from ..algos.frequency import filter_adapter, notch_adapter, spectrum_adapter
 from ..database import get_db
 from ..processing import failures_as, public_url, record_result, require_file
 from ..utils_io import OUT, read_json, static_url
@@ -27,6 +27,12 @@ class FilterReq(BaseModel):
     d0: Any = 30
     d1: Any = 60
     order: Any = 2
+
+
+class NotchReq(BaseModel):
+    image_path: str
+    points: Any = []  # [[u, v], ...]
+    r: Any = 3
 
 
 def _answer(db: Session, node_type: str, tool: str, make: Callable[[], Tuple[str, str]]) -> dict:
@@ -70,3 +76,10 @@ def frequency_filter(req: FilterReq, db: Session = Depends(get_db)):
     img_path = require_file(req.image_path, "ไม่พบไฟล์ภาพ")
     return _answer(db, "frequency_filter", "FrequencyFilter",
                    lambda: filter_adapter.run(img_path, OUT, **req.model_dump(exclude={"image_path"})))
+
+
+@router.post("/notch")
+def notch_filter(req: NotchReq, db: Session = Depends(get_db)):
+    img_path = require_file(req.image_path, "ไม่พบไฟล์ภาพ")
+    return _answer(db, "notch_filter", "NotchFilter",
+                   lambda: notch_adapter.run(img_path, OUT, **req.model_dump(exclude={"image_path"})))

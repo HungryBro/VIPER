@@ -19,13 +19,51 @@ const FIELD = 'nodrag w-full bg-gray-900 rounded border border-gray-700 p-2 text
 const typed = (value: unknown) =>
   typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)) ? Number(value) : value;
 
+const points = (value: unknown) => (Array.isArray(value) ? value : []) as unknown[][];
+
 function shown(setting: FrequencySetting, value: unknown): string {
   if (setting.kind === 'select') return setting.options.find(([v]) => v === value)?.[1] ?? String(value);
+  if (setting.kind === 'points') return points(value).map(([u, v]) => `(${u}, ${v})`).join(' ') || 'none';
   return String(value);
+}
+
+/** The value as it is stored and sent. */
+function stored(setting: FrequencySetting | undefined, value: unknown): unknown {
+  if (setting?.kind === 'number') return typed(value);
+  if (setting?.kind === 'points') return points(value).map((point) => point.map(typed));
+  return value;
+}
+
+/** Rows of u and v. Every change makes a new list: undo keeps references to the old one. */
+function PointList({ label, max, value, onChange }: { label: string; max: number; value: unknown; onChange: (value: unknown) => void }) {
+  const list = points(value);
+  return (
+    <fieldset>
+      <legend className="mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">{label}</legend>
+      <div className="nowheel max-h-44 space-y-1 overflow-y-auto">
+        {list.map((point, row) => (
+          <div key={row} className="flex items-center gap-1">
+            {[0, 1].map((axis) => (
+              <input
+                key={axis} type="number" step="any" className={FIELD} aria-label={`${'uv'[axis]} of point ${row + 1}`}
+                placeholder={'uv'[axis]} value={String(point[axis] ?? '')} onKeyDown={(e) => e.stopPropagation()}
+                onChange={(e) => onChange(list.map((p, i) => (i === row ? p.map((old, a) => (a === axis ? e.target.value : old)) : p)))}
+              />
+            ))}
+            <button type="button" aria-label={`Remove point ${row + 1}`} onClick={() => onChange(list.filter((_, i) => i !== row))} className="rounded px-2 py-2 text-gray-400 hover:text-red-400">✕</button>
+          </div>
+        ))}
+      </div>
+      <button type="button" disabled={list.length >= max} onClick={() => onChange([...list, ['', '']])} className="mt-1 rounded border border-gray-700 px-2 py-1 text-lime-400 hover:border-lime-500 disabled:opacity-50">
+        + Add point
+      </button>
+    </fieldset>
+  );
 }
 
 /** The control of one setting in the node's dialog. */
 function Field({ setting, value, onChange }: { setting: FrequencySetting; value: unknown; onChange: (value: unknown) => void }) {
+  if (setting.kind === 'points') return <PointList label={setting.label} max={setting.max} value={value} onChange={onChange} />;
   const title = <span className="block mb-1 font-bold text-gray-400 uppercase text-[11px] tracking-wider">{setting.label}</span>;
   return (
     <label className="block">
@@ -211,7 +249,7 @@ const FrequencyNode = memo(({ id, type, data, selected }: NodeProps<CustomNodeDa
 
   const onSave = () => {
     const saved = Object.fromEntries(
-      Object.entries(form).map(([key, value]) => [key, spec.settings.find((s) => s.key === key)?.kind === 'number' ? typed(value) : value]),
+      Object.entries(form).map(([key, value]) => [key, stored(spec.settings.find((s) => s.key === key), value)]),
     );
     rf.setNodes((nds) =>
       nds.map((n) =>

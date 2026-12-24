@@ -2140,5 +2140,41 @@ with sync_playwright() as p:
     kept = saved_params(pg)
     ok("C2 ค่าถูกเก็บในเฉลย", kept == band, str(kept))
     ok("C2 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
+
+    # C3: Notch Filter รายการจุด
+    pg, errs, notch, posted = frequency_lab("notch-filter", "Notch Filter", "notch")
+    open_settings(pg, notch, "Notch Filter")
+    add = notch.get_by_role("button", name="+ Add point")
+    add.click(); add.click(); add.click()
+    for row, (u, v) in enumerate((("40", "-25"), ("1", "1"), ("-10", "5")), start=1):
+        for axis, value in (("u", u), ("v", v)):
+            field = notch.get_by_label(f"{axis} of point {row}")
+            field.click(); pg.keyboard.type(value)  # พิมพ์ทีละตัว: เครื่องหมายลบต้องไม่หาย
+    ok("C3 พิมพ์เลขติดลบได้", [notch.get_by_label(f"v of point 1").input_value(), notch.get_by_label("u of point 3").input_value()] == ["-25", "-10"])
+    notch.get_by_role("button", name="Remove point 2").click()
+    ok("C3 ลบจุดกลางรายการได้ จุดอื่นคงค่า", notch.get_by_label("u of point 2").input_value() == "-10" and notch.get_by_label("u of point 3").count() == 0)
+    save_settings(pg, notch)
+    press_run(pg, notch)
+    ok("C3 โหนดแสดงรายการจุด", "(40, -25) (-10, 5)" in notch.inner_text(), notch.inner_text())
+    wanted = {"points": [[40, -25], [-10, 5]], "r": 3}
+    ok("C3 ส่งจุดเป็นตัวเลข", without_image(posted) == [wanted], str(posted))
+    notch.get_by_text("Notch Filter", exact=True).click(); pg.keyboard.press("Backspace"); pg.wait_for_timeout(600)
+    gone = notch.count()
+    pg.keyboard.press("Control+z"); pg.wait_for_timeout(800)
+    back = notch.count()
+    press_run(pg, notch)
+    ok("C3 ลบโหนดแล้ว undo ได้รายการจุดคืน", (gone, back) == (0, 1) and without_image(posted)[-1:] == [wanted], f"{gone} {back} {posted[-1:]}")
+    kept = saved_params(pg)
+    ok("C3 รายการจุดถูกเก็บในเฉลย", kept == wanted, str(kept))
+    # เปิดเฉลยที่เก็บไว้อีกครั้ง: รายการจุดกลับมาครบ
+    saved = pg.evaluate("window.__savedAnswer")
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    pg.evaluate("(wf) => { sessionStorage.setItem('answerWf', JSON.stringify(wf)); }", saved)
+    pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first.click(); pg.wait_for_timeout(1500)
+    notch = pg.locator('.react-flow__node[data-id="f"]')
+    open_settings(pg, notch, "Notch Filter")
+    again = [notch.get_by_label(f"{axis} of point {row}").input_value() for row in (1, 2) for axis in "uv"]
+    ok("C3 เปิดเฉลยใหม่แล้วจุดยังอยู่", again == ["40", "-25", "-10", "5"], str(again))
+    ok("C3 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
     b.close()
 print(f"{sum(res)}/{len(res)}")

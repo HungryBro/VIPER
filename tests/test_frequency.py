@@ -13,15 +13,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from server import utils_io
-from server.algos.frequency import common, filter_adapter, spectrum_adapter
+from server.algos.frequency import common, filter_adapter, notch_adapter, spectrum_adapter
 from server.algos.frequency.filter_adapter import filter_pixels
+from server.algos.frequency.notch_adapter import notch_pixels
 from server.algos.frequency.spectrum_adapter import spectrum_pixels
 from server.models import AuditLog
 from server.routers import frequency as route
 from server.schemas import NODE_RESULT_KIND
 from test_lesson_assets import env  # noqa: F401  (a fixture)
 from test_reference_runner import set_answer
-from test_submissions import graded, inline, setup  # noqa: F401  (inline is a fixture)
+from test_submissions import graded, inline, save_draft, setup  # noqa: F401  (inline is a fixture)
 from test_workflow_runner import asset, edge, graph, lab, node, run  # noqa: F401  (lab is a fixture)
 
 SPECTRUM_URL = "/api/frequency/spectrum"
@@ -350,6 +351,92 @@ def test_the_filter_route_refuses_in_thai_never_500(api):
     assert post_to(api, "learner", "filter", image_path=asset(api, png(wave(8, 8, 1, 0)), hidden=True)).status_code == 404
 
 
+# ---- C3: Notch Filter ----
+
+
+def psnr(a, b) -> float:
+    return cv2.PSNR(a.astype(np.uint8), b.astype(np.uint8))
+
+
+def test_notching_a_wave_raises_psnr_by_10_db_or_more():
+    y, x = np.mgrid[0:128, 0:160]
+    clean = np.full((128, 160), 90.0) + 60 * ((x - 70) ** 2 + (y - 60) ** 2 < 900) + x / 4
+    clean = np.rint(clean).astype(np.uint8)
+    noisy = np.rint(clean + 30 * np.sin(2 * np.pi * (40 * x / 160 + 25 * y / 128))).astype(np.uint8)
+
+    cleaned = notch_pixels(noisy, [[40, 25]], 3)
+
+    assert cleaned.shape == clean.shape and cleaned.dtype == np.uint8
+    assert psnr(cleaned, clean) - psnr(noisy, clean) >= 10
+
+
+@pytest.mark.parametrize("width, height", [(64, 48), (65, 39)])
+def test_a_point_its_mirror_and_a_repeat_are_notched_once(width, height):
+    picture = np.random.default_rng(1).integers(60, 196, (height, width), np.uint8)
+
+    once = notch_pixels(picture, [[5, -3]], 4)
+
+    assert not np.array_equal(once, picture)
+    for points in ([[-5, 3]], [[5, -3], [-5, 3]], [[5, -3], [5, -3]]):
+        assert np.array_equal(notch_pixels(picture, points, 4), once), points
+
+
+def test_several_points_each_remove_their_own_wave():
+    y, x = np.mgrid[0:64, 0:64]
+    waves = 128 + 40 * np.sin(2 * np.pi * 10 * x / 64) + 40 * np.sin(2 * np.pi * 12 * y / 64)
+    picture = np.rint(waves).astype(np.uint8)
+
+    one = notch_pixels(picture, [[10, 0]], 1.5)
+    both = notch_pixels(picture, [[10, 0], [0, 12]], 1.5)
+
+    assert one.std() > 20 and np.abs(both.astype(int) - 128).max() <= 2
+
+
+def test_a_notch_at_the_edge_wraps_to_the_other_side():
+    """u = -32 and u = 32 are one frequency on a picture 64 wide."""
+    y, x = np.mgrid[0:64, 0:64]
+    picture = (128 + 50 * (-1) ** x).astype(np.uint8)
+
+    assert np.abs(notch_pixels(picture, [[32, 0]], 1).astype(int) - 128).max() <= 1
+    assert np.array_equal(notch_pixels(picture, [[32, 0]], 1), notch_pixels(picture, [[-32, 0]], 1))
+
+
+@pytest.mark.parametrize("params, word", [
+    ({}, "อย่างน้อย 1 จุด"), ({"points": []}, "อย่างน้อย 1 จุด"), ({"points": "40,25"}, "อย่างน้อย 1 จุด"),
+    ({"points": None}, "อย่างน้อย 1 จุด"), ({"points": [[1, 1]] * 21}, "ไม่เกิน 20"),
+    ({"points": [[1]]}, "จุดที่ 1 ต้องมี"), ({"points": [[1, 1], 5]}, "จุดที่ 2 ต้องมี"),
+    ({"points": [["", 3]]}, "ตัวเลข"), ({"points": [[1, float("nan")]]}, "ตัวเลข"), ({"points": [[float("inf"), 1]]}, "ตัวเลข"),
+    ({"points": [[0, 0]]}, "ความสว่างเฉลี่ย"), ({"points": [[9, 0]]}, "นอกสเปกตรัม"), ({"points": [[0, -7]]}, "นอกสเปกตรัม"),
+    ({"points": [[2, 0]], "r": 0}, "รัศมี"), ({"points": [[2, 0]], "r": -1}, "รัศมี"),
+    ({"points": [[2, 0]], "r": float("inf")}, "รัศมี"), ({"points": [[2, 0]], "r": ""}, "รัศมี"),
+])
+def test_points_and_radius_that_cannot_work_are_refused_in_thai(tmp_path, params, word):
+    path = tmp_path / "in.png"
+    path.write_bytes(png(wave(16, 12, 2, 0)))
+
+    with pytest.raises(ValueError, match=word):
+        notch_adapter.run(str(path), str(tmp_path), **params)
+
+
+@pytest.mark.parametrize("r", [1e-320, 1e308])
+def test_an_extreme_radius_gives_no_warning(r):
+    pixels = notch_pixels(wave(16, 16, 2, 0), [[2, 0]], r)
+
+    assert pixels.shape == (16, 16) and (np.ptp(pixels) == 0)
+
+
+def test_the_notch_route_refuses_in_thai_never_500(api):
+    url = asset(api, png(wave(16, 16, 2, 0)))
+
+    assert post_to(api, "learner", "notch", image_path=url, points=[[2, 0]]).status_code == 200
+    empty = post_to(api, "learner", "notch", image_path=url)
+    assert (empty.status_code, empty.json()["detail"]) == (400, "ใส่จุดที่ต้องการลบอย่างน้อย 1 จุด")
+    outside = post_to(api, "learner", "notch", image_path=url, points=[[99, 0]])
+    assert outside.status_code == 400 and "นอกสเปกตรัม" in outside.json()["detail"]
+    hidden = asset(api, png(wave(8, 8, 1, 0)), hidden=True)
+    assert post_to(api, "learner", "notch", image_path=hidden, points=[[2, 0]]).status_code == 404
+
+
 # ---- every node of one picture: the run button, the server and the grade ----
 
 
@@ -360,6 +447,7 @@ def post_to(api, who, endpoint, **body):
 # node type: (route, the answer's settings, settings that give another picture)
 ONE_PICTURE = {
     "frequency-filter": ("filter", {"mode": "low", "shape": "gaussian", "d0": 12}, {"mode": "low", "shape": "gaussian", "d0": 4}),
+    "notch-filter": ("notch", {"points": [[8, 4]], "r": 2}, {"points": [[20, 10]], "r": 2}),
 }
 
 
@@ -404,3 +492,13 @@ def test_every_node_is_graded_by_its_picture(lab, queued_reference_runs, inline,
 
     assert result["status"] == "done", result
     assert (result["score"] == result["max_score"]) is right, json.dumps(result, ensure_ascii=False)
+
+
+def test_a_locked_nodes_list_of_points_stays_the_answers(lab, queued_reference_runs):  # noqa: F811
+    answer = one_node_answer(lab, "notch-filter", {"points": [[8, 4]], "r": 2})
+    setup(lab, queued_reference_runs, answer=answer, states={"img": "locked", "it": "locked"})
+
+    saved = save_draft(lab, [node("it", "notch-filter", params={"points": [[1, 1], [2, 2]], "r": 9})])
+
+    kept = next(n for n in saved["nodes"] if n["id"] == "it")
+    assert kept["data"]["payload"]["params"] == {"points": [[8, 4]], "r": 2}

@@ -10,6 +10,8 @@ export type FrequencySetting = {
   /** options: [value sent to the server, name shown] */
   | { kind: 'select'; options: readonly (readonly [string, string])[] }
   | { kind: 'number' }
+  /** A list of [u, v] places on the spectrum, added and removed one by one. */
+  | { kind: 'points'; max: number }
 );
 
 export type FrequencyNodeSpec = {
@@ -37,6 +39,14 @@ export const FREQUENCY_NODES: Record<string, FrequencyNodeSpec> = {
       { key: 'd0', label: 'D0 (pixels)', kind: 'number' },
       { key: 'd1', label: 'D1 (pixels)', kind: 'number', when: ['mode', 'band'] },
       { key: 'order', label: 'Order', kind: 'number', when: ['shape', 'butterworth'] },
+    ],
+  },
+  'notch-filter': {
+    title: 'Notch Filter',
+    endpoint: 'notch',
+    settings: [
+      { key: 'points', label: 'Points (u, v)', kind: 'points', max: 20 },
+      { key: 'r', label: 'Radius r (pixels)', kind: 'number' },
     ],
   },
 };

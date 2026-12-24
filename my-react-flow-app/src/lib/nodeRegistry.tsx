@@ -81,6 +81,7 @@ const IMPLEMENTATIONS: Record<NodeType, NodeImpl> = {
 
   'fourier-spectrum': { component: FrequencyNode, run: runFrequency },
   'frequency-filter': { component: FrequencyNode, run: runFrequency },
+  'notch-filter': { component: FrequencyNode, run: runFrequency },
 
   sift: { component: SiftNode, run: runFeature },
   surf: { component: SurfNode, run: runFeature },

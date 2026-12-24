@@ -97,6 +97,7 @@ export const NODE_CATALOG = [
   // Among themselves "run all" follows the number, not the wires: a combined picture can be
   // filtered, and a filtered one notched, but not the other way round.
   { type: 'frequency-filter', label: 'Frequency Filter', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 19 },
+  { type: 'notch-filter', label: 'Notch Filter', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 21 },
   { type: 'fourier-spectrum', label: 'Fourier Spectrum', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 22 },
 
   // --- Feature Extraction ---
