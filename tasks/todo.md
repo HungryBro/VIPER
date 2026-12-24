@@ -67,12 +67,15 @@
 - [x] ใช้ภาพเดียวกันทั้งสองช่องได้ภาพเดิม · สลับช่องแล้วผลต่างกัน · ภาพคนละขนาดถูกปรับพร้อมหมายเหตุ
 - ขึ้นกับ: C1
 
-### [ ] C5 Gaussian Convolution (S)
-- [ ] ให้ผลเท่า Frequency Filter แบบ Gaussian ที่ D0 = N/(2πσ) (PSNR ≥ 50 dB ต้นแบบได้ 79–84)
+### [x] C5 Gaussian Convolution (S)
+- [x] ให้ผลเท่า Frequency Filter แบบ Gaussian ที่ D0 = N/(2πσ) (PSNR ≥ 50 dB ต้นแบบได้ 79–84)
 - ขึ้นกับ: C2
 
 ### จุดตรวจ 3: หลัง C4–C5
 - [ ] CHECK PASS · ui_checks phase3 ผ่าน · เพิ่มโหนดใหม่ใน README
+- ยังไม่ได้ตรวจ: ลองโหนด C2–C5 กับ backend จริงที่ :8000 (UI checks ใช้ API จำลอง)
+- ข้อตัดสินใจ: เกณฑ์โครงสร้างแยกช่อง input ของ Fourier Combine (แก้ `server/grading.py`) แต่ถ้าต้นทางสองช่องเป็นโหนดชนิดเดียวกัน โครงสร้างแยกการสลับไม่ได้ ต้องใช้เกณฑ์ภาพ
+- ข้อจำกัด: run all เรียงตามเลข order ไม่ตามเส้น (Combine → Filter → Notch ได้ · ย้อนลำดับนี้ไม่ได้)
 
 ## ระยะ D: คอร์ส Frequency Domain (4 บท)
 

@@ -5,7 +5,9 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from ..algos.frequency import combine_adapter, filter_adapter, notch_adapter, spectrum_adapter
+from ..algos.frequency import (
+    combine_adapter, convolution_adapter, filter_adapter, notch_adapter, spectrum_adapter,
+)
 from ..database import get_db
 from ..processing import failures_as, public_url, record_result, require_file
 from ..utils_io import OUT, read_json, static_url
@@ -38,6 +40,11 @@ class NotchReq(BaseModel):
 class CombineReq(BaseModel):
     magnitude_path: str
     phase_path: str
+
+
+class ConvolveReq(BaseModel):
+    image_path: str
+    sigma: Any = 2
 
 
 def _answer(db: Session, node_type: str, tool: str, make: Callable[[], Tuple[str, str]]) -> dict:
@@ -97,3 +104,10 @@ def fourier_combine(req: CombineReq, db: Session = Depends(get_db)):
     phase = require_file(req.phase_path, "ไม่พบไฟล์ภาพของช่อง phase")
     return _answer(db, "fourier_combine", "FourierCombine",
                    lambda: combine_adapter.run(magnitude, phase, OUT))
+
+
+@router.post("/convolve")
+def gaussian_convolution(req: ConvolveReq, db: Session = Depends(get_db)):
+    img_path = require_file(req.image_path, "ไม่พบไฟล์ภาพ")
+    return _answer(db, "gaussian_convolution", "GaussianConvolution",
+                   lambda: convolution_adapter.run(img_path, OUT, **req.model_dump(exclude={"image_path"})))

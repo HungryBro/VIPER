@@ -57,6 +57,11 @@ export const FREQUENCY_NODES: Record<string, FrequencyNodeSpec> = {
     inputs: [{ field: 'magnitude_path', label: 'Magnitude' }, { field: 'phase_path', label: 'Phase' }],
     settings: [],
   },
+  'gaussian-convolution': {
+    title: 'Gaussian Convolution',
+    endpoint: 'convolve',
+    settings: [{ key: 'sigma', label: 'Sigma (pixels)', kind: 'number' }],
+  },
 };
 
 /** The settings that count with these values. */

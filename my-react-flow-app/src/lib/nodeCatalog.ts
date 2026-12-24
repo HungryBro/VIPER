@@ -99,6 +99,7 @@ export const NODE_CATALOG = [
   { type: 'frequency-filter', label: 'Frequency Filter', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 21.2 },
   { type: 'notch-filter', label: 'Notch Filter', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 21.3 },
   { type: 'fourier-combine', label: 'Fourier Combine', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 21.1 },
+  { type: 'gaussian-convolution', label: 'Gaussian Convolution', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 21 },
   { type: 'fourier-spectrum', label: 'Fourier Spectrum', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 22 },
 
   // --- Feature Extraction ---

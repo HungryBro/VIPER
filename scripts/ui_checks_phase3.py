@@ -2196,5 +2196,47 @@ with sync_playwright() as p:
     ok("C4 ส่งภาพตามช่อง ไม่ใช่ลำดับเส้น", posted == [{"magnitude_path": "/static/uploads/a.png", "phase_path": "/static/uploads/b.png"}], str(posted))
     ok("C4 โหนดบอกว่าภาพที่สองถูกปรับขนาด", "Input 2 was resized from 100 x 50 to 200 x 100" in combine.inner_text(), combine.inner_text())
     ok("C4 no errors", not [e for e in errs if "Failed to load resource" not in e and "Requires 2 inputs" not in e], str(errs[:3]))
+
+    # C5: Gaussian Convolution
+    pg, errs, conv, posted = frequency_lab("gaussian-convolution", "Gaussian Convolution", "convolve")
+    pg.get_by_role("button", name="Open all").click(); pg.wait_for_timeout(200)
+    ok("C5 คลังมีโหนด Gaussian Convolution", pg.locator('[aria-label="เพิ่ม Gaussian Convolution ลง canvas"]').count() == 1)
+    press_run(pg, conv)
+    open_settings(pg, conv, "Gaussian Convolution")
+    control(conv, "Sigma (pixels)").fill("4.5")
+    save_settings(pg, conv)
+    press_run(pg, conv)
+    ok("C5 ส่งค่าเริ่มต้นแล้วค่าที่ตั้ง", without_image(posted) == [{"sigma": 2}, {"sigma": 4.5}], str(posted))
+    kept = saved_params(pg)
+    ok("C5 ค่า sigma ถูกเก็บในเฉลย", kept == {"sigma": 4.5}, str(kept))
+    ok("C5 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
+
+    # run all ของลูกโซ่ Combine -> Filter -> Notch (โหนดในเฉลยเรียงสลับกับลำดับที่ต้องรัน)
+    pg, errs = page_for(user("user", True))
+    ran = []
+    def answer_for(route, request):
+        endpoint = request.url.rsplit("/", 1)[-1]
+        ran.append((endpoint, {k: v.rsplit("/", 1)[-1] for k, v in request.post_data_json.items() if k.endswith("_path")}))
+        route.fulfill(json={"tool": endpoint, "image_url": f"/static/{endpoint}.png", "width": 200, "height": 100, "json_url": "/static/out.json", "json_path": "out.json"})
+    pg.route("**/static/**", lambda r, q: r.fulfill(body=spectrum_png, content_type="image/png"))
+    pg.route("**/api/frequency/*", answer_for)
+    def chain_node(nid, kind, x, payload):
+        return {"id": nid, "type": kind, "position": {"x": x, "y": 0}, "data": {"label": kind, "payload": payload}}
+    chain = {"version": 1, "nodes": [
+        chain_node("n", "notch-filter", 900, {"params": {"points": [[5, 0]], "r": 2}}),
+        chain_node("f", "frequency-filter", 600, {}),
+        chain_node("c", "fourier-combine", 300, {}),
+        chain_node("i", "image-input", 0, {"name": "in.png", "url": "/static/uploads/in.png", "path": "/static/uploads/in.png", "width": 200, "height": 100}),
+    ], "edges": [
+        {"id": "fn", "source": "f", "target": "n"}, {"id": "cf", "source": "c", "target": "f"},
+        {"id": "i1", "source": "i", "sourceHandle": "img", "target": "c", "targetHandle": "input1"},
+        {"id": "i2", "source": "i", "sourceHandle": "img", "target": "c", "targetHandle": "input2"},
+    ]}
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    pg.evaluate("(wf) => { sessionStorage.setItem('answerWf', JSON.stringify(wf)); }", chain)
+    pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first.click(); pg.wait_for_timeout(1500)
+    pg.get_by_role("button", name="Start", exact=True).click(); pg.wait_for_timeout(3500)
+    ok("C run all รัน Combine -> Filter -> Notch ตามลำดับ แต่ละโหนดรับภาพของโหนดก่อนหน้า", ran == [("combine", {"magnitude_path": "in.png", "phase_path": "in.png"}), ("filter", {"image_path": "combine.png"}), ("notch", {"image_path": "filter.png"})], str(ran))
+    ok("C run all no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
     b.close()
 print(f"{sum(res)}/{len(res)}")

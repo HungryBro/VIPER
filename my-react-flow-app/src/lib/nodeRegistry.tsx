@@ -83,6 +83,7 @@ const IMPLEMENTATIONS: Record<NodeType, NodeImpl> = {
   'frequency-filter': { component: FrequencyNode, run: runFrequency },
   'notch-filter': { component: FrequencyNode, run: runFrequency },
   'fourier-combine': { component: FrequencyNode, run: runFrequency },
+  'gaussian-convolution': { component: FrequencyNode, run: runFrequency },
 
   sift: { component: SiftNode, run: runFeature },
   surf: { component: SurfNode, run: runFeature },

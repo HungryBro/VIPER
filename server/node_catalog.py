@@ -6,7 +6,9 @@ fails when the two differ.
 
 _GROUPS: dict[str, tuple[str, ...]] = {
     "Input": ("image-input", "multi-image-input", "model-input"),
-    "Frequency Domain": ("fourier-spectrum", "frequency-filter", "notch-filter", "fourier-combine"),
+    "Frequency Domain": (
+        "fourier-spectrum", "frequency-filter", "notch-filter", "fourier-combine", "gaussian-convolution",
+    ),
     "Feature Extraction": ("sift", "surf", "orb"),
     "Matching": ("bfmatcher", "flannmatcher"),
     "Object Alignment": ("homography-align", "affine-align"),
@@ -38,6 +40,7 @@ NODE_LABELS: dict[str, str] = {
     "frequency-filter": "Frequency Filter",
     "notch-filter": "Notch Filter",
     "fourier-combine": "Fourier Combine",
+    "gaussian-convolution": "Gaussian Convolution",
     "sift": "SIFT", "surf": "SURF", "orb": "ORB",
     "bfmatcher": "BFMatcher", "flannmatcher": "FLANN Matcher",
     "homography-align": "Homography Align", "affine-align": "Affine Align",

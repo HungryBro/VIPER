@@ -29,7 +29,9 @@ from .algos.Classification import otsu_adapter, snake_adapter
 from .algos.detection import dataset_builder, yolo_adapter
 from .algos.evaluation import detection_evaluator, evaluate_classification, yolo_classification_evaluator
 from .algos.feature import orb_adapter, sift_adapter
-from .algos.frequency import combine_adapter, filter_adapter, notch_adapter, spectrum_adapter
+from .algos.frequency import (
+    combine_adapter, convolution_adapter, filter_adapter, notch_adapter, spectrum_adapter,
+)
 from .algos.ObjectAlignment import AffineTransformEstimation, homography_alignment_adapter
 from .algos.quality import brisque_adapter, psnr_adapter, ssim_adapter
 from .models import LessonAsset, TrainingJob, User
@@ -756,6 +758,7 @@ _ADAPTERS: dict[str, Callable[[_Run, dict], NodeOutput]] = {
     "frequency-filter": _frequency(filter_adapter, frequency.FilterReq),
     "notch-filter": _frequency(notch_adapter, frequency.NotchReq),
     "fourier-combine": _fourier_combine,
+    "gaussian-convolution": _frequency(convolution_adapter, frequency.ConvolveReq),
     "otsu": _otsu,
     "snake": _snake,
     "brisque": _brisque,

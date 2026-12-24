@@ -719,7 +719,9 @@ KIND_METRICS: dict[str, set[str]] = {
 # The spec table "อะไรตรวจด้วยอะไร". A node type not listed here is never scored.
 NODE_RESULT_KIND: dict[str, str] = {
     **dict.fromkeys(("clahe", "msrcr", "zeroDce", "dncnn", "realesrgan", "swinir"), "image"),  # groups still off
-    **dict.fromkeys(("fourier-spectrum", "frequency-filter", "notch-filter", "fourier-combine"), "image"),
+    **dict.fromkeys((
+        "fourier-spectrum", "frequency-filter", "notch-filter", "fourier-combine", "gaussian-convolution",
+    ), "image"),
     **dict.fromkeys(("otsu", "snake"), "mask"),
     **dict.fromkeys(("yolo-train", "classification-evaluation", "detection-evaluation", "psnr", "ssim"), "higher"),
     "brisque": "lower",

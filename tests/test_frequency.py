@@ -13,8 +13,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from server import utils_io
-from server.algos.frequency import combine_adapter, common, filter_adapter, notch_adapter, spectrum_adapter
+from server.algos.frequency import (
+    combine_adapter, common, convolution_adapter, filter_adapter, notch_adapter, spectrum_adapter,
+)
 from server.algos.frequency.combine_adapter import combine_pixels
+from server.algos.frequency.convolution_adapter import convolve_pixels
 from server.grading import structure_pct
 from server.workflow_runner import WorkflowError
 from server.algos.frequency.filter_adapter import filter_pixels
@@ -451,6 +454,7 @@ def post_to(api, who, endpoint, **body):
 ONE_PICTURE = {
     "frequency-filter": ("filter", {"mode": "low", "shape": "gaussian", "d0": 12}, {"mode": "low", "shape": "gaussian", "d0": 4}),
     "notch-filter": ("notch", {"points": [[8, 4]], "r": 2}, {"points": [[20, 10]], "r": 2}),
+    "gaussian-convolution": ("convolve", {"sigma": 2}, {"sigma": 4}),
 }
 
 
@@ -630,3 +634,75 @@ def test_a_combined_picture_is_graded_and_swapped_inputs_do_not_pass(lab, queued
 
     assert result["status"] == "done", result
     assert (result["score"] == result["max_score"]) is right, json.dumps(result, ensure_ascii=False)
+
+
+# ---- C5: Gaussian Convolution ----
+
+
+@pytest.mark.parametrize("sigma", [1, 2.5, 8, 50])
+@pytest.mark.parametrize("size", [64, 129])
+def test_on_a_square_picture_it_equals_the_gaussian_filter_at_d0_of_n_over_2_pi_sigma(size, sigma):
+    picture = np.random.default_rng(9).integers(0, 256, (size, size), np.uint8)
+
+    convolved = convolve_pixels(picture, sigma)
+    filtered = filter_pixels(picture, "low", "gaussian", size / (2 * np.pi * sigma))
+
+    assert cv2.PSNR(convolved, filtered) >= 50
+
+
+def test_it_is_a_convolution_of_the_picture_that_wraps_around_not_a_fourier_transform(monkeypatch):
+    def no_transform(*args, **kwargs):
+        raise AssertionError("must not go through the Fourier transform")
+
+    for name in ("fft2", "ifft2", "rfft2", "irfft2"):
+        monkeypatch.setattr(np.fft, name, no_transform)
+    dot = np.zeros((32, 40), np.uint8)
+    dot[0, 0] = 255
+
+    blurred = convolve_pixels(dot, 1.5)
+
+    assert blurred[0, 0] == blurred.max() > 10
+    assert blurred[0, 1] == blurred[0, -1] == blurred[1, 0] == blurred[-1, 0] > 0
+
+
+@pytest.mark.parametrize("sigma", [0, -1, 0.99, 50.01, float("nan"), float("inf"), "", "abc", None, 10 ** 400])
+def test_a_sigma_out_of_range_is_refused_in_thai(tmp_path, sigma):
+    path = tmp_path / "in.png"
+    path.write_bytes(png(wave(16, 16, 2, 0)))
+
+    with pytest.raises(ValueError, match="sigma ต้องเป็นตัวเลขตั้งแต่ 1 ถึง 50"):
+        convolution_adapter.run(str(path), str(tmp_path), sigma=sigma)
+
+
+def test_the_convolution_route_refuses_in_thai_and_hides_what_may_not_be_read(api):
+    url = asset(api, png(wave(16, 16, 2, 0)))
+
+    assert post_to(api, "learner", "convolve", image_path=url).status_code == 200
+    wrong = post_to(api, "learner", "convolve", image_path=url, sigma=0)
+    assert (wrong.status_code, wrong.json()["detail"]) == (400, "sigma ต้องเป็นตัวเลขตั้งแต่ 1 ถึง 50")
+    hidden = asset(api, png(wave(8, 8, 1, 0)), hidden=True)
+    assert post_to(api, "learner", "convolve", image_path=hidden).status_code == 404
+
+
+def test_every_frequency_transform_waits_its_turn_when_the_picture_is_large(monkeypatch):
+    """One large picture at a time, whichever node asks."""
+    entered = []
+
+    class Turn:
+        def __enter__(self):
+            entered.append(True)
+
+        def __exit__(self, *args):
+            pass
+
+    picture = wave(16, 16, 2, 0)
+    for module in (spectrum_adapter, filter_adapter, notch_adapter, combine_adapter, convolution_adapter):
+        monkeypatch.setattr(module, "one_large_at_a_time", lambda pixels: Turn())
+
+    spectrum_adapter.spectrum_pixels(picture, "magnitude")
+    filter_pixels(picture, "low", "ideal", 3)
+    notch_pixels(picture, [[2, 0]], 1)
+    combine_pixels(picture, picture)
+    convolve_pixels(picture, 2)
+
+    assert len(entered) == 5
