@@ -14,7 +14,7 @@ from .. import grading, grading_runner, platform_settings
 from .. import workflow_runner as runner
 from ..auth import require_active_user, utc_now
 from ..database import get_db
-from ..models import Course, Enrollment, Lesson, LessonActivity, Submission, User
+from ..models import Course, Enrollment, Lesson, LessonActivity, Submission, User, UserGroup
 from ..schemas import (
     MySubmissions,
     RegradeResult,
@@ -22,6 +22,7 @@ from ..schemas import (
     SubmissionBrief,
     SubmissionCriterionResult,
     SubmissionDetail,
+    SubmissionGroup,
     SubmissionLearner,
     SubmissionList,
     SubmissionOverview,
@@ -290,7 +291,7 @@ def list_submissions(
     )
 
 
-@router.get("/submissions", response_model=SubmissionOverview)
+@router.get("/submissions", response_model=SubmissionOverview, response_model_exclude_unset=True)
 def submission_overview(
     side: Literal["mine", "teaching"] = "mine",
     user: User = Depends(require_active_user),
@@ -299,7 +300,8 @@ def submission_overview(
     """Every Lab with work handed in, across courses: one row per learner and Lab.
 
     mine: the caller's own, in courses they are enrolled in (as the lesson's own list asks).
-    teaching: the learners of the courses the caller manages (_can_manage as a query).
+    teaching: the learners of the courses the caller manages (_can_manage as a query), each
+    with their group. A group is told only here, so a teacher learns none beyond these rows.
     Only the columns named here are read: no workflow, answer or feedback.
     """
     # shortcut: every attempt in scope is read and nothing is paged; page it when courses grow.
@@ -329,6 +331,10 @@ def submission_overview(
         if not user.can_teach:
             return SubmissionOverview(rows=[])
         query = query.where(Course.owner_id == user.id)
+    if side == "teaching":
+        query = query.outerjoin(UserGroup, UserGroup.id == User.group_id).add_columns(
+            UserGroup.id.label("group_id"), UserGroup.name.label("group_name"),
+        )
     groups: dict[tuple[int, int], list] = {}
     for row in db.execute(query):
         groups.setdefault((row.activity_id, row.user_id), []).append(row)
@@ -339,6 +345,9 @@ def submission_overview(
             user_id=last.user_id, user_name=last.display_name,
             max_score=_effective_bands(last.score_bands, last.max_score)[1],
             status=last.status, **_tally(attempts),
+            # Not passed at all on side=mine: see SubmissionSummary.group.
+            **({"group": None if last.group_id is None else SubmissionGroup(id=last.group_id, name=last.group_name)}
+               if side == "teaching" else {}),
         )
         for attempts in groups.values() for last in attempts[-1:]
     ]

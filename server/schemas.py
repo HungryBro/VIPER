@@ -1128,6 +1128,11 @@ class SubmissionList(BaseModel):
     learners: list[SubmissionLearner]
 
 
+class SubmissionGroup(BaseModel):
+    id: int
+    name: str
+
+
 class SubmissionSummary(BaseModel):
     """One learner's attempts at one Lab, as numbers and names only (todo T10b, Q225)."""
 
@@ -1142,6 +1147,9 @@ class SubmissionSummary(BaseModel):
     attempts: int
     last_submitted_at: datetime
     status: str  # of the latest attempt
+    # The learner's group (B5, Q307), set on side=teaching only. The route leaves unset fields
+    # out, so on side=mine the key is not in the answer at all.
+    group: SubmissionGroup | None = None
 
 
 class SubmissionOverview(BaseModel):

@@ -22,7 +22,7 @@ import test_lesson_assets
 from server import grading, grading_runner, utils_io
 from server import workflow_runner as runner
 from server.auth import utc_now
-from server.models import AuditLog, LessonActivity, LessonDraft, PlatformSetting, Submission, TrainingJob
+from server.models import AuditLog, Enrollment, LessonActivity, LessonDraft, PlatformSetting, Submission, TrainingJob, User
 from server.routers import submissions as submission_routes
 from test_courses_api import set_course, set_user
 from test_lesson_assets import env  # noqa: F401  (a fixture)
@@ -1101,7 +1101,8 @@ def test_overview_gives_numbers_and_names_only(two_courses):
     for who, side in (("learner", "mine"), ("a", "teaching"), ("admin", "teaching")):
         response = overview(env, who, side)
         assert SECRET not in response.text
-        assert all(set(row) == OVERVIEW_KEYS for row in response.json()["rows"])
+        keys = OVERVIEW_KEYS | ({"group"} if side == "teaching" else set())  # B5: teaching also names the group
+        assert all(set(row) == keys for row in response.json()["rows"])
     mine = {row["course_id"]: row for row in overview(env, "learner", "mine").json()["rows"]}
     row = mine[env["course"]]
     assert (row["best_score"], row["attempts"], row["status"]) == (8, 3, "failed")
@@ -1111,3 +1112,69 @@ def test_overview_gives_numbers_and_names_only(two_courses):
         db.commit()
     after = {row["course_id"]: row for row in overview(env, "learner", "mine").json()["rows"]}
     assert (after[env["course"]]["best_score"], after[env["course"]]["attempts"]) == (5, 2)
+
+
+# ---- B5 (Q307): the learner's group on the teaching side only ----
+
+def put_in_group(env, name, *who) -> int:
+    made = env["login"]("admin").post("/api/admin/groups", json={"name": name})
+    assert made.status_code == 201, made.text
+    with Session(env["engine"]) as db:
+        for key in who:
+            db.get(User, env["users"][key].id).group_id = made.json()["id"]
+        db.commit()
+    return made.json()["id"]
+
+
+def groups_seen(env, who) -> dict:
+    """{(course, learner): the group in that row} of the caller's teaching side."""
+    response = overview(env, who, "teaching")
+    assert response.status_code == 200, response.text
+    return {(row["course_id"], row["user_id"]): row["group"] for row in response.json()["rows"]}
+
+
+def test_overview_teaching_side_names_the_group_of_its_own_learners_only(two_courses):
+    env = two_courses
+    ids = {key: user.id for key, user in env["users"].items()}
+    a, b = env["course"], env["course_b"]
+    ours = put_in_group(env, "SECRET-OURS", "learner")
+    assert env["login"]("outsider").get("/api/auth/me").status_code == 200
+
+    assert groups_seen(env, "a") == {
+        (a, ids["learner"]): {"id": ours, "name": "SECRET-OURS"}, (a, ids["outsider"]): None}
+    # outsider handed in work in course A only, so teacher b learns nothing of their group
+    theirs = put_in_group(env, "SECRET-ELSEWHERE", "outsider")
+    response = overview(env, "b", "teaching")
+    assert "SECRET-ELSEWHERE" not in response.text
+    assert [row["group"] for row in response.json()["rows"]] == [{"id": ours, "name": "SECRET-OURS"}]
+    assert theirs not in {row["group"]["id"] for row in response.json()["rows"]}
+    assert groups_seen(env, "admin")[(a, ids["outsider"])] == {"id": theirs, "name": "SECRET-ELSEWHERE"}
+    assert groups_seen(env, "admin")[(b, ids["learner"])] == {"id": ours, "name": "SECRET-OURS"}
+
+
+def test_overview_tells_a_learner_and_the_mine_side_no_group(two_courses):
+    env = two_courses
+    add_attempts(env, env["lesson"], "a", 7)       # a teacher's and an admin's own work
+    add_attempts(env, env["lesson"], "admin", 6)
+    put_in_group(env, "SECRET-OURS", "learner", "outsider", "a", "admin")
+    with Session(env["engine"]) as db:  # side=mine asks for an enrollment
+        db.add_all(Enrollment(course_id=env["course"], user_id=env["users"][who].id) for who in ("a", "admin"))
+        db.commit()
+
+    for who, side in (("learner", "mine"), ("learner", "teaching"), ("a", "mine"), ("admin", "mine")):
+        response = overview(env, who, side)
+        assert response.status_code == 200, response.text
+        assert "SECRET-OURS" not in response.text and '"group' not in response.text, (who, side)
+        assert bool(response.json()["rows"]) == (side == "mine"), (who, side)  # the loop looked at real rows
+
+
+def test_overview_follows_a_renamed_and_a_deleted_group(two_courses):
+    env = two_courses
+    ids = {key: user.id for key, user in env["users"].items()}
+    key = (env["course_b"], ids["learner"])
+    group = put_in_group(env, "Before", "learner")
+
+    assert env["login"]("admin").patch(f"/api/admin/groups/{group}", json={"name": "After"}).status_code == 200
+    assert groups_seen(env, "b")[key] == {"id": group, "name": "After"}
+    assert env["login"]("admin").delete(f"/api/admin/groups/{group}").status_code == 204
+    assert groups_seen(env, "b")[key] is None

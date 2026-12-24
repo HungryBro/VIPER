@@ -905,6 +905,71 @@ with sync_playwright() as p:
     ok("Q130 ไฟล์ถูกลบแสดงข้อความจาก server", "ไฟล์ถูกลบไปแล้ว: a.png" in pg.inner_text('body'))
     ok("Q128 no errors", not errs, str(errs[:2]))
 
+    # ---- B5: กรองงานที่ส่งตามกลุ่ม (learningApi ตัวจริง, API จำลอง) ----
+    def submissions_page(rows, teach=True, width=1440):
+        pg = b.new_page(viewport={"width": width, "height": 900}); errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        def api(route, request):
+            path = request.url.split('?')[0]
+            if path.endswith('/api/auth/me'):
+                return route.fulfill(json=user("user", teach))
+            if path.endswith('/api/submissions'):
+                return route.fulfill(json={"rows": rows})
+            return route.fulfill(json=[])
+        pg.route("**/api/**", api)
+        pg.goto(BASE+"/submissions"); pg.locator('main tbody tr').first.wait_for()
+        return pg, errs
+    handed = lambda uid, name, **group: {"course_id": 1, "course_title": "C", "lesson_id": 2, "lesson_title": "L", "user_id": uid,
+        "user_name": name, "best_score": 8, "max_score": 10, "attempts": 1, "last_submitted_at": "2026-12-04T08:00:00Z", "status": "done", **group}
+    long_name = "นักศึกษาชั้นปีที่หนึ่งสาขาวิศวกรรมคอมพิวเตอร์และปัญญาประดิษฐ์รหัสหกแปด"
+    g68, g69 = {"id": 1, "name": long_name}, {"id": 2, "name": "รุ่น 69"}
+    mixed = [handed(5, "ก", group=g68), handed(6, "ข", group=g69), handed(7, "ค", group=None)]
+    pg, errs = submissions_page(mixed)
+    pick = pg.get_by_label("กรองตามกลุ่ม")
+    people = lambda: [t.strip() for t in pg.locator('main tbody tr td:nth-child(3)').all_inner_texts()]
+    heads = lambda: [t.strip() for t in pg.locator('main thead th').all_inner_texts()]
+    badge = lambda: pg.locator('main .page-heading .badge').inner_text().strip()
+    clear = pg.get_by_role("button", name="ล้างตัวกรอง")
+    options = [t.strip() for t in pick.locator('option').all_inner_texts()]
+    ok("B5 ตัวกรองมีกลุ่มที่อยู่ในแถว และไม่มีกลุ่ม ; คอลัมน์กลุ่มอยู่ข้างผู้เรียน",
+       options == ["ทุกกลุ่ม", long_name, "รุ่น 69", "ไม่มีกลุ่ม"] and heads()[2:4] == ["ผู้เรียน", "กลุ่ม"]
+       and [t.strip() for t in pg.locator('main tbody td.users-group').all_inner_texts()] == [long_name, "รุ่น 69", "ไม่มีกลุ่ม"],
+       f"{options} {heads()}")
+    ok("B5 ยังไม่กรอง: จำนวนทั้งหมด ไม่มีปุ่มล้าง", badge() == "3 รายการ" and clear.count() == 0, badge())
+    pick.select_option("2")
+    one = (people(), badge())
+    pick.select_option("none")
+    none = people()
+    ok("B5 กรองตามกลุ่มและไม่มีกลุ่ม บอกจำนวนที่แสดง", one == (["ข"], "แสดง 1 จาก 3 รายการ") and none == ["ค"], f"{one} {none}")
+    clear.click()
+    ok("B5 ล้างตัวกรองกลับมาครบ", people() == ["ก", "ข", "ค"] and pick.input_value() == "" and clear.count() == 0)
+    pg.set_viewport_size({"width": 375, "height": 812}); pg.wait_for_timeout(300)
+    pick.select_option("1")
+    box, button = pick.bounding_box(), clear.bounding_box()
+    ok("B5 375px: ตัวกรองกับปุ่มล้างอยู่บรรทัดเดียว ชื่อยาวไม่ล้นจอ",
+       abs(box["y"] - button["y"]) < 10 and button["x"] + button["width"] <= 375
+       and pg.evaluate("() => [...document.querySelectorAll('main *')].every(e => e.closest('thead') || e.tagName === 'OPTION' || e.getBoundingClientRect().right <= innerWidth + 1)"),
+       f"{box} {button}")
+    ok("B5 ไม่มี error", not errs, str(errs[:2])); pg.close()
+    pg, errs = submissions_page([handed(5, "ก", group=g68), handed(6, "ข", group=g68)])
+    options = [t.strip() for t in pg.get_by_label("กรองตามกลุ่ม").locator('option').all_inner_texts()]
+    ok("B5 ทุกคนมีกลุ่ม: ไม่มีตัวเลือกไม่มีกลุ่ม", options == ["ทุกกลุ่ม", long_name], str(options)); pg.close()
+    pg, errs = submissions_page([handed(5, "ก", group=None)])
+    options = [t.strip() for t in pg.get_by_label("กรองตามกลุ่ม").locator('option').all_inner_texts()]
+    cells = [t.strip() for t in pg.locator('main tbody td.users-group').all_inner_texts()]
+    ok("B5 Q308 ยังไม่มีใครมีกลุ่ม: ตัวกรองและคอลัมน์ยังแสดง",
+       options == ["ทุกกลุ่ม", "ไม่มีกลุ่ม"] and pg.get_by_role("columnheader", name="กลุ่ม").count() == 1
+       and cells == ["ไม่มีกลุ่ม"], f"{options} {cells}"); pg.close()
+    pg, errs = submissions_page([handed(4, "U")], False)
+    ok("B5 ฝั่งผู้เรียน: ไม่มีตัวกรอง คอลัมน์ หรือจำนวน",
+       pg.get_by_label("กรองตามกลุ่ม").count() == 0 and pg.get_by_role("columnheader", name="กลุ่ม").count() == 0
+       and pg.locator('main .page-heading .badge').count() == 0, pg.inner_text('main')[:120]); pg.close()
+    pg = b.new_page()
+    pg.route("**/api/**", lambda r, q: r.fulfill(json=user("user", True) if q.url.split('?')[0].endswith('/api/auth/me')
+                                                  else {"rows": []} if q.url.split('?')[0].endswith('/api/submissions') else []))
+    pg.goto(BASE+"/submissions"); pg.get_by_text("ยังไม่มีงานให้ตรวจ").wait_for()
+    ok("B5 ไม่มีงานส่งเลย: หน้าว่างเดิม ไม่มีตัวกรอง", pg.get_by_label("กรองตามกลุ่ม").count() == 0); pg.close()
+
     # ---- T10b: หน้างานที่ส่งของผู้สอน ----
     pg, errs = page_for(user("user", True))
     pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)

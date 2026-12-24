@@ -131,9 +131,10 @@ def make_handler(me):
             return send(ASSETS if "/lessons/12/" in path else [])
         if path == "/api/submissions":
             if "teaching" in request.url:
-                return send({"rows": [summary(1, "พื้นฐานการประมวลผลภาพ", 12, "แปลงภาพเป็นขาวดำด้วย Otsu", 21, "สมชาย ใจดี", 8, "done", 40),
-                                      summary(1, "พื้นฐานการประมวลผลภาพ", 12, "แปลงภาพเป็นขาวดำด้วย Otsu", 24, "มานี มีนา", None, "failed", 90),
-                                      summary(1, "พื้นฐานการประมวลผลภาพ", 13, "หาขอบภาพ", 25, "ปิติ พอใจ", None, "queued", 5)]})
+                group = lambda gid: {"group": {"id": gid, "name": f"นักศึกษาปี {67 + gid}"} if gid else None}
+                return send({"rows": [{**summary(1, "พื้นฐานการประมวลผลภาพ", 12, "แปลงภาพเป็นขาวดำด้วย Otsu", 21, "สมชาย ใจดี", 8, "done", 40), **group(1)},
+                                      {**summary(1, "พื้นฐานการประมวลผลภาพ", 12, "แปลงภาพเป็นขาวดำด้วย Otsu", 24, "มานี มีนา", None, "failed", 90), **group(2)},
+                                      {**summary(1, "พื้นฐานการประมวลผลภาพ", 13, "หาขอบภาพ", 25, "ปิติ พอใจ", None, "queued", 5), **group(None)}]})
             return send({"rows": [summary(1, "พื้นฐานการประมวลผลภาพ", 12, "แปลงภาพเป็นขาวดำด้วย Otsu", 21, "สมชาย ใจดี", 8, "done", 40),
                                   summary(1, "พื้นฐานการประมวลผลภาพ", 13, "หาขอบภาพ", 21, "สมชาย ใจดี", None, "failed", 10)]})
         if path == "/api/templates/official":
@@ -271,6 +272,10 @@ with sync_playwright() as p:
                 pg.screenshot(path=os.path.join(OUT, name), full_page=tall)
                 if tall:
                     pg.set_viewport_size({"width": w, "height": h})
+                if role == "teacher" and path == "/submissions":
+                    pg.get_by_label("กรองตามกลุ่ม").select_option(label="นักศึกษาปี 68")
+                    pg.wait_for_timeout(500)
+                    pg.screenshot(path=os.path.join(OUT, name.replace(".png", "-filter.png")))
                 if path.endswith("#bulk"):
                     pg.get_by_role("button", name="เปิดสิทธิ์ผู้สอน").click()
                     pg.wait_for_timeout(500)

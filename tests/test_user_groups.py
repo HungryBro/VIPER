@@ -373,6 +373,8 @@ def test_only_an_admin_may_see_or_change_groups(world):
 
 
 def test_no_group_id_or_name_reaches_anyone_but_an_admin(world):
+    # One answer is allowed to name a group (B5, Q307): the teaching side of the submissions
+    # overview, for the teacher of the course. Everything else stays as in B3, for every role.
     engine, ids, login = world
     users = {key: type("U", (), {"id": user_id}) for key, user_id in ids.items()}
     course = make_course(engine, users, status="published")
@@ -402,6 +404,8 @@ def test_no_group_id_or_name_reaches_anyone_but_an_admin(world):
         # Google sign-in answers with redirects, and the health check opens the real database.
         and not route.path.startswith(("/api/auth/google", "/api/health"))
     )
+    teaching = "/api/submissions?side=teaching"
+    paths += ["/api/submissions?side=mine", teaching]
     for who in ("learner", "teacher", None):
         if who:
             login(who)
@@ -410,6 +414,9 @@ def test_no_group_id_or_name_reaches_anyone_but_an_admin(world):
         answered = set()
         for path in paths:
             response = client.get(path)
+            if (who, path) == ("teacher", teaching):
+                assert [row["group"] for row in response.json()["rows"]] == [{"id": secret, "name": "SECRET-GROUP-68"}]
+                continue
             assert "SECRET-GROUP" not in response.text, (who, path)
             assert not re.search(r'"group(_id|s)?"\s*:', response.text), (who, path)
             if response.status_code == 200:

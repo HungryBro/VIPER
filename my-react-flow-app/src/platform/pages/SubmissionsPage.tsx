@@ -16,7 +16,7 @@ import { listGrades, listReviews, listSubmissionSummaries, listSubmissions } fro
 import { canTeach, isAdmin } from '../permissions';
 import { RUBRIC, type GradeRow, type LearningScope, type Review, type Submission, type SubmissionStatus, type SubmissionSummary } from '../types';
 import { useLoaded } from '../useLoaded';
-import { Badge, Button, Empty, cx, time, type BadgeTone } from '../ui';
+import { Badge, Button, ClearFilters, Empty, cx, shownOf, time, type BadgeTone } from '../ui';
 import { useStackedTable } from '../useStackedTable';
 
 const COMING_LATER = 'ระบบคอร์สจะเพิ่มภายหลัง';
@@ -376,6 +376,17 @@ function SubmissionTable({ teacher }: { teacher: boolean }) {
   const navigate = useNavigate();
   const { data, error, loading } = useLoaded(() => listSubmissionSummaries(teacher ? 'teaching' : 'mine'), 'โหลดงานที่ส่งไม่สำเร็จ');
   const rows = data ?? [];
+  // B5: กลุ่มที่มีในแถวที่โหลดมา ('' = ทุกกลุ่ม, 'none' = ไม่มีกลุ่ม) ฝั่งตรวจงานมีตัวกรองและคอลัมน์เสมอ
+  // แม้ยังไม่มีใครมีกลุ่ม ซ่อนแล้วผู้ใช้เข้าใจว่าไม่มีตัวกรอง (Q308)
+  const [group, setGroup] = useState('');
+  const groups = [...new Map(rows.flatMap((row) => (row.group ? [[row.group.id, row.group.name] as const] : [])))].sort((a, b) =>
+    a[1].localeCompare(b[1], 'th'),
+  );
+  const grouped = teacher && rows.length > 0;
+  const hasNone = rows.some((row) => !row.group);
+  // กลุ่มที่เลือกไว้หายไปหลังโหลดใหม่ = ทุกกลุ่ม
+  const chosen = grouped && (group === 'none' ? hasNone : groups.some(([id]) => id === group)) ? group : '';
+  const shown = chosen ? rows.filter((row) => (row.group?.id ?? 'none') === chosen) : rows;
   return (
     <div className="submission-hub-content">
       <div className="page-heading">
@@ -383,7 +394,22 @@ function SubmissionTable({ teacher }: { teacher: boolean }) {
           <h1>{teacher ? 'Submissions' : 'My Submissions'}</h1>
           <p>{teacher ? 'งานที่ผู้เรียนในคอร์สของคุณส่ง · เรียงงานล่าสุดก่อน' : 'งานที่คุณส่งและคะแนนดีที่สุดของแต่ละบท'}</p>
         </div>
+        {grouped && <Badge>{chosen ? shownOf(shown.length, rows.length, 'รายการ') : `${rows.length} รายการ`}</Badge>}
       </div>
+      {grouped && (
+        <div className="filter-row">
+          <select aria-label="กรองตามกลุ่ม" value={chosen} onChange={(event) => setGroup(event.target.value)}>
+            <option value="">ทุกกลุ่ม</option>
+            {groups.map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+            {hasNone && <option value="none">ไม่มีกลุ่ม</option>}
+          </select>
+          {chosen && <ClearFilters onClick={() => setGroup('')} />}
+        </div>
+      )}
       {error && <div className="validation-message" role="alert">{error}</div>}
       {!error && loading && <p className="muted small" role="status">กำลังโหลด...</p>}
       {!error && !loading && !rows.length && (
@@ -408,6 +434,7 @@ function SubmissionTable({ teacher }: { teacher: boolean }) {
                 <th>คอร์ส</th>
                 <th>บทเรียน</th>
                 {teacher && <th>ผู้เรียน</th>}
+                {grouped && <th>กลุ่ม</th>}
                 <th>คะแนนดีที่สุด</th>
                 <th>จำนวนครั้งที่ส่ง</th>
                 <th>ส่งล่าสุด</th>
@@ -415,7 +442,7 @@ function SubmissionTable({ teacher }: { teacher: boolean }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {shown.map((row) => (
                 <tr key={`${row.lessonId}-${row.userId}`} style={{ cursor: 'pointer' }} onClick={() => navigate(rowTarget(row, teacher))}>
                   <td>{row.courseTitle}</td>
                   <td>
@@ -423,6 +450,7 @@ function SubmissionTable({ teacher }: { teacher: boolean }) {
                     <Link to={rowTarget(row, teacher)} onClick={(event) => event.stopPropagation()}>{row.lessonTitle}</Link>
                   </td>
                   {teacher && <td>{row.userName}</td>}
+                  {grouped && <td className="users-group">{row.group?.name ?? <span className="muted">ไม่มีกลุ่ม</span>}</td>}
                   <td>{row.bestScore === null ? '–' : `${row.bestScore}/${row.maxScore}`}</td>
                   <td>{row.attempts}</td>
                   <td>{time(row.lastSubmittedAt)}</td>

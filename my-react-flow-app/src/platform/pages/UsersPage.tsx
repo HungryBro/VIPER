@@ -30,7 +30,7 @@ import {
 } from '../../lib/adminApi';
 import { isAdmin, roleKey, roleLabel, type RoleKey } from '../permissions';
 import { useToast } from '../toast';
-import { Badge, Button, Empty, Modal, cx, time } from '../ui';
+import { Badge, Button, ClearFilters, Empty, Modal, cx, shownOf, time } from '../ui';
 import { useStackedTable } from '../useStackedTable';
 import { isBanned, useBanExpiry } from '../bans';
 
@@ -708,11 +708,7 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
     setQuery('');
     setFilters(NO_FILTERS);
   };
-  const clearButton = (
-    <Button kind="ghost" className="users-filter-clear" onClick={clearFilters}>
-      ล้างตัวกรอง
-    </Button>
-  );
+  const clearButton = <ClearFilters onClick={clearFilters} />;
 
   const toggle = (id: number) => {
     const next = new Set(selected);
@@ -749,14 +745,14 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
           <p>จัดการบัญชี สิทธิ์ผู้สอน และสถานะของผู้ใช้ · เลือกคนในตารางก่อนจึงสั่งได้</p>
         </div>
         <div className="users-heading-actions">
-          <Badge>{filtered ? `แสดง ${shown.length} จาก ${users.length} คน` : `${users.length} ผู้ใช้`}</Badge>
+          <Badge>{filtered ? shownOf(shown.length, users.length, 'คน') : `${users.length} ผู้ใช้`}</Badge>
           <Button kind="secondary" disabled={loading || !!error} onClick={() => setManaging(true)}>
             <Users size={16} />
             จัดการกลุ่ม
           </Button>
         </div>
       </div>
-      <div className="users-filters">
+      <div className="filter-row users-filters">
         <label className="search-field users-search">
           <Search size={17} />
           <input
