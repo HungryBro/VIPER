@@ -696,6 +696,134 @@ def run():
               not outside() and inside(remove.bounding_box()) and remove.is_enabled(), str(outside()))
         ctx.close()
 
+        # ---- B4: กรองตามกลุ่ม บทบาท สถานะ ----
+        api = Api()
+        person = lambda i, name, **extra: {**USERS[2], "id": i, "display_name": name, "email": f"{name}@example.com",
+                                           "group_id": None, **extra}
+        api.groups = [{"id": 1, "name": "รุ่น 68"}, {"id": 2, "name": "รุ่น 69"}]
+        api.next_group = 2
+        api.users = [{**USERS[0], "can_teach": True}, person(3, "nid", group_id=1),
+                     person(5, "teach", group_id=1, can_teach=True), person(6, "out", group_id=2, status="banned"),
+                     person(7, "free")]
+        ctx, page, _ = new_page(browser, api)
+        page.goto(f"{BASE}/users")
+        page.locator("tr[data-user-id='7']").wait_for()
+        rows = lambda: sorted(int(i) for i in page.locator("tbody tr[data-user-id]").evaluate_all(
+            "rows => rows.map(row => row.dataset.userId)"))
+        badge = lambda: page.locator(".users-heading-actions .badge").inner_text().strip()
+        pick = lambda name, label: page.get_by_label(f"กรองตาม{name}").select_option(label=label)
+        clear = page.locator(".users-filters").get_by_role("button", name="ล้างตัวกรอง")
+        search = page.get_by_label("ค้นหาผู้ใช้")
+        bar = page.get_by_role("region", name="คำสั่งกับผู้ใช้ที่เลือก")
+        dialog = page.get_by_role("dialog")
+        select_all = page.get_by_role("checkbox", name="เลือกทุกคนที่แสดง")
+        count = lambda: bar.locator("strong").inner_text() if bar.count() else ""
+        check("B4 nothing filtered: the total, no clear button", badge() == "5 ผู้ใช้" and clear.count() == 0, badge())
+        got = []
+        for label in ("รุ่น 68", "ไม่มีกลุ่ม"):
+            pick("กลุ่ม", label)
+            got.append(rows())
+        check("B4 filter by group and by no group", got == [[3, 5], [2, 7]] and badge() == "แสดง 2 จาก 5 คน",
+              f"{got} {badge()}")
+        clear.click()
+        got = []
+        for label in ("ผู้ใช้", "ผู้สอน", "ผู้ดูแล"):
+            pick("บทบาท", label)
+            got.append(rows())
+        check("B4 filter by role: an admin who can teach is only an admin", got == [[3, 6, 7], [5], [2]], str(got))
+        clear.click()
+        got = []
+        for label in ("เปิดใช้งาน", "ถูกแบน"):
+            pick("สถานะ", label)
+            got.append(rows())
+        check("B4 filter by status", got == [[2, 3, 5, 7], [6]], str(got))
+        clear.click()
+        pick("กลุ่ม", "รุ่น 68")
+        pick("บทบาท", "ผู้ใช้")
+        search.fill("example.com")
+        both = rows()
+        search.fill("teach@")
+        nobody = rows()
+        empty_clear = page.locator(".table-scroll").get_by_role("button", name="ล้างตัวกรอง")
+        check("B4 two filters and the search must all match; nobody: empty state with a clear button",
+              both == [3] and nobody == [] and badge() == "แสดง 0 จาก 5 คน" and empty_clear.count() == 1
+              and page.get_by_text("ไม่พบผู้ใช้").count() == 1, f"{both} {nobody} {badge()}")
+        empty_clear.click()
+        check("B4 clear resets the filters and the search",
+              rows() == [2, 3, 5, 6, 7] and search.input_value() == "" and clear.count() == 0
+              and [page.get_by_label(f"กรองตาม{n}").input_value() for n in ("กลุ่ม", "บทบาท", "สถานะ")] == [""] * 3)
+
+        pick("กลุ่ม", "รุ่น 68")
+        select_all.check()
+        bar.get_by_role("button", name="ปิดสิทธิ์ผู้สอน", exact=True).click()
+        dialog.get_by_role("button", name="ยกเลิก").wait_for()
+        sent = [json.loads(c[3]) for c in api.calls if c[1] == "/api/admin/users/bulk"][-1]["user_ids"]
+        check("B4 select all under a group filter orders the whole group and nobody else", sorted(sent) == [3, 5],
+              str(sent))
+        page.keyboard.press("Escape")
+        pick("บทบาท", "ผู้สอน")
+        narrowed = count()
+        pick("บทบาท", "ทุกบทบาท")
+        check("B4 someone a filter hides drops out of the selection and does not come back ticked",
+              narrowed == "เลือก 1 คน" and count() == "เลือก 1 คน"
+              and not page.get_by_role("checkbox", name="เลือก nid (nid@example.com)").is_checked(), f"{narrowed} {count()}")
+        select_all.check()
+        api.users = [{**u, "group_id": 2} if u["id"] == 3 else u for u in api.users]  # moved by someone else
+        page.get_by_role("button", name="จัดการกลุ่ม").click()
+        dialog.get_by_role("button", name="เปลี่ยนชื่อกลุ่ม รุ่น 68").click()
+        dialog.get_by_label("ชื่อใหม่ของกลุ่ม รุ่น 68").fill("ปี 68")
+        page.keyboard.press("Enter")
+        dialog.get_by_role("button", name="ลบกลุ่ม ปี 68").wait_for()
+        page.keyboard.press("Escape")
+        group_filter = page.get_by_label("กรองตามกลุ่ม")
+        check("B4 a renamed group stays chosen; a reload that hides someone drops them from the selection",
+              group_filter.input_value() == "1" and rows() == [5] and count() == "เลือก 1 คน",
+              f"{group_filter.input_value()} {rows()} {count()}")
+        page.get_by_role("button", name="จัดการกลุ่ม").click()
+        dialog.get_by_role("button", name="ลบกลุ่ม ปี 68").click()
+        dialog.get_by_role("button", name="ลบกลุ่ม", exact=True).click()
+        dialog.get_by_text("ปี 68").first.wait_for(state="detached")
+        page.keyboard.press("Escape")
+        check("B4 the filtered group deleted: back to all groups",
+              group_filter.input_value() == "" and rows() == [2, 3, 5, 6, 7] and clear.count() == 0,
+              f"{group_filter.input_value()} {rows()}")
+
+        soon = (datetime.now(timezone.utc) + timedelta(seconds=6)).isoformat()
+        api.users = [USERS[0], person(6, "out", status="banned"), person(8, "soon", status="banned", banned_until=soon)]
+        page.reload()
+        page.locator("tr[data-user-id='8']").wait_for()
+        pick("สถานะ", "ถูกแบน")
+        select_all.check()
+        bar.get_by_role("button", name="เปิดสิทธิ์ผู้สอน").click()
+        dialog.get_by_role("button", name="ยกเลิก").wait_for()
+        dialog.wait_for(state="detached", timeout=15_000)
+        check("B4 a ban that ends hides the person, drops them from the selection and closes the open order",
+              rows() == [6] and count() == "เลือก 1 คน"
+              and page.get_by_text("รายชื่อที่แสดงเปลี่ยนไป").count() == 1, f"{rows()} {count()}")
+        ctx.close()
+
+        api = Api()
+        api.groups = [{"id": 1, "name": "นักศึกษาชั้นปีที่หนึ่งสาขาวิศวกรรมคอมพิวเตอร์และปัญญาประดิษฐ์รหัสหกแปด"}]
+        api.users = [USERS[0], {**USERS[2], "group_id": 1}]
+        ctx, page, _ = new_page(browser, api)
+        page.set_viewport_size({"width": 375, "height": 812})
+        page.goto(f"{BASE}/users")
+        page.locator("tr[data-user-id='3']").wait_for()
+        search = page.get_by_label("ค้นหาผู้ใช้")
+        controls = [page.locator(".users-search"), *(page.get_by_label(f"กรองตาม{n}") for n in ("กลุ่ม", "บทบาท", "สถานะ"))]
+        lines = lambda: (len({round(c.bounding_box()["y"]) for c in controls[1:]}) == 1
+                         and controls[1].bounding_box()["y"] + controls[1].bounding_box()["height"]
+                         - controls[0].bounding_box()["y"] <= 100)
+        fits = lambda: page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+        before = lines() and fits()
+        page.get_by_label("กรองตามกลุ่ม").select_option("1")
+        clear = page.locator(".users-filters").get_by_role("button", name="ล้างตัวกรอง")
+        check("B4 375px: search and filters take two lines, also with the clear button, nothing runs off the side",
+              before and lines() and fits()
+              and abs(clear.bounding_box()["y"] - controls[0].bounding_box()["y"]) < 10,
+              f"before={before} {[c.bounding_box() for c in controls]}")
+        ctx.close()
+
         # ---- A1 + A4e + A4f + A4d: Lab ----
         api = Api()
         ctx, page, _ = new_page(browser, api)

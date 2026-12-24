@@ -489,6 +489,9 @@
 /* ยืนยันลบ: ข้อความเต็มบรรทัด ปุ่มอยู่บรรทัดถัดไปชิดขวา */
 .viper-platform .group-row.confirm { justify-content: flex-end; }
 .viper-platform .group-row.confirm .group-name { flex-basis: 100%; }
+/* B4: ตัวกรองอยู่แถวเดียวกับช่องค้นหา ชื่อกลุ่มยาวต้องไม่ดันแถว */
+.viper-platform .users-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 22px; }
+.viper-platform .users-filters select { max-width: 220px; min-height: 41px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; }
 /* กล่องย้ายกลุ่ม: เลื่อนเฉพาะเนื้อหา ปุ่มยืนยันอยู่ในจอเสมอ */
 .viper-platform .modal:has(.move-body) { display: flex; flex-direction: column; overflow: hidden; }
 .viper-platform .modal:has(.move-body) > header,
@@ -526,4 +529,10 @@
   .viper-platform .users-bulk-divider { display: none; }
   .viper-platform .users-bulk-bar .btn.users-bulk-delete { grid-area: 1 / 5 / auto / span 2; width: auto; justify-self: end; }
   .viper-platform .users-group { max-width: none; }
+  /* จอแคบสองแถว: ค้นหา (กับปุ่มล้างเมื่อกรองอยู่) แล้วตัวกรองสามช่อง */
+  .viper-platform .users-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 14px; }
+  .viper-platform .users-filters .users-search { grid-column: 1 / -1; }
+  .viper-platform .users-filters:has(.users-filter-clear) .users-search { grid-column: 1 / span 2; }
+  .viper-platform .users-filters .users-filter-clear { grid-area: 1 / 3; }
+  .viper-platform .users-filters select { width: 100%; max-width: none; min-width: 0; padding: 0 4px; }
 }

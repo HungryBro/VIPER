@@ -4,6 +4,7 @@
 // B1: คำสั่งย้ายจากแต่ละแถวไปแถบคำสั่ง เลือกหลายคนแล้วสั่งครั้งเดียว (Q302) คนที่สั่งไม่ได้ถูกข้าม (Q305)
 // B2: ลบบัญชีก็สั่งจากแถบเดียวกัน ต้องเห็นของที่จะหายรวมกันแล้วพิมพ์จำนวนคนจึงลบได้
 // B3: กลุ่มของผู้ใช้ (ปกติคือชั้นปี) จัดการในกล่อง "จัดการกลุ่ม" ย้ายคนด้วยปุ่ม "ย้ายกลุ่ม" ในแถบเดียวกัน
+// B4: กรองตามกลุ่ม บทบาท และสถานะ ร่วมกับช่องค้นหา เลือกทั้งหมดตอนกรองกลุ่มอยู่ = สั่งทั้งกลุ่ม
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Clock3, Search, ShieldAlert, Trash2, Users } from 'lucide-react';
 
@@ -27,7 +28,7 @@ import {
   type BulkResult,
   type UserDeletion,
 } from '../../lib/adminApi';
-import { isAdmin, roleLabel } from '../permissions';
+import { isAdmin, roleKey, roleLabel, type RoleKey } from '../permissions';
 import { useToast } from '../toast';
 import { Badge, Button, Empty, Modal, cx, time } from '../ui';
 import { useStackedTable } from '../useStackedTable';
@@ -51,6 +52,15 @@ const withBanEnd = (update: AdminUserUpdate, banMs?: number): AdminUserUpdate =>
 
 const matches = (account: AdminUser, query: string): boolean =>
   `${account.display_name} ${account.email} ${roleLabel(account)}`.toLowerCase().includes(query.trim().toLowerCase());
+
+// '' = ไม่กรอง, group เป็น 'none' (ไม่มีกลุ่ม) หรือ id ของกลุ่ม
+type Filters = { group: string; role: '' | RoleKey; status: '' | 'active' | 'banned' };
+const NO_FILTERS: Filters = { group: '', role: '', status: '' };
+
+const passes = (account: AdminUser, { group, role, status }: Filters): boolean =>
+  (!group || String(account.group_id ?? 'none') === group) &&
+  (!role || roleKey(account) === role) &&
+  (!status || isBanned(account) === (status === 'banned'));
 
 const joinedOn = (value: string): string =>
   new Date(value).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric' });
@@ -599,6 +609,7 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [deleting, setDeleting] = useState<AdminUser | null>(null);
@@ -669,17 +680,39 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
       done: 'แบนผู้ใช้แล้ว',
     });
 
-  const shown = users.filter((account) => matches(account, query));
+  const groupNames = new Map(groups.map((group) => [group.id, group.name]));
+  // กลุ่มที่กรองอยู่ถูกลบไปแล้ว = ทุกกลุ่ม (เปลี่ยนชื่อ id เดิม ตัวกรองจึงอยู่ต่อ)
+  const groupFilter = filters.group === 'none' || groupNames.has(Number(filters.group)) ? filters.group : '';
+  const active = { ...filters, group: groupFilter };
+  const filtered = Boolean(query.trim() || active.group || active.role || active.status);
+  const shown = users.filter((account) => matches(account, query) && passes(account, active));
   const picked = shown.filter((account) => selected.has(account.id));
   const allPicked = shown.length > 0 && picked.length === shown.length;
   const tooMany = picked.length > BULK_LIMIT;
-  const groupNames = new Map(groups.map((group) => [group.id, group.name]));
 
-  const search = (value: string) => {
-    setQuery(value);
-    // คนที่คำค้นซ่อนไม่ค้างการเลือก (คำสั่งต้องไม่โดนคนที่มองไม่เห็น)
-    setSelected(new Set(users.filter((account) => selected.has(account.id) && matches(account, value)).map((a) => a.id)));
+  // คนที่ไม่แสดงต้องไม่ค้างการเลือก ตัดที่นี่ที่เดียว ไม่ว่าจะหายเพราะคำค้น ตัวกรอง คำสั่ง แบนครบเวลา หรือโหลดใหม่
+  if (selected.size !== picked.length) setSelected(new Set(picked.map((account) => account.id)));
+
+  // กล่องคำสั่งที่เปิดอยู่ถือรายชื่อตอนกดปุ่ม ถ้ามีคนหายจากตารางระหว่างนั้น ปิดกล่องแล้วให้สั่งใหม่
+  const orderIds = order?.ids ?? moveIds ?? doomedIds;
+  const orderStale = orderIds?.some((id) => !picked.some((account) => account.id === id)) ?? false;
+  useEffect(() => {
+    if (!orderStale) return;
+    setOrder(null);
+    setMoveIds(null);
+    setDoomedIds(null);
+    notify('รายชื่อที่แสดงเปลี่ยนไป จึงปิดกล่องคำสั่ง กรุณาเลือกแล้วสั่งใหม่');
+  }, [orderStale, notify]);
+
+  const clearFilters = () => {
+    setQuery('');
+    setFilters(NO_FILTERS);
   };
+  const clearButton = (
+    <Button kind="ghost" className="users-filter-clear" onClick={clearFilters}>
+      ล้างตัวกรอง
+    </Button>
+  );
 
   const toggle = (id: number) => {
     const next = new Set(selected);
@@ -716,22 +749,53 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
           <p>จัดการบัญชี สิทธิ์ผู้สอน และสถานะของผู้ใช้ · เลือกคนในตารางก่อนจึงสั่งได้</p>
         </div>
         <div className="users-heading-actions">
-          <Badge>{users.length} ผู้ใช้</Badge>
+          <Badge>{filtered ? `แสดง ${shown.length} จาก ${users.length} คน` : `${users.length} ผู้ใช้`}</Badge>
           <Button kind="secondary" disabled={loading || !!error} onClick={() => setManaging(true)}>
             <Users size={16} />
             จัดการกลุ่ม
           </Button>
         </div>
       </div>
-      <label className="search-field users-search">
-        <Search size={17} />
-        <input
-          aria-label="ค้นหาผู้ใช้"
-          value={query}
-          onChange={(event) => search(event.target.value)}
-          placeholder="ค้นหาชื่อ อีเมล หรือบทบาท"
-        />
-      </label>
+      <div className="users-filters">
+        <label className="search-field users-search">
+          <Search size={17} />
+          <input
+            aria-label="ค้นหาผู้ใช้"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="ค้นหาชื่อ อีเมล หรือบทบาท"
+          />
+        </label>
+        <select aria-label="กรองตามกลุ่ม" value={groupFilter} onChange={(event) => setFilters({ ...filters, group: event.target.value })}>
+          <option value="">ทุกกลุ่ม</option>
+          {groups.map((group) => (
+            <option key={group.id} value={group.id}>
+              {group.name}
+            </option>
+          ))}
+          <option value="none">ไม่มีกลุ่ม</option>
+        </select>
+        <select
+          aria-label="กรองตามบทบาท"
+          value={filters.role}
+          onChange={(event) => setFilters({ ...filters, role: event.target.value as Filters['role'] })}
+        >
+          <option value="">ทุกบทบาท</option>
+          <option value="learner">ผู้ใช้</option>
+          <option value="instructor">ผู้สอน</option>
+          <option value="admin">ผู้ดูแล</option>
+        </select>
+        <select
+          aria-label="กรองตามสถานะ"
+          value={filters.status}
+          onChange={(event) => setFilters({ ...filters, status: event.target.value as Filters['status'] })}
+        >
+          <option value="">ทุกสถานะ</option>
+          <option value="active">เปิดใช้งาน</option>
+          <option value="banned">ถูกแบน</option>
+        </select>
+        {filtered && clearButton}
+      </div>
       {error ? (
         <section className="panel">
           <Empty
@@ -898,8 +962,8 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
             </tbody>
           </table>
           {!shown.length && (
-            <Empty icon={Search} title="ไม่พบผู้ใช้">
-              ลองใช้คำค้นอื่น
+            <Empty icon={Search} title="ไม่พบผู้ใช้" action={filtered ? clearButton : undefined}>
+              ลองใช้คำค้นหรือตัวกรองอื่น
             </Empty>
           )}
         </section>
