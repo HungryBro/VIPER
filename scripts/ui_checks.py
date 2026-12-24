@@ -71,6 +71,11 @@ class Api:
         self.templates = [template(10, "SIFT"), template(11, "ORB")]
         self.private = []
         self.users = list(USERS)
+        self.groups = []  # B3: {"id", "name"}; members are counted from self.users
+        self.next_group = 0
+        self.hold_group = -1  # a move preview for this group is answered later, by the check
+        self.held = []
+        self.gone_group = -1  # a move to this group answers 409: deleted by someone else
         self.delete_conflicts = 0  # how many bulk deletes answer 409 before one works
 
     def handle(self, route, request):
@@ -103,20 +108,57 @@ class Api:
             return send(rows, headers=headers)
         if path == "/api/admin/users":
             return send(self.users)
+        if path == "/api/admin/groups" or path.startswith("/api/admin/groups/"):
+            group_id = None if path == "/api/admin/groups" else int(path.rsplit("/", 1)[1])
+            if request.method == "GET":
+                return send([{**g, "members": sum(u.get("group_id") == g["id"] for u in self.users)}
+                             for g in sorted(self.groups, key=lambda g: g["name"])])
+            if request.method == "DELETE":
+                self.groups = [g for g in self.groups if g["id"] != group_id]
+                self.users = [{**u, "group_id": None} if u.get("group_id") == group_id else u for u in self.users]
+                return route.fulfill(status=204)
+            name = " ".join(json.loads(request.post_data)["name"].split())
+            if any(g["name"] == name and g["id"] != group_id for g in self.groups):
+                return send({"detail": "มีกลุ่มชื่อนี้อยู่แล้ว"}, status=409)
+            if request.method == "POST":
+                self.next_group += 1
+                group_id = self.next_group
+                self.groups.append({"id": group_id, "name": name})
+            else:
+                self.groups = [{**g, "name": name} if g["id"] == group_id else g for g in self.groups]
+            return send({"id": group_id, "name": name, "members": 0}, status=201 if request.method == "POST" else 200)
         if path == "/api/admin/users/bulk" and request.method == "POST":
             order = json.loads(request.post_data or "{}")
             ids = order.pop("user_ids")
-            order.pop("dry_run")
+            dry_run = order.pop("dry_run")
+            moving = "group_id" in order
 
             def why(user):
                 if user["provider"] == "system":
                     return "บัญชีระบบแก้ไขไม่ได้"
+                if moving:
+                    same = user.get("group_id") == order["group_id"]
+                    return "อยู่กลุ่มนี้อยู่แล้ว" if same else None
                 return "บัญชีของคุณเอง" if user["id"] == ADMIN["id"] else None
 
             picked = [u for u in self.users if u["id"] in ids]
-            return send({"updated": [{**u, **order} for u in picked if not why(u)],
-                         "skipped": [{"id": u["id"], "display_name": u["display_name"], "reason": why(u)}
-                                     for u in picked if why(u)]})
+            updated = [{**u, **order} for u in picked if not why(u)]
+            names = {g["id"]: g["name"] for g in self.groups}
+            answer = {"updated": updated,
+                      "skipped": [{"id": u["id"], "display_name": u["display_name"], "reason": why(u)}
+                                  for u in picked if why(u)],
+                      "leaving": {u["id"]: names[u["group_id"]] for u in picked
+                                  if moving and not why(u) and u.get("group_id")}}
+            if moving and order["group_id"] == self.gone_group:
+                self.groups = [g for g in self.groups if g["id"] != self.gone_group]
+                return send({"detail": "กลุ่มนี้ถูกลบไปแล้ว จึงยังไม่ได้ย้ายใคร"}, status=409)
+            if moving and dry_run and order["group_id"] == self.hold_group:
+                self.held.append((route, answer))
+                return None
+            if not dry_run:
+                changed = {u["id"]: u for u in updated}
+                self.users = [changed.get(u["id"], u) for u in self.users]
+            return send(answer)
         if path == "/api/admin/users/bulk-delete" and request.method == "POST":
             order = json.loads(request.post_data or "{}")
             if not order.get("dry_run") and self.delete_conflicts:
@@ -130,6 +172,9 @@ class Api:
 
             picked = [u for u in self.users if u["id"] in order["user_ids"]]
             doomed = [{k: u[k] for k in ("id", "display_name", "email")} for u in picked if not why(u)]
+            if not order.get("dry_run"):
+                gone = {u["id"] for u in doomed}
+                self.users = [u for u in self.users if u["id"] not in gone]
             return send({"deleted": doomed,
                          "skipped": [{"id": u["id"], "display_name": u["display_name"], "reason": why(u)}
                                      for u in picked if why(u)],
@@ -280,7 +325,7 @@ def run():
         page.keyboard.press("Space")
         check("B1 Space selects a row", ticked() == 2 and admin_box.is_checked())
         names = ["แบนคนที่เลือก", "เปลี่ยนบทบาทคนที่เลือก"]
-        buttons = ["ยกเลิกแบน", "เปิดสิทธิ์ผู้สอน", "ปิดสิทธิ์ผู้สอน", "ล้างการเลือก", "ลบบัญชี"]
+        buttons = ["ยกเลิกแบน", "เปิดสิทธิ์ผู้สอน", "ปิดสิทธิ์ผู้สอน", "ย้ายกลุ่ม", "ล้างการเลือก", "ลบบัญชี"]
         check("B1 action bar has every order and clear",
               all(bar.get_by_label(n).count() == 1 for n in names)
               and all(bar.get_by_role("button", name=n, exact=True).count() == 1 for n in buttons))
@@ -304,7 +349,7 @@ def run():
               sorted(sent["user_ids"]) == [1, 2, 3] and sent["can_teach"] is True and sent["dry_run"] is False
               and set(sent) == {"user_ids", "can_teach", "dry_run"}, json.dumps(sent))
         check("B1 rows update, selection clears, toast counts changed and skipped",
-              "มี" == page.locator("tr[data-user-id='3'] td").nth(3).inner_text().strip() and ticked() == 0
+              "มี" == page.locator("tr[data-user-id='3'] td").nth(4).inner_text().strip() and ticked() == 0
               and bar.count() == 0 and page.get_by_text("เปลี่ยนแล้ว 1 คน ข้าม 2 คน").count() == 1)
 
         page.get_by_role("checkbox", name="เลือก VIPER Official (official-templates@viper.local)").check()
@@ -378,16 +423,192 @@ def run():
         check("B2 nobody deletable: no delete button and no field",
               remove.count() == 0 and typed.count() == 0)
         page.keyboard.press("Escape")
+        api.users = list(USERS)  # the deletion above really removes rows from the mock
         page.goto(f"{BASE}/")
         page.wait_for_timeout(1500)
         stat = page.locator(".stat", has_text="ผู้ใช้ที่เปิดใช้งาน").inner_text() if page.locator(".stat", has_text="ผู้ใช้ที่เปิดใช้งาน").count() else page.get_by_text("ผู้ใช้ที่เปิดใช้งาน").locator("..").inner_text()
         check("B5 admin dashboard active users excludes system (2)", "2" in stat and "3" not in stat, stat.replace("\n", " "))
         ctx.close()
 
+        # ---- B3: กลุ่มของผู้ใช้ ----
+        api = Api()
+        ctx, page, _ = new_page(browser, api)
+        page.goto(f"{BASE}/users")
+        page.wait_for_selector("tr[data-user-id='1']")
+        bar = page.get_by_role("region", name="คำสั่งกับผู้ใช้ที่เลือก")
+        dialog = page.get_by_role("dialog")
+        move = bar.get_by_role("button", name="ย้ายกลุ่ม")
+        cell = lambda user_id: page.locator(f"tr[data-user-id='{user_id}'] td.users-group").inner_text().strip()
+        tick = lambda name: page.get_by_role("checkbox", name=f"เลือก {name}").check()
+        confirm = dialog.get_by_role("button", name="ยืนยัน")
+        row = lambda name: dialog.locator("label.group-choice", has_text=name)
+        choices = lambda: [" ".join(t.split()) for t in dialog.locator("label.group-choice").all_inner_texts()]
+        chosen = lambda: [" ".join(t.split()) for t in dialog.locator("label.group-choice:has(input:checked)").all_inner_texts()]
+        changes = dialog.get_by_label("คนที่จะเปลี่ยน")
+        orders = lambda: [json.loads(c[3]) for c in api.calls if c[0] == "POST" and c[1] == "/api/admin/users/bulk"]
+        check("B3 the table has a group column, everyone starts without one",
+              page.locator("thead th").all_inner_texts().count("กลุ่ม") == 1
+              and [cell(i) for i in (1, 2, 3)] == ["ไม่มีกลุ่ม"] * 3)
+        tick("Learner (learner@example.com)")
+        move.click()
+        check("B3 move box with no group yet: the form to make one, only 'no group', nothing chosen",
+              dialog.get_by_role("heading", name="ย้าย 1 คนไปกลุ่ม").count() == 1
+              and dialog.get_by_label("ชื่อกลุ่มใหม่").count() == 1 and choices() == ["ไม่มีกลุ่ม"]
+              and chosen() == [] and confirm.is_disabled() and orders() == [], str(choices()))
+        page.keyboard.press("Escape")
+
+        page.get_by_role("button", name="จัดการกลุ่ม").click()
+        dialog.get_by_text("ยังไม่มีกลุ่ม", exact=True).wait_for()
+        check("B3 the manage box has its empty state", dialog.get_by_role("radio").count() == 0)
+        page.keyboard.press("Escape")
+
+        page.get_by_role("button", name="จัดการกลุ่ม").click()
+        field = dialog.get_by_label("ชื่อกลุ่มใหม่")
+        create = dialog.get_by_role("button", name="สร้างกลุ่ม")
+        groups = dialog.get_by_role("list", name="กลุ่มทั้งหมด")
+        rows = lambda: [" ".join(t.split()) for t in groups.locator(".group-name").all_inner_texts()]
+        empty_disabled = create.is_disabled()
+        for name in ("  นักศึกษาปี   68 ", "ปี 69"):
+            field.fill(name)
+            field.press("Enter")
+            page.wait_for_function("() => document.querySelector('[aria-label=ชื่อกลุ่มใหม่]').value === ''")
+        check("B3 create: the list shows each name with its number of people",
+              empty_disabled and rows() == ["นักศึกษาปี 68 0 คน", "ปี 69 0 คน"], str(rows()))
+        field.fill("นักศึกษาปี 68")
+        create.click()
+        dialog.get_by_role("alert").wait_for()
+        check("B3 a name already used shows the server message and keeps what was typed",
+              dialog.get_by_role("alert").inner_text() == "มีกลุ่มชื่อนี้อยู่แล้ว" and len(rows()) == 2
+              and field.input_value() == "นักศึกษาปี 68")
+        dialog.get_by_role("button", name="เปลี่ยนชื่อกลุ่ม ปี 69").click()
+        renaming = dialog.get_by_label("ชื่อใหม่ของกลุ่ม ปี 69")
+        renaming.press("Escape")
+        check("B3 Escape leaves the rename, not the box", renaming.count() == 0 and dialog.count() == 1)
+        dialog.get_by_role("button", name="เปลี่ยนชื่อกลุ่ม ปี 69").click()
+        renaming.fill("รุ่น 69")
+        renaming.press("Enter")
+        renaming.wait_for(state="detached")
+        check("B3 rename in place", rows() == ["นักศึกษาปี 68 0 คน", "รุ่น 69 0 คน"], str(rows()))
+        page.keyboard.press("Escape")
+
+        move.click()
+        check("B3 move box: each group with its number of people, 'no group' last, nothing chosen, confirm off",
+              choices() == ["นักศึกษาปี 68 0 คน", "รุ่น 69 0 คน", "ไม่มีกลุ่ม"] and chosen() == []
+              and confirm.is_disabled() and orders() == [], str(choices()))
+        box = row("นักศึกษาปี 68").bounding_box()
+        row("นักศึกษาปี 68").click(position={"x": box["width"] - 8, "y": box["height"] / 2})  # empty end of the row
+        changes.wait_for()
+        first_box = dialog.inner_text()
+        check("B3 clicking anywhere on a row chooses it and shows the preview in the same box",
+              chosen() == ["นักศึกษาปี 68 0 คน"] and page.get_by_role("dialog").count() == 1
+              and "จะเปลี่ยน 1 คน" in first_box and confirm.is_enabled() and [b["dry_run"] for b in orders()] == [True])
+        confirm.click()
+        dialog.wait_for(state="detached")
+        check("B3 move: the row shows the new group, no 'leaving' note for someone without one",
+              cell(3) == "นักศึกษาปี 68" and "ออกจาก" not in first_box and bar.count() == 0, cell(3))
+        tick("Learner (learner@example.com)")
+        tick("Admin (admin@example.com)")
+        move.click()
+        row("รุ่น 69").click()
+        changes.wait_for()
+        lines = changes.locator("li").all_inner_texts()
+        check("B3 the box names the group each person leaves, only for those who have one",
+              len(lines) == 2 and [("ออกจาก นักศึกษาปี 68" in t, "Learner" in t) for t in lines].count((True, True)) == 1
+              and [("ออกจาก" in t) for t in lines].count(True) == 1, str(lines))
+        confirm.click()
+        dialog.wait_for(state="detached")
+        sent = [json.loads(c[3]) for c in api.calls if c[0] == "POST" and c[1] == "/api/admin/users/bulk"][-1]
+        check("B3 the order is just the group", sorted(sent) == ["dry_run", "group_id", "user_ids"], str(sent))
+        page.get_by_role("button", name="จัดการกลุ่ม").click()
+        groups.wait_for()
+        check("B3 table and counts agree after moving", [cell(2), cell(3)] == ["รุ่น 69"] * 2
+              and rows() == ["นักศึกษาปี 68 0 คน", "รุ่น 69 2 คน"], str(rows()))
+        dialog.get_by_role("button", name="ลบกลุ่ม รุ่น 69").click()
+        text = dialog.inner_text().replace("\n", " ")
+        check("B3 delete asks first: how many lose the group, no account is deleted",
+              "2 คนจะไม่มีกลุ่ม" in text and "ไม่มีบัญชีใดถูกลบ" in text
+              and not [c for c in api.calls if c[0] == "DELETE"], text)
+        dialog.get_by_role("button", name="ลบกลุ่ม", exact=True).click()
+        dialog.get_by_text("รุ่น 69").wait_for(state="detached")
+        page.keyboard.press("Escape")
+        tick("Learner (learner@example.com)")
+        move.click()
+        check("B3 after deleting a group: everyone stays, they show no group, the move box drops it",
+              page.locator("tbody tr").count() == 3 and [cell(2), cell(3)] == ["ไม่มีกลุ่ม"] * 2
+              and choices() == ["นักศึกษาปี 68 0 คน", "ไม่มีกลุ่ม"], str(choices()))
+        row("ไม่มีกลุ่ม").click()
+        dialog.get_by_text("ไม่มีใครเปลี่ยนได้").wait_for()
+        check("B3 nobody can be moved: the skipped are listed and confirm stays off",
+              dialog.get_by_label("คนที่ถูกข้าม").count() == 1 and confirm.is_disabled())
+        page.keyboard.press("Escape")
+
+        # a slow preview of an earlier choice must not replace the one of the later choice
+        move.click()
+        api.hold_group = 1
+        with page.expect_request(lambda r: r.url.endswith("/api/admin/users/bulk")):
+            row("นักศึกษาปี 68").click()
+        waiting = dialog.get_by_text("กำลังตรวจว่าใครเปลี่ยนได้บ้าง").count() == 1 and confirm.is_disabled()
+        row("ไม่มีกลุ่ม").click()
+        dialog.get_by_text("ไม่มีใครเปลี่ยนได้").wait_for()
+        late, answer = api.held.pop()
+        late.fulfill(status=200, content_type="application/json", body=json.dumps(answer))
+        page.wait_for_timeout(500)
+        check("B3 confirm is off while the preview loads, and a late older preview is dropped",
+              waiting and chosen() == ["ไม่มีกลุ่ม"] and changes.count() == 0 and confirm.is_disabled())
+        api.hold_group = -1
+
+        field = dialog.get_by_label("ชื่อกลุ่มใหม่")
+        field.fill("นักศึกษาปี 70")
+        field.press("Enter")
+        changes.wait_for()
+        check("B3 a group made in the move box joins the list and is chosen",
+              chosen() == ["นักศึกษาปี 70 0 คน"] and field.input_value() == "" and confirm.is_enabled(), str(chosen()))
+        field.fill("นักศึกษาปี 68")
+        field.press("Enter")
+        dialog.get_by_role("alert").wait_for()
+        check("B3 a name already used in the move box keeps the choice and what was typed",
+              dialog.get_by_role("alert").inner_text() == "มีกลุ่มชื่อนี้อยู่แล้ว" and chosen() == ["นักศึกษาปี 70 0 คน"]
+              and field.input_value() == "นักศึกษาปี 68")
+        check("B3 the move box has no rename or delete",
+              dialog.get_by_role("button", name="เปลี่ยนชื่อ").count() == 0
+              and dialog.get_by_role("button", name="ลบ").count() == 0)
+        dialog.locator("input[type='radio']:checked").focus()
+        page.keyboard.press("ArrowDown")
+        dialog.get_by_text("ไม่มีใครเปลี่ยนได้").wait_for()
+        down = chosen()
+        page.keyboard.press("ArrowUp")
+        changes.wait_for()
+        check("B3 arrow keys move between the choices", down == ["ไม่มีกลุ่ม"] and chosen() == ["นักศึกษาปี 70 0 คน"],
+              f"down={down} up={chosen()}")
+        inside_box = []
+        for _ in range(9):
+            page.keyboard.press("Tab")
+            inside_box.append(page.evaluate("() => !!document.activeElement.closest('[role=dialog]')"))
+        page.keyboard.press("Escape")
+        check("B3 focus stays in the box and Escape closes it without moving anyone",
+              all(inside_box) and dialog.count() == 0 and cell(3) == "ไม่มีกลุ่ม"
+              and len([b for b in orders() if not b["dry_run"]]) == 2, str(inside_box))
+
+        move.click()
+        api.gone_group = next(g["id"] for g in api.groups if g["name"] == "นักศึกษาปี 70")
+        row("นักศึกษาปี 70").click()
+        dialog.get_by_role("alert").wait_for()
+        row("นักศึกษาปี 70").wait_for(state="detached")
+        check("B3 a group deleted meanwhile: the message, a new list, no choice",
+              dialog.get_by_role("alert").inner_text() == "กลุ่มนี้ถูกลบไปแล้ว จึงยังไม่ได้ย้ายใคร"
+              and choices() == ["นักศึกษาปี 68 0 คน", "ไม่มีกลุ่ม"] and chosen() == [] and confirm.is_disabled(),
+              str(choices()))
+        page.keyboard.press("Escape")
+        height = bar.bounding_box()["height"]
+        check("B3 1440px: the action bar takes one or two lines", height <= 120, f"height={height}")
+        ctx.close()
+
         # B1 at 375 px with a long table: the bar stays on screen and nothing runs off the side
         api = Api()
         api.users += [{**USERS[2], "id": 100 + i, "email": f"student{i}.with.a.long.address@example.ac.th",
-                       "display_name": f"นักศึกษาคนที่ {i} ชื่อยาวมากพอให้ต้องตัดบรรทัด"} for i in range(30)]
+                       "display_name": f"นักศึกษาคนที่ {i} ชื่อยาวมากพอให้ต้องตัดบรรทัด", "group_id": 1} for i in range(30)]
+        api.groups = [{"id": 1, "name": "นักศึกษาชั้นปีที่หนึ่งสาขาวิศวกรรมคอมพิวเตอร์และปัญญาประดิษฐ์รหัสหกแปด"}]
+        api.groups += [{"id": i, "name": f"รุ่น {i}"} for i in range(2, 22)]
         ctx, page, _ = new_page(browser, api, has_touch=True, is_mobile=True)
         page.set_viewport_size({"width": 375, "height": 812})
         page.goto(f"{BASE}/users")
@@ -406,6 +627,26 @@ def run():
               bar.locator("strong").inner_text() == "เลือก 33 คน" and inside(at_top) and inside(in_middle),
               f"top={at_top} middle={in_middle}")
         check("B1 375px: no sideways overflow with the action bar", not outside(), str(outside()))
+        height = bar.bounding_box()["height"]
+        check("B3 375px: the bar with the move button covers less than 40% of the screen", height < 0.4 * 812,
+              f"height={height}")
+        page.get_by_role("button", name="จัดการกลุ่ม").click()
+        page.get_by_role("dialog").get_by_role("list", name="กลุ่มทั้งหมด").wait_for()
+        check("B3 375px: the group box fits a long name", not outside(), str(outside()))
+        page.keyboard.press("Escape")
+        bar.get_by_role("button", name="ย้ายกลุ่ม").click()
+        confirm = page.get_by_role("dialog").get_by_role("button", name="ยืนยัน")
+        groups = page.get_by_role("dialog").get_by_role("list", name="ตัวเลือกกลุ่ม")
+        scrolls = groups.evaluate("list => list.scrollHeight > list.clientHeight")
+        before = confirm.bounding_box()
+        check("B3 375px: a long list of groups scrolls inside the move box, its buttons stay in view",
+              scrolls and inside(before) and not outside(), f"scrolls={scrolls} confirm={before} {outside()}")
+        page.get_by_role("dialog").locator("label.group-choice").first.click()
+        page.get_by_role("dialog").get_by_text("จะเปลี่ยน").or_(page.get_by_role("dialog").get_by_text("ไม่มีใครเปลี่ยนได้")).wait_for()
+        after = confirm.bounding_box()
+        check("B3 375px: with the preview shown the buttons are still in view and nothing runs off the side",
+              inside(after) and not outside(), f"confirm={after} {outside()}")
+        page.keyboard.press("Escape")
         bar.get_by_role("button", name="ปิดสิทธิ์ผู้สอน", exact=True).click()
         page.get_by_role("dialog").get_by_role("button", name="ยืนยัน").wait_for()
         confirm = page.get_by_role("dialog").get_by_role("button", name="ยืนยัน")

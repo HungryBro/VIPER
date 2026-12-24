@@ -477,6 +477,28 @@
   overflow-wrap: anywhere;
 }
 .viper-platform .users-bulk-divider { align-self: stretch; width: 1px; margin: 0 8px; background: var(--line); }
+/* B3: กลุ่มของผู้ใช้ ชื่อยาวได้ถึง 80 ตัว จึงต้องตัดบรรทัดได้ */
+.viper-platform .users-heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.viper-platform .users-group { max-width: 220px; overflow-wrap: anywhere; }
+.viper-platform .group-form { display: flex; flex-wrap: wrap; gap: 8px; }
+.viper-platform .group-form input { flex: 1 1 200px; min-width: 0; min-height: 40px; padding: 0 10px; border: 1px solid var(--ink); border-radius: 4px; }
+.viper-platform .group-list { max-height: 40dvh; overflow-y: auto; margin-top: 14px; border-top: 1px solid var(--line); }
+.viper-platform .group-list li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.viper-platform .group-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.viper-platform .group-name { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; line-height: 1.7; }
+/* ยืนยันลบ: ข้อความเต็มบรรทัด ปุ่มอยู่บรรทัดถัดไปชิดขวา */
+.viper-platform .group-row.confirm { justify-content: flex-end; }
+.viper-platform .group-row.confirm .group-name { flex-basis: 100%; }
+/* กล่องย้ายกลุ่ม: เลื่อนเฉพาะเนื้อหา ปุ่มยืนยันอยู่ในจอเสมอ */
+.viper-platform .modal:has(.move-body) { display: flex; flex-direction: column; overflow: hidden; }
+.viper-platform .modal:has(.move-body) > header,
+.viper-platform .modal:has(.move-body) > .modal-actions { flex-shrink: 0; }
+.viper-platform .move-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.viper-platform .move-body .group-list { max-height: 28dvh; margin-bottom: 12px; }
+.viper-platform .move-body .group-list li { padding: 0; }
+.viper-platform .group-choice { flex-wrap: nowrap; gap: 12px; min-height: 44px; padding: 8px 6px; cursor: pointer; }
+.viper-platform .group-choice input { flex-shrink: 0; width: 18px; height: 18px; }
+.viper-platform .group-choice:has(input:checked) { background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .viper-platform .bulk-confirm { display: grid; gap: 6px; font-size: var(--text-ui); font-weight: 600; }
 .viper-platform .bulk-confirm input { width: 100%; max-width: 160px; min-height: 40px; padding: 0 10px; border: 1px solid var(--ink); border-radius: 4px; }
 @media (max-width: 699px) {
@@ -495,11 +517,13 @@
     z-index: 1;
   }
   .viper-platform .page table.stack-table.users-table td:nth-child(2) { padding-right: 40px; }
-  .viper-platform .users-bulk-bar { display: grid; grid-template-columns: 1fr 1fr; bottom: 8px; padding: 10px; }
+  .viper-platform .users-bulk-bar { display: grid; grid-template-columns: repeat(6, 1fr); bottom: 8px; padding: 10px; }
   .viper-platform .users-bulk-bar select,
-  .viper-platform .users-bulk-bar .btn { width: 100%; min-width: 0; }
-  /* จอแคบ: ปุ่มลบอยู่แถวเดียวกับจำนวนที่เลือก แยกจากคำสั่งอื่นโดยแถบไม่สูงขึ้น */
-  .viper-platform .users-bulk-bar strong { grid-area: 1 / 1; }
+  .viper-platform .users-bulk-bar .btn { grid-column: span 3; width: 100%; min-width: 0; }
+  /* จอแคบ: จำนวนที่เลือก ล้างการเลือก และปุ่มลบอยู่แถวบนสุด คำสั่งอื่นแถวละสอง */
+  .viper-platform .users-bulk-bar strong { grid-area: 1 / 1 / auto / span 2; align-self: center; }
+  .viper-platform .users-bulk-bar .btn.users-bulk-clear { grid-area: 1 / 3 / auto / span 2; }
   .viper-platform .users-bulk-divider { display: none; }
-  .viper-platform .users-bulk-bar .btn.users-bulk-delete { grid-area: 1 / 2; width: auto; justify-self: end; }
+  .viper-platform .users-bulk-bar .btn.users-bulk-delete { grid-area: 1 / 5 / auto / span 2; width: auto; justify-self: end; }
+  .viper-platform .users-group { max-width: none; }
 }

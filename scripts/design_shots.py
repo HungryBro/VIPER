@@ -148,8 +148,14 @@ def make_handler(me):
                           "request_path": "/x", "status_code": 200, "created_at": iso(i * 30)} for i in range(1, 7)],
                         headers={"X-Total-Count": "6"})
         if path == "/api/admin/users":
-            return send([LEARNER, TEACHER, ADMIN])
+            return send([{**LEARNER, "group_id": 1}, {**TEACHER, "group_id": None}, {**ADMIN, "group_id": None}])
+        if path == "/api/admin/groups":
+            return send([{"id": 1, "name": "นักศึกษาปี 68", "members": 1}, {"id": 2, "name": "นักศึกษาปี 69", "members": 0}])
         if path == "/api/admin/users/bulk":
+            moving = "group_id" in (request.post_data or "")
+            if moving:  # a group order skips neither the admin's own account nor other admins
+                return send({"updated": [LEARNER, TEACHER, ADMIN], "skipped": [],
+                             "leaving": {str(LEARNER["id"]): "นักศึกษาปี 68"}})
             return send({"updated": [LEARNER, TEACHER],
                          "skipped": [{"id": ADMIN["id"], "display_name": ADMIN["display_name"], "reason": "บัญชีของคุณเอง"}]})
         if path == "/api/admin/users/bulk-delete":
@@ -273,6 +279,21 @@ with sync_playwright() as p:
                     pg.get_by_role("button", name="ลบบัญชี", exact=True).click()
                     pg.wait_for_timeout(500)
                     pg.screenshot(path=os.path.join(OUT, name.replace(".png", "-delete.png")))
+                    pg.keyboard.press("Escape")
+                    pg.get_by_role("button", name="ย้ายกลุ่ม").click()
+                    pg.wait_for_timeout(500)
+                    pg.screenshot(path=os.path.join(OUT, name.replace(".png", "-move.png")))
+                    pg.locator("label.group-choice", has_text="นักศึกษาปี 69").click()
+                    pg.wait_for_timeout(500)
+                    pg.screenshot(path=os.path.join(OUT, name.replace(".png", "-move-chosen.png")))
+                    pg.keyboard.press("Escape")
+                    pg.get_by_role("button", name="จัดการกลุ่ม").click()
+                    pg.wait_for_timeout(500)
+                    pg.screenshot(path=os.path.join(OUT, name.replace(".png", "-groups.png")))
+                    pg.get_by_role("button", name="ลบกลุ่ม นักศึกษาปี 68").click()
+                    pg.wait_for_timeout(300)
+                    pg.screenshot(path=os.path.join(OUT, name.replace(".png", "-groups-delete.png")))
+                    pg.keyboard.press("Escape")
             if errs:
                 print(role, w, "errors:", errs[:3])
             if backend:

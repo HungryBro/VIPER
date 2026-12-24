@@ -6,6 +6,7 @@ export type AdminUser = AuthUser & {
   provider: string;
   last_login_at: string | null;
   created_at: string;
+  group_id: number | null; // เห็นเฉพาะผู้ดูแล (B3)
 };
 
 export type AdminUserUpdate = {
@@ -69,9 +70,13 @@ export async function listAdminUsers(): Promise<AdminUser[]> {
 export type BulkResult = {
   updated: AdminUser[];
   skipped: { id: number; display_name: string; reason: string }[];
+  leaving?: Record<string, string>; // คำสั่งย้ายกลุ่มเท่านั้น: id ของคน → ชื่อกลุ่มที่จะออก
 };
 
-export async function bulkUpdateAdminUsers(userIds: number[], order: AdminUserUpdate, dryRun: boolean): Promise<BulkResult> {
+// ย้ายกลุ่มสั่งผ่าน bulk เท่านั้น (PATCH ไม่รับ) group_id null = ไม่มีกลุ่ม
+export type BulkUpdate = AdminUserUpdate & { group_id?: number | null };
+
+export async function bulkUpdateAdminUsers(userIds: number[], order: BulkUpdate, dryRun: boolean): Promise<BulkResult> {
   const response = await apiFetch('/api/admin/users/bulk', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -79,6 +84,34 @@ export async function bulkUpdateAdminUsers(userIds: number[], order: AdminUserUp
   });
   if (!response.ok) throw new Error(await responseDetail(response));
   return response.json();
+}
+
+
+// กลุ่มของผู้ใช้ (B3) คนหนึ่งอยู่ได้กลุ่มเดียว
+export type AdminGroup = { id: number; name: string; members: number };
+
+export async function listAdminGroups(): Promise<AdminGroup[]> {
+  const response = await apiFetch('/api/admin/groups');
+  if (!response.ok) throw new Error(await responseDetail(response));
+  return response.json();
+}
+
+// ไม่ส่ง id = สร้างกลุ่มใหม่ ส่ง id = เปลี่ยนชื่อ
+export async function saveAdminGroup(name: string, id?: number): Promise<AdminGroup> {
+  const response = await apiFetch(id === undefined ? '/api/admin/groups' : `/api/admin/groups/${id}`, {
+    method: id === undefined ? 'POST' : 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  });
+  // 422 ของ pydantic เป็นรายการ ไม่ใช่ข้อความที่คนอ่าน
+  if (response.status === 422) throw new Error('ชื่อกลุ่มต้องยาว 1 ถึง 80 ตัวอักษร และใช้ตัวอักษรที่มองเห็นได้');
+  if (!response.ok) throw new Error(await responseDetail(response));
+  return response.json();
+}
+
+export async function deleteAdminGroup(id: number): Promise<void> {
+  const response = await apiFetch(`/api/admin/groups/${id}`, { method: 'DELETE' });
+  if (!response.ok) throw new Error(await responseDetail(response));
 }
 
 

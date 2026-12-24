@@ -3,19 +3,24 @@
 // สิทธิ์ผู้สอน (can_teach) เปิด/ปิดผ่าน modal ยืนยัน (C-10) ฝั่ง server ตรวจสิทธิ์ admin ซ้ำทุกครั้ง
 // B1: คำสั่งย้ายจากแต่ละแถวไปแถบคำสั่ง เลือกหลายคนแล้วสั่งครั้งเดียว (Q302) คนที่สั่งไม่ได้ถูกข้าม (Q305)
 // B2: ลบบัญชีก็สั่งจากแถบเดียวกัน ต้องเห็นของที่จะหายรวมกันแล้วพิมพ์จำนวนคนจึงลบได้
-import { useCallback, useEffect, useState } from 'react';
-import { Clock3, Search, ShieldAlert, Trash2 } from 'lucide-react';
+// B3: กลุ่มของผู้ใช้ (ปกติคือชั้นปี) จัดการในกล่อง "จัดการกลุ่ม" ย้ายคนด้วยปุ่ม "ย้ายกลุ่ม" ในแถบเดียวกัน
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Clock3, Search, ShieldAlert, Trash2, Users } from 'lucide-react';
 
 import { useAuth } from '../../auth/AuthContext';
 import {
   banOptions,
   bulkUpdateAdminUsers,
+  deleteAdminGroup,
   deleteAdminUser,
   deleteAdminUsers,
+  listAdminGroups,
   listAdminUsers,
   previewBulkDeletion,
   previewUserDeletion,
+  saveAdminGroup,
   updateAdminUser,
+  type AdminGroup,
   type AdminUser,
   type AdminUserUpdate,
   type BulkDeletion,
@@ -126,12 +131,13 @@ function DeleteUserDialog({ user, onClose, onDeleted }: { user: AdminUser; onClo
   );
 }
 
-function NameList({ label, people }: { label: string; people: BulkDeletion['deleted'] }) {
+function NameList({ label, people, note }: { label: string; people: BulkDeletion['deleted']; note?: (id: number) => string }) {
   return (
     <ul className="bulk-names" aria-label={label} tabIndex={0}>
       {people.map((user) => (
         <li key={user.id}>
           {user.display_name} <small className="muted">{user.email}</small>
+          {note?.(user.id) && <small> · {note(user.id)}</small>}
         </li>
       ))}
     </ul>
@@ -150,6 +156,25 @@ function SkippedList({ skipped }: { skipped: BulkResult['skipped'] }) {
           </li>
         ))}
       </ul>
+    </>
+  );
+}
+
+/** ผลของคำสั่งหลายคนจาก dry_run: ใครจะเปลี่ยน (คำสั่งย้ายบอกกลุ่มที่ออกด้วย) ใครถูกข้าม */
+function BulkPreview({ preview, message }: { preview: BulkResult; message: string }) {
+  const changing = preview.updated.length;
+  return (
+    <>
+      {changing > 0 && <p>{message}</p>}
+      <p><strong>{changing > 0 ? `จะเปลี่ยน ${changing} คน` : 'ไม่มีใครเปลี่ยนได้'}</strong></p>
+      {changing > 0 && (
+        <NameList
+          label="คนที่จะเปลี่ยน"
+          people={preview.updated}
+          note={(id) => (preview.leaving?.[id] ? `ออกจาก ${preview.leaving[id]}` : '')}
+        />
+      )}
+      <SkippedList skipped={preview.skipped} />
     </>
   );
 }
@@ -289,12 +314,7 @@ function BulkDialog({ order, onClose, onDone }: { order: BulkOrder; onClose: () 
         {!preview ? (
           !error && <p role="status">กำลังตรวจว่าใครเปลี่ยนได้บ้าง…</p>
         ) : (
-          <>
-            {changing > 0 && <p>{order.message}</p>}
-            <p><strong>{changing > 0 ? `จะเปลี่ยน ${changing} คน` : 'ไม่มีใครเปลี่ยนได้'}</strong></p>
-            {changing > 0 && <NameList label="คนที่จะเปลี่ยน" people={preview.updated} />}
-            <SkippedList skipped={preview.skipped} />
-          </>
+          <BulkPreview preview={preview} message={order.message} />
         )}
       </div>
       <div className="modal-actions">
@@ -311,10 +331,270 @@ function BulkDialog({ order, onClose, onDone }: { order: BulkOrder; onClose: () 
   );
 }
 
+/** ฟอร์มสร้างกลุ่ม ใช้ร่วมกันสองกล่อง onCreate ตอบ false เมื่อสร้างไม่ได้ ชื่อที่พิมพ์จะยังอยู่ */
+function NewGroupForm({ busy, onCreate }: { busy: boolean; onCreate: (name: string) => Promise<boolean> }) {
+  const [name, setName] = useState('');
+  return (
+    <form
+      className="group-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy && name.trim()) void onCreate(name).then((made) => made && setName(''));
+      }}
+    >
+      <input aria-label="ชื่อกลุ่มใหม่" maxLength={80} placeholder="เช่น นักศึกษาปี 68" value={name} onChange={(event) => setName(event.target.value)} />
+      <Button type="submit" disabled={busy || !name.trim()}>สร้างกลุ่ม</Button>
+    </form>
+  );
+}
+
+/** แถวของกลุ่ม ใช้ร่วมกันสองกล่อง: row วาดเนื้อในแถว children คือแถวท้ายที่ไม่ใช่กลุ่ม */
+function GroupList({ label, groups, row, children }: { label: string; groups: AdminGroup[]; row: (group: AdminGroup) => ReactNode; children?: ReactNode }) {
+  return (
+    <ul className="group-list" aria-label={label}>
+      {groups.map((group) => (
+        <li key={group.id}>{row(group)}</li>
+      ))}
+      {children}
+    </ul>
+  );
+}
+
+function GroupName({ name, members }: { name: string; members?: number }) {
+  return (
+    <span className="group-name">
+      {name} {members !== undefined && <small className="muted">{members} คน</small>}
+    </span>
+  );
+}
+
+/** กล่องย้ายกลุ่ม (B3): เลือกปลายทางแล้วเห็นผลจาก dry_run ในกล่องเดียวกันก่อนยืนยัน */
+function MoveDialog({
+  ids,
+  groups,
+  onClose,
+  onMoved,
+  onChanged,
+}: {
+  ids: number[];
+  groups: AdminGroup[];
+  onClose: () => void;
+  onMoved: (result: BulkResult) => void;
+  onChanged: () => Promise<void>;
+}) {
+  // undefined = ยังไม่ได้เลือก, null = ไม่มีกลุ่ม
+  const [choice, setChoice] = useState<number | null | undefined>(undefined);
+  const [preview, setPreview] = useState<BulkResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const latest = useRef(0);
+
+  // ล้างตัวเลือกด้วย: กลุ่มปลายทางอาจถูกลบไปแล้ว ให้ดูรายการใหม่แล้วเลือกอีกครั้ง
+  const fail = async (err: unknown) => {
+    setError(err instanceof Error ? err.message : 'ย้ายกลุ่มไม่สำเร็จ');
+    setChoice(undefined);
+    setPreview(null);
+    setBusy(false);
+    await onChanged();
+  };
+
+  const choose = async (next: number | null) => {
+    const turn = ++latest.current;
+    setChoice(next);
+    setPreview(null);
+    setError(null);
+    try {
+      const result = await bulkUpdateAdminUsers(ids, { group_id: next }, true);
+      // คำตอบของตัวเลือกก่อนหน้าที่มาช้าต้องไม่ทับตัวเลือกล่าสุด
+      if (turn === latest.current) setPreview(result);
+    } catch (err) {
+      if (turn === latest.current) await fail(err);
+    }
+  };
+
+  const create = async (name: string) => {
+    setBusy(true);
+    setError(null);
+    let made: AdminGroup | null = null;
+    try {
+      made = await saveAdminGroup(name);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'บันทึกกลุ่มไม่สำเร็จ');
+    }
+    await onChanged();
+    setBusy(false);
+    if (made) void choose(made.id);
+    return made !== null;
+  };
+
+  const send = async () => {
+    if (choice === undefined) return;
+    setBusy(true);
+    setError(null);
+    try {
+      onMoved(await bulkUpdateAdminUsers(ids, { group_id: choice }, false));
+    } catch (err) {
+      await fail(err);
+    }
+  };
+
+  const option = (value: number | null, name: string, members?: number) => (
+    <label className="group-row group-choice">
+      <input type="radio" name="move-group" checked={choice === value} disabled={busy} onChange={() => void choose(value)} />
+      <GroupName name={name} members={members} />
+    </label>
+  );
+
+  return (
+    <Modal title={`ย้าย ${ids.length} คนไปกลุ่ม`} onClose={onClose}>
+      <div className="modal-body move-body">
+        {error && (
+          <p className="auth-error" role="alert">
+            {error}
+          </p>
+        )}
+        <NewGroupForm busy={busy} onCreate={create} />
+        {!groups.length && <p className="muted small">ยังไม่มีกลุ่ม ตั้งชื่อด้านบนเพื่อสร้าง</p>}
+        <div role="radiogroup" aria-label="กลุ่มปลายทาง">
+          <GroupList label="ตัวเลือกกลุ่ม" groups={groups} row={(group) => option(group.id, group.name, group.members)}>
+            <li>{option(null, 'ไม่มีกลุ่ม')}</li>
+          </GroupList>
+        </div>
+        {preview ? (
+          <BulkPreview preview={preview} message="คนหนึ่งอยู่ได้กลุ่มเดียว การย้ายกลุ่มไม่เปลี่ยนสิทธิ์หรืองานของใคร" />
+        ) : (
+          choice !== undefined && <p role="status">กำลังตรวจว่าใครเปลี่ยนได้บ้าง…</p>
+        )}
+      </div>
+      <div className="modal-actions">
+        <Button kind="secondary" onClick={onClose}>
+          ยกเลิก
+        </Button>
+        <Button disabled={busy || !preview?.updated.length} onClick={() => void send()}>
+          ยืนยัน
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
+/** กล่องจัดการกลุ่ม (B3): สร้าง เปลี่ยนชื่อในแถว และลบ (ไม่มีบัญชีใดถูกลบ) */
+function GroupsDialog({ groups, onClose, onChanged }: { groups: AdminGroup[]; onClose: () => void; onChanged: () => Promise<void> }) {
+  const [renaming, setRenaming] = useState<{ id: number; name: string } | null>(null);
+  const [removing, setRemoving] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const run = async (send: () => Promise<unknown>, done?: () => void) => {
+    let sent = false;
+    setBusy(true);
+    setError(null);
+    try {
+      await send();
+      await onChanged();
+      done?.();
+      sent = true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'บันทึกกลุ่มไม่สำเร็จ');
+      await onChanged(); // ผู้ดูแลคนอื่นอาจเปลี่ยนรายการไปแล้ว
+    }
+    setBusy(false);
+    return sent;
+  };
+
+  return (
+    <Modal title="จัดการกลุ่ม" onClose={onClose}>
+      <div className="modal-body">
+        {error && (
+          <p className="auth-error" role="alert">
+            {error}
+          </p>
+        )}
+        <NewGroupForm busy={busy} onCreate={(name) => run(() => saveAdminGroup(name))} />
+        {!groups.length ? (
+          <Empty icon={Users} title="ยังไม่มีกลุ่ม">
+            ตั้งชื่อกลุ่มแรกด้านบน แล้วเลือกคนในตารางเพื่อย้ายเข้ากลุ่ม
+          </Empty>
+        ) : (
+          <GroupList
+            label="กลุ่มทั้งหมด"
+            groups={groups}
+            row={(group) =>
+              renaming?.id === group.id ? (
+                <form
+                  className="group-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (!busy && renaming.name.trim()) void run(() => saveAdminGroup(renaming.name, group.id), () => setRenaming(null));
+                  }}
+                >
+                  <input
+                    autoFocus
+                    aria-label={`ชื่อใหม่ของกลุ่ม ${group.name}`}
+                    maxLength={80}
+                    value={renaming.name}
+                    onChange={(event) => setRenaming({ id: group.id, name: event.target.value })}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Escape') return;
+                      event.stopPropagation(); // Escape ยกเลิกการแก้ชื่อ ไม่ปิดทั้งกล่อง
+                      setRenaming(null);
+                    }}
+                  />
+                  <Button type="submit" disabled={busy || !renaming.name.trim()}>บันทึก</Button>
+                  <Button kind="ghost" onClick={() => setRenaming(null)}>ยกเลิก</Button>
+                </form>
+              ) : removing === group.id ? (
+                <div className="group-row confirm">
+                  <span className="group-name">
+                    <strong>ลบกลุ่ม “{group.name}”?</strong>
+                    <br />
+                    {group.members ? `${group.members} คนจะไม่มีกลุ่ม` : 'กลุ่มนี้ยังไม่มีคน'} · ไม่มีบัญชีใดถูกลบ
+                  </span>
+                  <Button kind="secondary" onClick={() => setRemoving(null)}>ยกเลิก</Button>
+                  <Button kind="danger" disabled={busy} onClick={() => void run(() => deleteAdminGroup(group.id), () => setRemoving(null))}>
+                    ลบกลุ่ม
+                  </Button>
+                </div>
+              ) : (
+                <div className="group-row">
+                  <GroupName name={group.name} members={group.members} />
+                  <Button
+                    kind="ghost"
+                    aria-label={`เปลี่ยนชื่อกลุ่ม ${group.name}`}
+                    onClick={() => {
+                      setRemoving(null);
+                      setRenaming({ id: group.id, name: group.name });
+                    }}
+                  >
+                    เปลี่ยนชื่อ
+                  </Button>
+                  <Button
+                    kind="ghost"
+                    aria-label={`ลบกลุ่ม ${group.name}`}
+                    onClick={() => {
+                      setRenaming(null);
+                      setRemoving(group.id);
+                    }}
+                  >
+                    ลบ
+                  </Button>
+                </div>
+              )
+            }
+          />
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 function UsersTable({ currentUserId }: { currentUserId: number }) {
   const stackRef = useStackedTable();
   const notify = useToast();
   const [users, setUsers] = useState<AdminUser[]>([]);
+  const [groups, setGroups] = useState<AdminGroup[]>([]);
+  const [managing, setManaging] = useState(false);
+  const [moveIds, setMoveIds] = useState<number[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -325,17 +605,29 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
   const [order, setOrder] = useState<BulkOrder | null>(null);
   const [doomedIds, setDoomedIds] = useState<number[] | null>(null);
 
+  const fetchAll = useCallback(async () => {
+    const [nextUsers, nextGroups] = await Promise.all([listAdminUsers(), listAdminGroups()]);
+    setUsers(nextUsers);
+    setGroups(nextGroups);
+  }, []);
+
+  // โหลดใหม่เงียบ ๆ หลังการเปลี่ยนแปลง ให้ตาราง จำนวนในกลุ่ม และช่องเลือกตรงกัน
+  const refresh = useCallback(
+    () => fetchAll().catch(() => notify('โหลดข้อมูลล่าสุดไม่สำเร็จ กรุณาโหลดหน้านี้ใหม่')),
+    [fetchAll, notify],
+  );
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      setUsers(await listAdminUsers());
+      await fetchAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'โหลดรายชื่อผู้ใช้ไม่สำเร็จ');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchAll]);
 
   useEffect(() => {
     void load();
@@ -379,6 +671,7 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
   const picked = shown.filter((account) => selected.has(account.id));
   const allPicked = shown.length > 0 && picked.length === shown.length;
   const tooMany = picked.length > BULK_LIMIT;
+  const groupNames = new Map(groups.map((group) => [group.id, group.name]));
 
   const search = (value: string) => {
     setQuery(value);
@@ -390,6 +683,13 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
     const next = new Set(selected);
     if (!next.delete(id)) next.add(id);
     setSelected(next);
+  };
+
+  const finishBulk = (result: BulkResult) => {
+    const changed = new Map(result.updated.map((user) => [user.id, user]));
+    setUsers((current) => current.map((item) => changed.get(item.id) ?? item));
+    setSelected(new Set());
+    notify(`เปลี่ยนแล้ว ${result.updated.length} คน ข้าม ${result.skipped.length} คน`);
   };
 
   const ask = (next: Omit<BulkOrder, 'ids'>) => setOrder({ ...next, ids: picked.map((account) => account.id) });
@@ -413,7 +713,13 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
           <h1>Users</h1>
           <p>จัดการบัญชี สิทธิ์ผู้สอน และสถานะของผู้ใช้ · เลือกคนในตารางก่อนจึงสั่งได้</p>
         </div>
-        <Badge>{users.length} ผู้ใช้</Badge>
+        <div className="users-heading-actions">
+          <Badge>{users.length} ผู้ใช้</Badge>
+          <Button kind="secondary" disabled={loading || !!error} onClick={() => setManaging(true)}>
+            <Users size={16} />
+            จัดการกลุ่ม
+          </Button>
+        </div>
       </div>
       <label className="search-field users-search">
         <Search size={17} />
@@ -452,6 +758,7 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
               <tr>
                 <th>{selectAll}</th>
                 <th>ผู้ใช้</th>
+                <th>กลุ่ม</th>
                 <th>บทบาท</th>
                 <th>สิทธิ์ผู้สอน</th>
                 <th>เข้าใช้งานล่าสุด</th>
@@ -486,6 +793,9 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
                       </strong>
                       {system && <Badge tone="amber">บัญชีระบบ</Badge>}
                       <small>{account.email}</small>
+                    </td>
+                    <td className="users-group">
+                      {groupNames.get(account.group_id ?? 0) ?? <span className="muted">ไม่มีกลุ่ม</span>}
                     </td>
                     <td>
                       {SHOW_ROW_ACTIONS ? (
@@ -675,7 +985,10 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
             <option value="user">ผู้ใช้</option>
             <option value="admin">ผู้ดูแล</option>
           </select>
-          <Button kind="ghost" onClick={() => setSelected(new Set())}>
+          <Button kind="secondary" disabled={tooMany} onClick={() => setMoveIds(picked.map((account) => account.id))}>
+            ย้ายกลุ่ม
+          </Button>
+          <Button kind="ghost" className="users-bulk-clear" onClick={() => setSelected(new Set())}>
             ล้างการเลือก
           </Button>
           {/* ลบกู้คืนไม่ได้ จึงแยกจากคำสั่งที่ย้อนได้ */}
@@ -694,16 +1007,27 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
         แบนได้ครั้งละ 1 นาที 1 ชั่วโมง 24 ชั่วโมง หรือ 7 วัน · เปลี่ยนบทบาท แบน ปิดสิทธิ์ หรือลบบัญชีของตัวเองไม่ได้ ·
         ทุกการเปลี่ยนแปลงบันทึกใน Platform Logs
       </p>
+      {managing && <GroupsDialog groups={groups} onClose={() => setManaging(false)} onChanged={refresh} />}
+      {moveIds && (
+        <MoveDialog
+          ids={moveIds}
+          groups={groups}
+          onChanged={refresh}
+          onClose={() => setMoveIds(null)}
+          onMoved={(result) => {
+            setMoveIds(null);
+            finishBulk(result);
+            void refresh(); // จำนวนคนในกลุ่ม
+          }}
+        />
+      )}
       {order && (
         <BulkDialog
           order={order}
           onClose={() => setOrder(null)}
           onDone={(result) => {
-            const changed = new Map(result.updated.map((user) => [user.id, user]));
-            setUsers((current) => current.map((item) => changed.get(item.id) ?? item));
-            setSelected(new Set());
             setOrder(null);
-            notify(`เปลี่ยนแล้ว ${result.updated.length} คน ข้าม ${result.skipped.length} คน`);
+            finishBulk(result);
           }}
         />
       )}
@@ -716,6 +1040,7 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
             setUsers((current) => current.filter((item) => !gone.has(item.id)));
             setSelected(new Set());
             setDoomedIds(null);
+            void refresh();
             notify(`ลบแล้ว ${gone.size} บัญชี ข้าม ${result.skipped.length} บัญชี`);
           }}
         />
@@ -727,6 +1052,7 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
           onDeleted={() => {
             setUsers((current) => current.filter((item) => item.id !== deleting.id));
             setDeleting(null);
+            void refresh();
             notify('ลบบัญชีและบันทึก Platform Log แล้ว');
           }}
         />

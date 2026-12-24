@@ -50,6 +50,12 @@ def _ensure_user_columns(bind: Engine | None = None) -> None:
             connection.execute(text("ALTER TABLE users ADD COLUMN can_teach BOOLEAN NOT NULL DEFAULT FALSE"))
         if "password_hash" not in columns:
             connection.execute(text("ALTER TABLE users ADD COLUMN password_hash VARCHAR(255)"))
+        if "group_id" not in columns:
+            # user_groups itself is a new table: lifespan runs create_all before this helper.
+            connection.execute(text(
+                "ALTER TABLE users ADD COLUMN group_id INTEGER REFERENCES user_groups (id) ON DELETE SET NULL"
+            ))
+        connection.execute(text("CREATE INDEX IF NOT EXISTS ix_users_group_id ON users (group_id)"))
 
 
 def _ensure_template_columns(bind: Engine | None = None) -> None:

@@ -2,17 +2,21 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from .. import grading_runner, platform_settings, reference_runner, trash, user_delete
 from ..auth import require_admin, utc_now
 from ..config import settings
 from ..database import get_db
-from ..models import AuditLog, PlatformSetting, Template, User
+from ..models import AuditLog, PlatformSetting, Template, User, UserGroup
+from ..name_login import name_key
 from . import detection
 from ..schemas import (
     AdminAuditActionCount,
     AdminAuditLogPublic,
+    AdminGroup,
+    AdminGroupName,
     AdminSettings,
     AdminSettingsUpdate,
     AdminTemplateCommentsUpdate,
@@ -340,11 +344,15 @@ def update_user_access(
 
 def _bulk_skip(target: User, admin: User, order: AdminUserBulk) -> str | None:
     """Why the bulk order leaves this account alone (Q305), or None."""
-    if target.id == admin.id:
+    moving = "group_id" in order.model_fields_set
+    # Any person may be put in a group, the admin's own account too: it changes no access.
+    if target.id == admin.id and not moving:
         return "บัญชีของคุณเอง"
     refusal = _refusal(target, admin, order)
     if refusal:
         return refusal[2]
+    if moving and target.group_id == order.group_id:
+        return "ไม่มีกลุ่มอยู่แล้ว" if order.group_id is None else "อยู่กลุ่มนี้อยู่แล้ว"
     if order.can_teach is not None:
         if target.role == "admin":
             return "ผู้ดูแลสอนได้เสมอ"
@@ -358,9 +366,15 @@ def _bulk_skip(target: User, admin: User, order: AdminUserBulk) -> str | None:
     return None
 
 
-def _lock_users(db: Session, user_ids: list[int]) -> dict[int, User]:
-    # Locked in id order, so two bulk orders cannot deadlock.
-    rows = db.scalars(select(User).where(User.id.in_(user_ids)).order_by(User.id).with_for_update())
+def _lock_users(db: Session, user_ids: list[int], *, removing: bool = False) -> dict[int, User]:
+    # Locked in id order, so two bulk orders cannot deadlock. A change takes FOR NO KEY UPDATE:
+    # FOR UPDATE would also block the KEY SHARE that every audit row takes on its admin's row,
+    # and admins working on each other deadlocked. Only removing rows needs FOR UPDATE.
+    # populate_existing: the admin's own account is already in the session, read it under the lock.
+    rows = db.scalars(
+        select(User).where(User.id.in_(user_ids)).order_by(User.id).with_for_update(key_share=not removing)
+        .execution_options(populate_existing=True)
+    )
     return {user.id: user for user in rows}
 
 
@@ -378,8 +392,16 @@ def update_users_access(
     """One order for several accounts, in one transaction (B1)."""
     if payload.status == "banned":
         _ban_end(payload.banned_until)  # a bad order is a 422 even if everyone would be skipped
+    moving = "group_id" in payload.model_fields_set
+    if moving and payload.group_id is not None:
+        # The group before the users, as delete_group does, so the two cannot deadlock.
+        destination = select(UserGroup.id).where(UserGroup.id == payload.group_id).with_for_update(read=True)
+        if db.scalar(destination) is None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                                detail="กลุ่มนี้ถูกลบไปแล้ว จึงยังไม่ได้ย้ายใคร")
     found = _lock_users(db, payload.user_ids)
-    updated, skipped = [], []
+    group_names = dict(db.execute(select(UserGroup.id, UserGroup.name)).tuples().all()) if moving else {}
+    updated, skipped, leaving = [], [], {}
     for user_id in sorted(payload.user_ids):
         target = found.get(user_id)
         if target is None:
@@ -389,13 +411,30 @@ def update_users_access(
         if reason:
             skipped.append({"id": user_id, "display_name": target.display_name, "reason": reason})
             continue
-        _apply_access(db, target, payload, admin, request)
+        if moving:
+            previous = group_names.get(target.group_id)
+            if previous is not None:
+                leaving[user_id] = previous
+            target.group_id = payload.group_id
+            _add_admin_audit(
+                db,
+                admin_id=admin.id,
+                action="user.group_update",
+                target_type="user",
+                target_id=user_id,
+                details={"group": {"from": previous, "to": group_names.get(payload.group_id)}},
+                request=request,
+            )
+        else:
+            _apply_access(db, target, payload, admin, request)
         updated.append(target)
 
     # Read the answer before commit or rollback expires the objects.
-    result = AdminUserBulkResult.model_validate(
-        {"updated": [AdminUserPublic.model_validate(user) for user in updated], "skipped": skipped}
-    )
+    result = AdminUserBulkResult.model_validate({
+        "updated": [AdminUserPublic.model_validate(user) for user in updated],
+        "skipped": skipped,
+        "leaving": leaving,
+    })
     if payload.dry_run:
         db.rollback()
     else:
@@ -432,7 +471,7 @@ def delete_users(
     db: Session = Depends(get_db),
 ):
     """Delete several accounts in one transaction (B2), by the rules of the single delete."""
-    found = _lock_users(db, payload.user_ids)
+    found = _lock_users(db, payload.user_ids, removing=True)
     doomed, skipped = [], []
     for user_id in sorted(payload.user_ids):
         target = found.get(user_id)
@@ -491,6 +530,99 @@ def delete_user(
     db.commit()
     for key in file_keys:
         trash._remove_stored(key)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _group_out(group: UserGroup, members: int) -> dict:
+    return {"id": group.id, "name": group.name, "members": members}
+
+
+def _locked_group(db: Session, group_id: int) -> UserGroup:
+    group = db.scalar(select(UserGroup).where(UserGroup.id == group_id).with_for_update())
+    if group is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="ไม่พบกลุ่มนี้ อาจถูกลบไปแล้ว")
+    return group
+
+
+def _name_group(db: Session, group: UserGroup, name: str) -> None:
+    """Give the group its name, 409 if another group has it."""
+    group.name = name
+    group.name_key = name_key(name)
+    db.add(group)
+    try:
+        db.flush()  # the unique key decides, also when two admins send one name at once
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="มีกลุ่มชื่อนี้อยู่แล้ว") from exc
+
+
+@router.get("/groups", response_model=list[AdminGroup])
+def list_groups(_: User = Depends(require_admin), db: Session = Depends(get_db)):
+    rows = db.execute(
+        select(UserGroup, func.count(User.id))
+        .outerjoin(User, User.group_id == UserGroup.id)
+        .group_by(UserGroup.id)
+        .order_by(UserGroup.name_key)
+    ).all()
+    return [_group_out(group, members) for group, members in rows]
+
+
+@router.post("/groups", response_model=AdminGroup, status_code=status.HTTP_201_CREATED)
+def create_group(
+    payload: AdminGroupName,
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    group = UserGroup()
+    _name_group(db, group, payload.name)
+    _add_admin_audit(db, admin_id=admin.id, action="group.create", target_type="user_group", target_id=group.id,
+                     details={"name": group.name}, request=request)
+    result = _group_out(group, 0)
+    db.commit()
+    return result
+
+
+@router.patch("/groups/{group_id}", response_model=AdminGroup)
+def rename_group(
+    group_id: int,
+    payload: AdminGroupName,
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    group = _locked_group(db, group_id)
+    previous = group.name
+    if payload.name != previous:
+        _name_group(db, group, payload.name)
+        _add_admin_audit(db, admin_id=admin.id, action="group.rename", target_type="user_group", target_id=group_id,
+                         details={"name": {"from": previous, "to": payload.name}}, request=request)
+    result = _group_out(group, db.scalar(select(func.count(User.id)).where(User.group_id == group_id)))
+    db.commit()
+    return result
+
+
+@router.delete("/groups/{group_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_group(
+    group_id: int,
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Delete a group. Its members get no group; no account is deleted."""
+    group = _locked_group(db, group_id)  # the group before the users, as the bulk move does
+    members = db.scalars(
+        # The same lock and id order as _lock_users. populate_existing: the admin may be a member.
+        select(User).where(User.group_id == group_id).order_by(User.id)
+        .with_for_update(key_share=True).execution_options(populate_existing=True)
+    ).all()
+    for user in members:
+        user.group_id = None  # set here: SQLite does not run ON DELETE SET NULL
+    db.flush()
+    _add_admin_audit(db, admin_id=admin.id, action="group.delete", target_type="user_group", target_id=group_id,
+                     details={"name": group.name, "members": len(members)}, request=request)
+    db.delete(group)
+    db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

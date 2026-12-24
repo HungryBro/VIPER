@@ -8,6 +8,7 @@ from pydantic import (
 )
 
 from .html_sanitize import MAX_HTML_LENGTH, sanitize_html
+from .name_login import name_key
 from .node_catalog import LESSON_NODE_TYPES
 from .platform_settings import SETTINGS
 
@@ -51,6 +52,27 @@ class AdminUserPublic(UserPublic):
     provider: str
     last_login_at: datetime | None
     created_at: datetime
+    group_id: int | None = None  # admins only: never add this to UserPublic
+
+
+def _group_name(value: str) -> str:
+    value = " ".join(value.split())
+    # NFKC can make the comparison key far longer than the name, so the key is checked too.
+    if not value.isprintable() or not 1 <= len(value) <= 80 or len(name_key(value)) > 255:
+        raise ValueError("name must be 1 to 80 characters that can be shown")
+    return value
+
+
+class AdminGroupName(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str, AfterValidator(_group_name)]
+
+
+class AdminGroup(BaseModel):
+    id: int
+    name: str
+    members: int
 
 
 class AdminUserDeletion(BaseModel):
@@ -84,12 +106,15 @@ class AdminUserBulk(AdminUserUpdate):
 
     user_ids: UserPicks
     dry_run: StrictBool = False
+    # Moving to a group (B3) is an order here only, not on PATCH. null means "no group".
+    group_id: StrictInt | None = None
 
     @model_validator(mode="after")
     def one_order(self):
-        orders = self.model_fields_set & {"role", "status", "can_teach"}
-        if len(orders) != 1 or getattr(self, orders.pop()) is None:
-            raise ValueError("send exactly one of role, status or can_teach")
+        orders = self.model_fields_set & {"role", "status", "can_teach", "group_id"}
+        # Only group_id means something when it is sent as null.
+        if len(orders) != 1 or any(name != "group_id" and getattr(self, name) is None for name in orders):
+            raise ValueError("send exactly one of role, status, can_teach or group_id")
         if "banned_until" in self.model_fields_set and self.status != "banned":
             raise ValueError("banned_until requires status='banned'")
         return self
@@ -104,6 +129,7 @@ class AdminUserSkipped(BaseModel):
 class AdminUserBulkResult(BaseModel):
     updated: list[AdminUserPublic]
     skipped: list[AdminUserSkipped]
+    leaving: dict[int, str] = {}  # a group order only: the group each updated account leaves
 
 
 class AdminUserBulkDelete(BaseModel):
