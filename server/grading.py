@@ -7,6 +7,7 @@ it only gets the reason). No message carries a server path.
 """
 import math
 from collections import Counter
+from itertools import permutations
 from typing import Callable, Optional
 
 import cv2
@@ -14,6 +15,7 @@ import numpy as np
 
 from . import schemas, utils_io
 from .algos.quality import psnr_adapter
+from .routers.lesson_assets import _asset_id_in
 from .routers.lesson_activities import (
     MATCHER_LENIENT,
     NO_ANSWER,
@@ -57,6 +59,7 @@ RESIZED_MASK = "ปรับขนาด mask ให้เท่า mask อ้�
 ZERO_REFERENCE = "ค่าอ้างอิงไม่เกิน 0 จึงเทียบด้วยส่วนต่างสัมบูรณ์"
 ZERO_COUNT = "จำนวนของเฉลยเป็น 0 จึงต้องได้ 0 เท่านั้น"
 NO_REFERENCE = "ไม่มีผลของเฉลยสำหรับเกณฑ์นี้"
+WRONG_SOURCE = "ภาพที่ป้อนเข้าโหนดนี้ไม่ใช่ภาพที่โจทย์กำหนด"
 BAD_TARGET = "เปิดไฟล์เป้าหมายไม่ได้"
 _FIX_REFERENCE = "ลองเพิ่ม epoch หรือข้อมูลของเฉลย หรือลบเกณฑ์นี้"
 
@@ -137,6 +140,80 @@ def structure_pct(answer_workflow: dict, learner_workflow: dict) -> float:
         if want or got
     ]
     return _clamp(sum(shares) / len(shares) * 100)
+
+
+# ---- which picture went in ----
+
+
+# Labs on these ask which picture goes into a node, not only what comes out: otherwise the clean
+# original through a Notch Filter, or an already blurred picture through a filter that removes
+# nothing, scores like the real work. A criterion is under this rule when the answer feeds its node
+# through one of them (or it is one of them).
+_FED_AS_ANSWERED = frozenset({
+    "fourier-spectrum", "frequency-filter", "notch-filter", "fourier-combine", "gaussian-convolution",
+})
+
+
+def _wiring(workflow: Optional[dict]) -> tuple[dict, dict]:
+    """({id: node}, {id: the ids feeding it}), of two wires into one input the first, as the runner takes it."""
+    nodes = {node["id"]: node for node in (workflow or {}).get("nodes") or []}
+    inputs: dict = {}
+    for edge in (workflow or {}).get("edges") or []:
+        if edge.get("source") in nodes and edge.get("target") in nodes:
+            inputs.setdefault(edge["target"], {}).setdefault(edge.get("targetHandle"), edge["source"])
+    return nodes, {key: list(by_handle.values()) for key, by_handle in inputs.items()}
+
+
+def _files(node: dict) -> set:
+    """The lesson files an Image Input reads, in the order workflow_runner._image_input takes them:
+    one for the nodes, one for PSNR and SSIM."""
+    payload = (node.get("data") or {}).get("payload") or {}
+    result = payload.get("result") if isinstance(payload.get("result"), dict) else {}
+    reference = result.get("image") or payload.get("path") or payload.get("url")
+    preview = result.get("preview") or payload.get("result_image_url") or payload.get("url") or reference
+    return {_asset_id_in(value) for value in (reference, preview) if isinstance(value, str)}
+
+
+def _types_through(node_id: str, wiring: tuple) -> set:
+    nodes, inputs = wiring
+    types = {nodes[node_id]["type"]}
+    for source in inputs.get(node_id, []):
+        types |= _types_through(source, wiring)
+    return types
+
+
+def _fed_like(mine: str, theirs: str, learner: tuple, answer: tuple) -> bool:
+    """Whether the learner's node gets its pictures the way the answer's node does, in any order of
+    its inputs. One more step of the same type (a second Notch Filter after the first) is allowed."""
+    node, wanted = learner[0][mine], answer[0][theirs]
+    if node["type"] != wanted["type"]:
+        return False
+    if node["type"] == "image-input":
+        return _files(node) == _files(wanted)
+    got, want = learner[1].get(mine, []), answer[1].get(theirs, [])
+    if len(got) == 1 and learner[0][got[0]]["type"] == node["type"] and _fed_like(got[0], theirs, learner, answer):
+        return True
+    return len(got) == len(want) and any(
+        all(_fed_like(a, b, learner, answer) for a, b in zip(got, order)) for order in permutations(want)
+    )
+
+
+def _wrongly_fed(criterion: dict, answer_workflow, learner_workflow, outputs) -> set:
+    """Ids of the learner's results this criterion may not score. outputs holds only nodes that
+    ran, so their wires have no loop."""
+    node_type, answer = criterion["node_type"], _wiring(answer_workflow)
+    wanted = [
+        key for key, node in answer[0].items()
+        if node["type"] == node_type and criterion.get("node_id") in (None, key)
+    ]
+    if not any(_types_through(key, answer) & _FED_AS_ANSWERED for key in wanted):
+        return set()
+    learner = _wiring(learner_workflow)
+    return {
+        key for key, output in outputs.items()
+        if output.node_type == node_type and key in learner[0]
+        and not any(_fed_like(key, theirs, learner, answer) for theirs in wanted)
+    }
 
 
 # ---- pictures, masks, matrices ----
@@ -441,11 +518,15 @@ def _grade_one(
     if criterion["kind"] == "bbox":
         result["reason"] = NOT_SUPPORTED
         return result
+    wrong = _wrongly_fed(criterion, answer_workflow, learner_workflow, outputs)
+    outputs = {key: output for key, output in outputs.items() if key not in wrong}
     nodes, loose = _learner_nodes(criterion, answer_workflow, learner_workflow, outputs, failures)
     found = _learner_outputs(criterion, nodes, outputs)
     if not found:
         lost = next((failures[key] for key in nodes + loose if key in failures), None)
-        if lost is None:
+        if wrong:
+            result["reason"] = WRONG_SOURCE
+        elif lost is None:
             result["reason"] = f"ไม่พบโหนด {criterion['node_type']} ในงาน"
         else:  # Q177: "reason" is the instructor's; the learner gets the second one
             result["reason"] = f"โหนด {lost.name}: {lost.cause}"
