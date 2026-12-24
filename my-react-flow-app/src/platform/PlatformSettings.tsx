@@ -8,28 +8,37 @@ import { Button } from './ui';
 
 type Field = { name: keyof PlatformSettings; label: string; min: number; max: number; note: string };
 
-// 3 กลุ่ม (Q266) ช่วงค่าตรงกับ server/platform_settings.py ทุกค่ามีผลทันทีหลังบันทึก (Q265)
-const GROUPS: { title: string; fields: Field[] }[] = [
+// 4 หมวด (Q266, แยกค่าการตรวจงานออกจากทั่วไปตาม feedback ที่ปรึกษา 24 ธ.ค.) ช่วงค่าตรงกับ server/platform_settings.py ทุกค่ามีผลทันทีหลังบันทึก (Q265)
+const GROUPS: { title: string; description: string; fields: Field[] }[] = [
   {
     title: 'ทั่วไป',
+    description: 'การเก็บและลบข้อมูลของระบบ',
     fields: [
       { name: 'trash_retention_days', label: 'เก็บของในถังขยะ (วัน)', min: 7, max: 30, note: 'ของที่ถูกลบอยู่ในถังขยะได้กี่วันก่อนถูกลบถาวร ใช้เมื่อเปิดการลบอัตโนมัติ' },
-      { name: 'grading_timeout_minutes', label: 'เวลาตรวจสูงสุด (นาที)', min: 1, max: 30, note: 'ถ้าตรวจงานนานเกินนี้จะหยุดตรวจ ใช้กับ Lab ที่ผู้สอนไม่ได้ตั้งเวลาเอง' },
-      { name: 'grading_concurrency', label: 'จำนวนงานที่ตรวจพร้อมกัน', min: 1, max: 8, note: 'จำนวนงานส่งที่ตรวจได้ในเวลาเดียวกัน งานที่เกินจะรอคิว' },
     ],
   },
   {
-    title: 'การรันและเทรน',
+    title: 'การตรวจงาน',
+    description: 'เวลาและจำนวนงานที่ระบบตรวจให้ผู้เรียน',
+    fields: [
+      { name: 'grading_timeout_minutes', label: 'เวลาตรวจสูงสุด (นาที)', min: 1, max: 30, note: 'ถ้าตรวจงานนานเกินนี้จะหยุดตรวจ ใช้กับ Lab ที่ผู้สอนไม่ได้ตั้งเวลาเอง' },
+      { name: 'grading_concurrency', label: 'จำนวนงานที่ตรวจพร้อมกัน', min: 1, max: 8, note: 'จำนวนงานส่งที่ตรวจได้ในเวลาเดียวกัน งานที่เกินจะรอคิว' },
+      { name: 'reference_concurrency', label: 'จำนวนเฉลยที่รันพร้อมกัน', min: 1, max: 4, note: 'จำนวนเฉลยที่ระบบรันได้ในเวลาเดียวกัน งานที่เกินจะรอคิว' },
+    ],
+  },
+  {
+    title: 'การเทรนและรันโมเดล',
+    description: 'เพดานของการเทรน YOLO ใน Lab',
     fields: [
       { name: 'yolo_train_concurrency', label: 'จำนวนงานเทรน YOLO พร้อมกัน', min: 1, max: 4, note: 'จำนวนการเทรนที่รันได้ในเวลาเดียวกัน งานที่เกินจะรอคิว · ถ้าตั้งมากกว่า 1 ผลเทรนอาจไม่เหมือนเดิมทุกครั้ง' },
-      { name: 'reference_concurrency', label: 'จำนวนเฉลยที่รันพร้อมกัน', min: 1, max: 4, note: 'จำนวนเฉลยที่ระบบรันได้ในเวลาเดียวกัน งานที่เกินจะรอคิว' },
       { name: 'train_epochs_max', label: 'Epochs สูงสุดของการเทรนใน Lab', min: 1, max: 1000, note: 'จำนวนรอบเทรนมากที่สุดที่ตั้งได้ ถ้าผู้สอนตั้งเพดานในบทไว้ต่ำกว่า จะใช้ค่าของผู้สอน' },
       { name: 'train_image_size_max', label: 'Image size สูงสุดของการเทรนใน Lab', min: 32, max: 2560, note: 'ขนาดภาพ (พิกเซล) มากที่สุดที่ใช้เทรนได้ ค่ายิ่งมากยิ่งใช้หน่วยความจำและเวลามาก' },
       { name: 'train_batch_max', label: 'Batch สูงสุดของการเทรนใน Lab', min: 1, max: 512, note: 'จำนวนภาพต่อรอบมากที่สุดที่ใช้เทรนได้ ค่ายิ่งมากยิ่งใช้หน่วยความจำมาก' },
     ],
   },
   {
-    title: 'อัปโหลด',
+    title: 'การอัปโหลดไฟล์',
+    description: 'ขนาดสูงสุดต่อไฟล์',
     fields: [
       { name: 'upload_file_mb', label: 'ไฟล์ทั่วไปต่อไฟล์ (MB)', min: 1, max: 1024, note: 'ขนาดสูงสุดของภาพและไฟล์ model ที่อัปโหลดใน Lab' },
       { name: 'lesson_file_mb', label: 'ไฟล์ของบท (MB)', min: 1, max: 1024, note: 'ขนาดสูงสุดของไฟล์ประกอบบท เช่น ภาพ PDF docx pptx' },
@@ -73,9 +82,10 @@ export function PlatformSettingsForm() {
   return (
     <form className="panel admin-settings" onSubmit={save}>
       <h2>ตั้งค่าระบบ</h2>
-      {GROUPS.map(({ title, fields }) => (
+      {GROUPS.map(({ title, description, fields }) => (
         <fieldset key={title} className="admin-settings-group">
           <legend>{title}</legend>
+          <p className="muted small">{description}</p>
           <div className="admin-settings-fields">
             {fields.map(({ name, label, min, max, note }) => (
               <label key={name} className="field">
