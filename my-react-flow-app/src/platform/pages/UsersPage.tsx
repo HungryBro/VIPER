@@ -2,6 +2,7 @@
 // รวมความสามารถของ AdminUserPanel เดิม: เปลี่ยน role, แบนแบบเลือกระยะเวลา, ยกเลิกแบน
 // สิทธิ์ผู้สอน (can_teach) เปิด/ปิดผ่าน modal ยืนยัน (C-10) ฝั่ง server ตรวจสิทธิ์ admin ซ้ำทุกครั้ง
 // B1: คำสั่งย้ายจากแต่ละแถวไปแถบคำสั่ง เลือกหลายคนแล้วสั่งครั้งเดียว (Q302) คนที่สั่งไม่ได้ถูกข้าม (Q305)
+// B2: ลบบัญชีก็สั่งจากแถบเดียวกัน ต้องเห็นของที่จะหายรวมกันแล้วพิมพ์จำนวนคนจึงลบได้
 import { useCallback, useEffect, useState } from 'react';
 import { Clock3, Search, ShieldAlert, Trash2 } from 'lucide-react';
 
@@ -10,11 +11,14 @@ import {
   banOptions,
   bulkUpdateAdminUsers,
   deleteAdminUser,
+  deleteAdminUsers,
   listAdminUsers,
+  previewBulkDeletion,
   previewUserDeletion,
   updateAdminUser,
   type AdminUser,
   type AdminUserUpdate,
+  type BulkDeletion,
   type BulkResult,
   type UserDeletion,
 } from '../../lib/adminApi';
@@ -30,7 +34,7 @@ type Confirm = { title: string; message: string; update: AdminUserUpdate; done: 
 // server ปฏิเสธ (403) ซ้ำอยู่แล้ว
 const isSystemAccount = (user: AdminUser): boolean => user.provider === 'system';
 
-// ปุ่มสั่งในแต่ละแถว (บทบาท สิทธิ์ผู้สอน แบน ยกเลิกแบน) ย้ายไปแถบคำสั่งแล้ว (Q302) ปิดไว้ ไม่ลบโค้ด
+// ปุ่มสั่งในแต่ละแถว (บทบาท สิทธิ์ผู้สอน แบน ยกเลิกแบน ลบ) ย้ายไปแถบคำสั่งแล้ว (Q302) ปิดไว้ ไม่ลบโค้ด
 const SHOW_ROW_ACTIONS: boolean = false;
 const BULK_LIMIT = 500; // ตรงกับ user_ids ของ server
 
@@ -122,6 +126,134 @@ function DeleteUserDialog({ user, onClose, onDeleted }: { user: AdminUser; onClo
   );
 }
 
+function NameList({ label, people }: { label: string; people: BulkDeletion['deleted'] }) {
+  return (
+    <ul className="bulk-names" aria-label={label} tabIndex={0}>
+      {people.map((user) => (
+        <li key={user.id}>
+          {user.display_name} <small className="muted">{user.email}</small>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function SkippedList({ skipped }: { skipped: BulkResult['skipped'] }) {
+  if (!skipped.length) return null;
+  return (
+    <>
+      <p><strong>ข้าม {skipped.length} คน</strong></p>
+      <ul className="bulk-names" aria-label="คนที่ถูกข้าม" tabIndex={0}>
+        {skipped.map((user) => (
+          <li key={user.id}>
+            {user.display_name} · {user.reason}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** กล่องยืนยันลบหลายบัญชี (B2): แสดงผลรวมของที่จะหายก่อน ต้องพิมพ์จำนวนคนจึงกดลบได้ */
+function BulkDeleteDialog({ ids, onClose, onDeleted }: { ids: number[]; onClose: () => void; onDeleted: (result: BulkDeletion) => void }) {
+  const [found, setFound] = useState<BulkDeletion | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const look = useCallback(
+    () =>
+      previewBulkDeletion(ids)
+        .then(setFound)
+        .catch((err) => setError(err instanceof Error ? err.message : 'โหลดรายละเอียดไม่สำเร็จ')),
+    [ids],
+  );
+
+  useEffect(() => {
+    void look();
+  }, [look]);
+
+  const doomed = found?.deleted.length ?? 0;
+  const lost = found ? COUNT_LABELS.filter(([key]) => found.counts[key] > 0) : [];
+
+  const remove = async () => {
+    if (!found) return;
+    // ส่งเฉพาะคนที่แสดงชื่อให้เห็น คนอื่นใน selection ที่เพิ่งกลายเป็นลบได้จะไม่ถูกลบตามไปด้วย
+    const listed = found.deleted.map((user) => user.id);
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await deleteAdminUsers(listed, listed.length);
+      if ('conflict' in result) {
+        // สถานการณ์เปลี่ยนหลังผู้ดูแลดู: แสดงเหตุ ดูใหม่ และให้พิมพ์จำนวนใหม่
+        setError(result.conflict);
+        setTyped('');
+        setFound(null);
+        await look();
+        setBusy(false);
+      } else {
+        // คนที่ถูกข้ามไม่ได้ถูกส่งไปกับคำสั่งลบ จึงรายงานจากที่ดูก่อนยืนยัน
+        onDeleted({ ...result, skipped: found.skipped });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'ลบบัญชีไม่สำเร็จ');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title="ลบบัญชีที่เลือกถาวร?" onClose={onClose}>
+      <div className="modal-body">
+        {error && (
+          <p className="auth-error" role="alert">
+            {error}
+          </p>
+        )}
+        {!found ? (
+          !error && <p role="status">กำลังตรวจสิ่งที่ผูกกับบัญชีเหล่านี้…</p>
+        ) : (
+          <>
+            {doomed > 0 ? (
+              <>
+                <p><strong>จะลบ {doomed} บัญชี · ลบแล้วกู้คืนไม่ได้</strong></p>
+                <NameList label="บัญชีที่จะลบ" people={found.deleted} />
+                <p>{lost.length ? 'สิ่งที่จะหายไปด้วย (รวมทุกบัญชี):' : 'บัญชีเหล่านี้ไม่มีงานหรือ Template ในระบบ'}</p>
+                {lost.length > 0 && (
+                  <ul className="delete-user-list">
+                    {lost.map(([key, label]) => <li key={key}>{label} {found.counts[key]}</li>)}
+                  </ul>
+                )}
+              </>
+            ) : (
+              <p><strong>ไม่มีบัญชีที่ลบได้</strong></p>
+            )}
+            <SkippedList skipped={found.skipped} />
+            {doomed > 0 && (
+              <>
+                <p className="muted small">เจ้าของบัญชีกลับเข้ามาสร้างบัญชีใหม่ได้ ถ้าไม่ต้องการให้เข้า ให้แบนแทน</p>
+                <label className="bulk-confirm">
+                  พิมพ์ {doomed} เพื่อยืนยันจำนวนบัญชีที่จะลบ
+                  <input inputMode="numeric" autoComplete="off" value={typed} onChange={(event) => setTyped(event.target.value)} />
+                </label>
+              </>
+            )}
+          </>
+        )}
+      </div>
+      <div className="modal-actions">
+        <Button kind="secondary" onClick={onClose}>
+          {found && !doomed ? 'ปิด' : 'ยกเลิก'}
+        </Button>
+        {doomed > 0 && (
+          <Button kind="danger" disabled={busy || typed.trim() !== String(doomed)} onClick={() => void remove()}>
+            ลบถาวร
+          </Button>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 /** กล่องยืนยันคำสั่งหลายคน (B1): ถาม server แบบ dry_run ก่อนว่าใครเปลี่ยนได้ ใครถูกข้ามเพราะอะไร */
 function BulkDialog({ order, onClose, onDone }: { order: BulkOrder; onClose: () => void; onDone: (result: BulkResult) => void }) {
   const [preview, setPreview] = useState<BulkResult | null>(null);
@@ -160,27 +292,8 @@ function BulkDialog({ order, onClose, onDone }: { order: BulkOrder; onClose: () 
           <>
             {changing > 0 && <p>{order.message}</p>}
             <p><strong>{changing > 0 ? `จะเปลี่ยน ${changing} คน` : 'ไม่มีใครเปลี่ยนได้'}</strong></p>
-            {changing > 0 && (
-              <ul className="bulk-names" aria-label="คนที่จะเปลี่ยน" tabIndex={0}>
-                {preview.updated.map((user) => (
-                  <li key={user.id}>
-                    {user.display_name} <small className="muted">{user.email}</small>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {preview.skipped.length > 0 && (
-              <>
-                <p><strong>ข้าม {preview.skipped.length} คน</strong></p>
-                <ul className="bulk-names" aria-label="คนที่ถูกข้าม" tabIndex={0}>
-                  {preview.skipped.map((user) => (
-                    <li key={user.id}>
-                      {user.display_name} · {user.reason}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
+            {changing > 0 && <NameList label="คนที่จะเปลี่ยน" people={preview.updated} />}
+            <SkippedList skipped={preview.skipped} />
           </>
         )}
       </div>
@@ -210,6 +323,7 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
   const [deleting, setDeleting] = useState<AdminUser | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [order, setOrder] = useState<BulkOrder | null>(null);
+  const [doomedIds, setDoomedIds] = useState<number[] | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -342,7 +456,7 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
                 <th>สิทธิ์ผู้สอน</th>
                 <th>เข้าใช้งานล่าสุด</th>
                 <th>สถานะ</th>
-                <th>การจัดการ</th>
+                {SHOW_ROW_ACTIONS && <th>การจัดการ</th>}
               </tr>
             </thead>
             <tbody>
@@ -424,10 +538,10 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
                       <Badge tone={banned ? 'red' : 'teal'}>{banned ? 'ถูกแบน' : 'เปิดใช้งาน'}</Badge>
                       {banned && <small>ถึง {account.banned_until ? time(account.banned_until) : 'ไม่มีกำหนด'}</small>}
                     </td>
-                    <td>
-                      <div className="user-actions">
-                        {SHOW_ROW_ACTIONS &&
-                          (banned ? (
+                    {SHOW_ROW_ACTIONS && (
+                      <td>
+                        <div className="user-actions">
+                          {banned ? (
                             <Button
                               kind="secondary"
                               disabled={locked || busy}
@@ -452,19 +566,20 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
                                 </option>
                               ))}
                             </select>
-                          ))}
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          aria-label={`ลบบัญชี ${account.email}`}
-                          title={isSelf ? 'ลบบัญชีของตัวเองไม่ได้' : system ? 'บัญชีระบบลบไม่ได้' : 'ลบบัญชี'}
-                          disabled={locked || busy}
-                          onClick={() => setDeleting(account)}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </td>
+                          )}
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            aria-label={`ลบบัญชี ${account.email}`}
+                            title={isSelf ? 'ลบบัญชีของตัวเองไม่ได้' : system ? 'บัญชีระบบลบไม่ได้' : 'ลบบัญชี'}
+                            disabled={locked || busy}
+                            onClick={() => setDeleting(account)}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
@@ -563,6 +678,16 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
           <Button kind="ghost" onClick={() => setSelected(new Set())}>
             ล้างการเลือก
           </Button>
+          {/* ลบกู้คืนไม่ได้ จึงแยกจากคำสั่งที่ย้อนได้ */}
+          <span className="users-bulk-divider" aria-hidden="true" />
+          <Button
+            kind="secondary"
+            className="danger users-bulk-delete"
+            disabled={tooMany}
+            onClick={() => setDoomedIds(picked.map((account) => account.id))}
+          >
+            ลบบัญชี
+          </Button>
         </section>
       )}
       <p className="muted small admin-note">
@@ -579,6 +704,19 @@ function UsersTable({ currentUserId }: { currentUserId: number }) {
             setSelected(new Set());
             setOrder(null);
             notify(`เปลี่ยนแล้ว ${result.updated.length} คน ข้าม ${result.skipped.length} คน`);
+          }}
+        />
+      )}
+      {doomedIds && (
+        <BulkDeleteDialog
+          ids={doomedIds}
+          onClose={() => setDoomedIds(null)}
+          onDeleted={(result) => {
+            const gone = new Set(result.deleted.map((user) => user.id));
+            setUsers((current) => current.filter((item) => !gone.has(item.id)));
+            setSelected(new Set());
+            setDoomedIds(null);
+            notify(`ลบแล้ว ${gone.size} บัญชี ข้าม ${result.skipped.length} บัญชี`);
           }}
         />
       )}

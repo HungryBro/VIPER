@@ -152,6 +152,10 @@ def make_handler(me):
         if path == "/api/admin/users/bulk":
             return send({"updated": [LEARNER, TEACHER],
                          "skipped": [{"id": ADMIN["id"], "display_name": ADMIN["display_name"], "reason": "บัญชีของคุณเอง"}]})
+        if path == "/api/admin/users/bulk-delete":
+            return send({"deleted": [{k: who[k] for k in ("id", "display_name", "email")} for who in (LEARNER, TEACHER)],
+                         "skipped": [{"id": ADMIN["id"], "display_name": ADMIN["display_name"], "reason": "ลบบัญชีของตัวเองไม่ได้"}],
+                         "counts": {"submissions": 14, "templates": 3, "comments": 5, "enrollments": 2, "drafts": 4}})
         if path == "/api/admin/audit-logs/actions":
             return send([{"action": "auth.login", "count": 300}, {"action": "submission.create", "count": 40}])
         if path == "/api/admin/audit-logs":
@@ -216,7 +220,7 @@ PAGES = [
     ("guest", None, ["/", "/login", "/courses", "/courses/1", "/templates"]),
     ("learner", LEARNER, ["/", "/courses", "/courses/1", "/lessons/12", "/submissions", "/profile", "/templates", "/lab"]),
     ("teacher", TEACHER, ["/", "/teach", "/teach/1", "/submissions"]),
-    ("admin", ADMIN, ["/", "/users", "/users#bulk", "/logs", "/admin/trash"]),  # #bulk: B1 เลือกทุกคน แล้วเปิดกล่องยืนยัน
+    ("admin", ADMIN, ["/", "/users", "/users#bulk", "/logs", "/admin/trash"]),  # #bulk: B1/B2 เลือกทุกคน แล้วเปิดกล่องยืนยัน
     ("labempty", LEARNER, ["/lab"]),
     ("lessonlab", LEARNER, ["/lessons/12#lab"]),  # R17: เปิด Lab จากหน้าบท (กดปุ่ม "เปิด Lab ของบทนี้")
 ]
@@ -265,6 +269,10 @@ with sync_playwright() as p:
                     pg.get_by_role("button", name="เปิดสิทธิ์ผู้สอน").click()
                     pg.wait_for_timeout(500)
                     pg.screenshot(path=os.path.join(OUT, name.replace(".png", "-confirm.png")))
+                    pg.keyboard.press("Escape")
+                    pg.get_by_role("button", name="ลบบัญชี", exact=True).click()
+                    pg.wait_for_timeout(500)
+                    pg.screenshot(path=os.path.join(OUT, name.replace(".png", "-delete.png")))
             if errs:
                 print(role, w, "errors:", errs[:3])
             if backend:

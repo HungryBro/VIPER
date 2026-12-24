@@ -476,6 +476,9 @@
   line-height: 1.8;
   overflow-wrap: anywhere;
 }
+.viper-platform .users-bulk-divider { align-self: stretch; width: 1px; margin: 0 8px; background: var(--line); }
+.viper-platform .bulk-confirm { display: grid; gap: 6px; font-size: var(--text-ui); font-weight: 600; }
+.viper-platform .bulk-confirm input { width: 100%; max-width: 160px; min-height: 40px; padding: 0 10px; border: 1px solid var(--ink); border-radius: 4px; }
 @media (max-width: 699px) {
   .viper-platform .users-select-all { display: flex; align-items: center; gap: 10px; min-height: 36px; margin: 0 0 8px 13px; }
   .viper-platform .users-table thead input { display: none; }
@@ -493,7 +496,10 @@
   }
   .viper-platform .page table.stack-table.users-table td:nth-child(2) { padding-right: 40px; }
   .viper-platform .users-bulk-bar { display: grid; grid-template-columns: 1fr 1fr; bottom: 8px; padding: 10px; }
-  .viper-platform .users-bulk-bar strong { grid-column: 1 / -1; }
   .viper-platform .users-bulk-bar select,
   .viper-platform .users-bulk-bar .btn { width: 100%; min-width: 0; }
+  /* จอแคบ: ปุ่มลบอยู่แถวเดียวกับจำนวนที่เลือก แยกจากคำสั่งอื่นโดยแถบไม่สูงขึ้น */
+  .viper-platform .users-bulk-bar strong { grid-area: 1 / 1; }
+  .viper-platform .users-bulk-divider { display: none; }
+  .viper-platform .users-bulk-bar .btn.users-bulk-delete { grid-area: 1 / 2; width: auto; justify-self: end; }
 }

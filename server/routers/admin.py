@@ -17,6 +17,8 @@ from ..schemas import (
     AdminSettingsUpdate,
     AdminTemplateCommentsUpdate,
     AdminUserBulk,
+    AdminUserBulkDelete,
+    AdminUserBulkDeleteResult,
     AdminUserBulkResult,
     AdminUserDeletion,
     AdminUserPublic,
@@ -356,6 +358,16 @@ def _bulk_skip(target: User, admin: User, order: AdminUserBulk) -> str | None:
     return None
 
 
+def _lock_users(db: Session, user_ids: list[int]) -> dict[int, User]:
+    # Locked in id order, so two bulk orders cannot deadlock.
+    rows = db.scalars(select(User).where(User.id.in_(user_ids)).order_by(User.id).with_for_update())
+    return {user.id: user for user in rows}
+
+
+def _gone(user_id: int) -> dict:
+    return {"id": user_id, "display_name": f"ผู้ใช้ #{user_id}", "reason": "ไม่มีบัญชีนี้แล้ว"}
+
+
 @router.post("/users/bulk", response_model=AdminUserBulkResult)
 def update_users_access(
     payload: AdminUserBulk,
@@ -366,18 +378,12 @@ def update_users_access(
     """One order for several accounts, in one transaction (B1)."""
     if payload.status == "banned":
         _ban_end(payload.banned_until)  # a bad order is a 422 even if everyone would be skipped
-    # Locked in id order, so two bulk orders cannot deadlock.
-    found = {
-        user.id: user
-        for user in db.scalars(
-            select(User).where(User.id.in_(payload.user_ids)).order_by(User.id).with_for_update()
-        )
-    }
+    found = _lock_users(db, payload.user_ids)
     updated, skipped = [], []
     for user_id in sorted(payload.user_ids):
         target = found.get(user_id)
         if target is None:
-            skipped.append({"id": user_id, "display_name": f"ผู้ใช้ #{user_id}", "reason": "ไม่มีบัญชีนี้แล้ว"})
+            skipped.append(_gone(user_id))
             continue
         reason = _bulk_skip(target, admin, payload)
         if reason:
@@ -405,6 +411,64 @@ def _deletion_target(db: Session, user_id: int) -> User:
     return target
 
 
+def _delete_account(db: Session, target: User, had: dict, admin: User, request: Request) -> set[str]:
+    """Delete one account that passed blockers() and audit it. had: its counts().
+
+    The caller commits, and only then removes the files this returns.
+    """
+    user_id = target.id
+    details = {"name": target.display_name, "email": target.email, **had}
+    file_keys = user_delete.delete_user(db, target)
+    _add_admin_audit(db, admin_id=admin.id, action="user.delete", target_type="user", target_id=user_id,
+                     details=details, request=request)
+    return file_keys
+
+
+@router.post("/users/bulk-delete", response_model=AdminUserBulkDeleteResult)
+def delete_users(
+    payload: AdminUserBulkDelete,
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Delete several accounts in one transaction (B2), by the rules of the single delete."""
+    found = _lock_users(db, payload.user_ids)
+    doomed, skipped = [], []
+    for user_id in sorted(payload.user_ids):
+        target = found.get(user_id)
+        if target is None:
+            skipped.append(_gone(user_id))
+            continue
+        blockers = user_delete.blockers(db, target, admin)
+        if blockers:
+            skipped.append({"id": user_id, "display_name": target.display_name, "reason": " · ".join(blockers)})
+            continue
+        doomed.append(target)
+
+    result = AdminUserBulkDeleteResult.model_validate({
+        "deleted": [{"id": user.id, "display_name": user.display_name, "email": user.email} for user in doomed],
+        "skipped": skipped,
+        "counts": user_delete.counts(db, *(user.id for user in doomed)),
+    })
+    if payload.dry_run:
+        return result
+    if len(doomed) != payload.expected:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"ข้อมูลเปลี่ยนไปหลังตรวจ: ยืนยันไว้ {payload.expected} บัญชี ตอนนี้ลบได้ {len(doomed)} บัญชี จึงยังไม่ได้ลบใคร",
+        )
+
+    # Counted before anyone is deleted: deleting one person's template also removes another's comment on it.
+    had = [user_delete.counts(db, user.id) for user in doomed]
+    file_keys: set[str] = set()
+    for target, counted in zip(doomed, had):
+        file_keys |= _delete_account(db, target, counted, admin, request)
+    db.commit()
+    for key in file_keys:
+        trash._remove_stored(key)
+    return result
+
+
 @router.get("/users/{user_id}/deletion", response_model=AdminUserDeletion)
 def preview_user_deletion(user_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     target = _deletion_target(db, user_id)
@@ -423,10 +487,7 @@ def delete_user(
     blockers = user_delete.blockers(db, target, admin)
     if blockers:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=" · ".join(blockers))
-    details = {"name": target.display_name, "email": target.email, **user_delete.counts(db, user_id)}
-    file_keys = user_delete.delete_user(db, target)
-    _add_admin_audit(db, admin_id=admin.id, action="user.delete", target_type="user", target_id=user_id,
-                     details=details, request=request)
+    file_keys = _delete_account(db, target, user_delete.counts(db, user_id), admin, request)
     db.commit()
     for key in file_keys:
         trash._remove_stored(key)

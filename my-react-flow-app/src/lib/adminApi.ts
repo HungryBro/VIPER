@@ -100,6 +100,35 @@ export async function deleteAdminUser(id: number): Promise<void> {
 }
 
 
+// ลบหลายบัญชี (B2): ดูก่อน (dry_run) ว่าใครจะถูกลบ ใครถูกข้าม และของรวมที่จะหาย
+export type BulkDeletion = {
+  deleted: { id: number; display_name: string; email: string }[];
+  skipped: BulkResult['skipped'];
+  counts: UserDeletion['counts'];
+};
+
+const postBulkDelete = (body: object): Promise<Response> =>
+  apiFetch('/api/admin/users/bulk-delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+export async function previewBulkDeletion(userIds: number[]): Promise<BulkDeletion> {
+  const response = await postBulkDelete({ user_ids: userIds, dry_run: true });
+  if (!response.ok) throw new Error(await responseDetail(response));
+  return response.json();
+}
+
+// conflict: จำนวนที่ลบได้ไม่ตรงกับที่ยืนยันแล้ว (409) server ไม่ได้ลบใคร ต้องดูใหม่
+export async function deleteAdminUsers(userIds: number[], expected: number): Promise<BulkDeletion | { conflict: string }> {
+  const response = await postBulkDelete({ user_ids: userIds, expected });
+  if (response.status === 409) return { conflict: await responseDetail(response) };
+  if (!response.ok) throw new Error(await responseDetail(response));
+  return response.json();
+}
+
+
 export async function listAdminAuditLogs(limit = 200): Promise<AdminAuditLog[]> {
   const response = await apiFetch(`/api/admin/audit-logs?limit=${limit}`);
   if (!response.ok) throw new Error(await responseDetail(response));

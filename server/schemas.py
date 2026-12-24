@@ -2,7 +2,10 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, field_validator, model_validator
+from pydantic import (
+    AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints, field_validator,
+    model_validator,
+)
 
 from .html_sanitize import MAX_HTML_LENGTH, sanitize_html
 from .node_catalog import LESSON_NODE_TYPES
@@ -66,18 +69,21 @@ class AdminUserUpdate(BaseModel):
     can_teach: StrictBool | None = None
 
 
+def _unique_ids(value: list[int]) -> list[int]:
+    if len(set(value)) != len(value):
+        raise ValueError("user_ids must be unique")
+    return value
+
+
+# The accounts one bulk request may name.
+UserPicks = Annotated[list[int], Field(min_length=1, max_length=500), AfterValidator(_unique_ids)]
+
+
 class AdminUserBulk(AdminUserUpdate):
     """One order for several accounts (B1). dry_run answers the same and writes nothing."""
 
-    user_ids: list[int] = Field(min_length=1, max_length=500)
+    user_ids: UserPicks
     dry_run: StrictBool = False
-
-    @field_validator("user_ids")
-    @classmethod
-    def unique(cls, value: list[int]) -> list[int]:
-        if len(set(value)) != len(value):
-            raise ValueError("user_ids must be unique")
-        return value
 
     @model_validator(mode="after")
     def one_order(self):
@@ -98,6 +104,34 @@ class AdminUserSkipped(BaseModel):
 class AdminUserBulkResult(BaseModel):
     updated: list[AdminUserPublic]
     skipped: list[AdminUserSkipped]
+
+
+class AdminUserBulkDelete(BaseModel):
+    """Delete several accounts (B2). expected: how many the admin confirmed after a dry_run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_ids: UserPicks
+    dry_run: StrictBool = False
+    expected: StrictInt | None = None
+
+    @model_validator(mode="after")
+    def confirmed(self):
+        if not self.dry_run and self.expected is None:
+            raise ValueError("expected is required unless dry_run")
+        return self
+
+
+class AdminUserDoomed(BaseModel):
+    id: int
+    display_name: str
+    email: str
+
+
+class AdminUserBulkDeleteResult(BaseModel):
+    deleted: list[AdminUserDoomed]  # with dry_run: who would be
+    skipped: list[AdminUserSkipped]
+    counts: dict[str, int]  # the total of what goes with them
 
 
 class AdminSettings(BaseModel):

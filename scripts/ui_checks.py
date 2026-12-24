@@ -71,6 +71,7 @@ class Api:
         self.templates = [template(10, "SIFT"), template(11, "ORB")]
         self.private = []
         self.users = list(USERS)
+        self.delete_conflicts = 0  # how many bulk deletes answer 409 before one works
 
     def handle(self, route, request):
         url = urlparse(request.url)
@@ -116,6 +117,24 @@ class Api:
             return send({"updated": [{**u, **order} for u in picked if not why(u)],
                          "skipped": [{"id": u["id"], "display_name": u["display_name"], "reason": why(u)}
                                      for u in picked if why(u)]})
+        if path == "/api/admin/users/bulk-delete" and request.method == "POST":
+            order = json.loads(request.post_data or "{}")
+            if not order.get("dry_run") and self.delete_conflicts:
+                self.delete_conflicts -= 1
+                return send({"detail": "ข้อมูลเปลี่ยนไปหลังตรวจ จึงยังไม่ได้ลบใคร"}, status=409)
+
+            def why(user):
+                if user["provider"] == "system":
+                    return "บัญชีระบบลบไม่ได้"
+                return "ลบบัญชีของตัวเองไม่ได้" if user["id"] == ADMIN["id"] else None
+
+            picked = [u for u in self.users if u["id"] in order["user_ids"]]
+            doomed = [{k: u[k] for k in ("id", "display_name", "email")} for u in picked if not why(u)]
+            return send({"deleted": doomed,
+                         "skipped": [{"id": u["id"], "display_name": u["display_name"], "reason": why(u)}
+                                     for u in picked if why(u)],
+                         "counts": {"submissions": 2 * len(doomed), "templates": len(doomed), "comments": 0,
+                                    "enrollments": 0, "drafts": 0}})
         if path.startswith("/api/admin/users/") and request.method == "PATCH":
             body = json.loads(request.post_data or "{}")
             user = next(u for u in USERS if u["id"] == int(path.rsplit("/", 1)[1]))
@@ -227,10 +246,10 @@ def run():
         page.wait_for_selector("tr[data-user-id='1']")
         system_row = page.locator("tr[data-user-id='1']")
         badge = system_row.get_by_text("บัญชีระบบ").count()
-        controls = system_row.locator("select, button")
-        disabled = [controls.nth(i).is_disabled() for i in range(controls.count())]
+        controls = system_row.locator("select, button").count()
         check("B5 system account row shows badge", badge == 1)
-        check("B5 every control on system row disabled", disabled and all(disabled), str(disabled))
+        # B2: rows have no controls any more, the server skips the system account in every bulk order
+        check("B5 system row has no control that changes it", controls == 0, f"controls={controls}")
         # ---- B1: เลือกหลายคนแล้วสั่งครั้งเดียว ----
         def bulk_posts():
             return [json.loads(c[3]) for c in api.calls if c[0] == "POST" and c[1] == "/api/admin/users/bulk"]
@@ -241,8 +260,9 @@ def run():
         ticked = lambda: page.locator("tbody input[type='checkbox']:checked").count()
         learner_box = page.get_by_role("checkbox", name="เลือก Learner (learner@example.com)")
         admin_box = page.get_by_role("checkbox", name="เลือก Admin (admin@example.com)")
-        check("B1 rows have no role, teaching or ban controls; delete stays",
-              page.locator("tbody select, tbody [role='switch']").count() == 0 and page.locator("tbody button").count() == 3)
+        headers = page.locator("thead th").all_inner_texts()
+        check("B1/B2 rows have no controls at all and no empty action column",
+              page.locator("tbody select, tbody button").count() == 0 and "การจัดการ" not in headers, str(headers))
         check("B1 no action bar while nobody is selected", bar.count() == 0)
         search.fill("@example.com")
         select_all.check()
@@ -260,7 +280,7 @@ def run():
         page.keyboard.press("Space")
         check("B1 Space selects a row", ticked() == 2 and admin_box.is_checked())
         names = ["แบนคนที่เลือก", "เปลี่ยนบทบาทคนที่เลือก"]
-        buttons = ["ยกเลิกแบน", "เปิดสิทธิ์ผู้สอน", "ปิดสิทธิ์ผู้สอน", "ล้างการเลือก"]
+        buttons = ["ยกเลิกแบน", "เปิดสิทธิ์ผู้สอน", "ปิดสิทธิ์ผู้สอน", "ล้างการเลือก", "ลบบัญชี"]
         check("B1 action bar has every order and clear",
               all(bar.get_by_label(n).count() == 1 for n in names)
               and all(bar.get_by_role("button", name=n, exact=True).count() == 1 for n in buttons))
@@ -308,6 +328,56 @@ def run():
         until = datetime.fromisoformat(body["banned_until"].replace("Z", "+00:00")).timestamp() * 1000
         check("A4b banned_until = confirm time + 1 min", abs(until - (clicked_at + 60_000)) < 5_000,
               f"diff_ms={until - (clicked_at + 60_000):.0f}")
+        dialog.wait_for(state="detached")
+
+        # ---- B2: ลบหลายคน ----
+        def delete_posts():
+            return [json.loads(c[3]) for c in api.calls if c[0] == "POST" and c[1] == "/api/admin/users/bulk-delete"]
+
+        select_all.check()
+        bar.get_by_role("button", name="ลบบัญชี").click()
+        typed = dialog.get_by_role("textbox")
+        remove = dialog.get_by_role("button", name="ลบถาวร")
+        typed.wait_for()
+        text = dialog.inner_text().replace("\n", " ")
+        check("B2 the box lists who goes, the totals, who is skipped and why, and the warnings",
+              all(t in text for t in ("จะลบ 1 บัญชี", "ลบแล้วกู้คืนไม่ได้", "learner@example.com", "งานที่ส่ง 2", "Template 1",
+                                      "ข้าม 2 คน", "บัญชีระบบลบไม่ได้", "ลบบัญชีของตัวเองไม่ได้", "ให้แบนแทน"))
+              and "ความคิดเห็น" not in text, text)
+        empty = remove.is_disabled()
+        typed.fill("2")
+        wrong = remove.is_disabled()
+        typed.fill("1")
+        check("B2 delete stays disabled until the right number is typed", empty and wrong and remove.is_enabled())
+        looks = len([b for b in delete_posts() if b.get("dry_run")])
+        api.delete_conflicts = 1
+        remove.click()
+        dialog.get_by_text("ข้อมูลเปลี่ยนไปหลังตรวจ").wait_for()
+        typed.wait_for()
+        refused, looked_again = delete_posts()[-2:]
+        check("B2 409: message shown, the whole selection previewed again, typed number cleared",
+              len([b for b in delete_posts() if b.get("dry_run")]) > looks and typed.input_value() == ""
+              and remove.is_disabled() and looked_again.get("dry_run") is True
+              and sorted(looked_again["user_ids"]) == [1, 2, 3] and refused == {"user_ids": [3], "expected": 1},
+              str(delete_posts()))
+        typed.focus()
+        page.keyboard.type("1")
+        page.keyboard.press("Tab")
+        page.keyboard.press("Tab")
+        page.keyboard.press("Enter")  # keyboard only: field, ยกเลิก, ลบถาวร
+        dialog.wait_for(state="detached")
+        sent = delete_posts()[-1]
+        check("B2 confirm sends only the accounts listed for deletion, with their number",
+              sent == {"user_ids": [3], "expected": 1}, json.dumps(sent))
+        check("B2 deleted rows go, selection clears, toast gives the numbers (skipped from the preview)",
+              page.locator("tr[data-user-id='3']").count() == 0 and page.locator("tr[data-user-id='1']").count() == 1
+              and ticked() == 0 and bar.count() == 0 and page.get_by_text("ลบแล้ว 1 บัญชี ข้าม 2 บัญชี").count() == 1)
+        page.get_by_role("checkbox", name="เลือก VIPER Official (official-templates@viper.local)").check()
+        bar.get_by_role("button", name="ลบบัญชี").click()
+        dialog.get_by_text("ไม่มีบัญชีที่ลบได้").wait_for()
+        check("B2 nobody deletable: no delete button and no field",
+              remove.count() == 0 and typed.count() == 0)
+        page.keyboard.press("Escape")
         page.goto(f"{BASE}/")
         page.wait_for_timeout(1500)
         stat = page.locator(".stat", has_text="ผู้ใช้ที่เปิดใช้งาน").inner_text() if page.locator(".stat", has_text="ผู้ใช้ที่เปิดใช้งาน").count() else page.get_by_text("ผู้ใช้ที่เปิดใช้งาน").locator("..").inner_text()
@@ -344,6 +414,20 @@ def run():
               not outside() and inside(confirm.bounding_box())
               and page.get_by_label("คนที่จะเปลี่ยน").evaluate("list => list.scrollHeight > list.clientHeight"),
               str(outside()))
+        page.keyboard.press("Escape")
+        delete = bar.get_by_role("button", name="ลบบัญชี")
+        unban = bar.get_by_role("button", name="ยกเลิกแบน")
+        check("B2 375px: delete sits apart from the reversible orders",
+              delete.bounding_box()["y"] + delete.bounding_box()["height"] <= unban.bounding_box()["y"]
+              and inside(delete.bounding_box()), f"{delete.bounding_box()} {unban.bounding_box()}")
+        delete.click()
+        field = page.get_by_role("dialog").get_by_role("textbox")
+        field.wait_for()
+        field.fill("31")
+        remove = page.get_by_role("dialog").get_by_role("button", name="ลบถาวร")
+        remove.scroll_into_view_if_needed()
+        check("B2 375px: the delete box fits and can be confirmed",
+              not outside() and inside(remove.bounding_box()) and remove.is_enabled(), str(outside()))
         ctx.close()
 
         # ---- A1 + A4e + A4f + A4d: Lab ----
