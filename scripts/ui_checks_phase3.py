@@ -1951,5 +1951,70 @@ with sync_playwright() as p:
     ok("Q92 ปุ่มจัดการยังไปหน้าคอร์ส", pg.url.endswith('/teach/c6'), pg.url)
     ok("Q92 no errors", not errs, str(errs[:2]))
 
+    # C1: โหนด Fourier Spectrum อยู่ในคลัง ค่า view ถูกเก็บ และรันแล้วเห็นแกน u, v
+    import cv2, numpy as np
+    pg, errs = page_for(user("user", True))
+    pg.goto(BASE+"/lab"); pg.wait_for_timeout(900)
+    pg.get_by_role("button", name="Open all").click(); pg.wait_for_timeout(200)
+    ok("C1 คลังมีหมวด Frequency Domain และโหนด Fourier Spectrum", pg.get_by_role("button", name="Frequency Domain").count() == 1 and pg.locator('[aria-label="เพิ่ม Fourier Spectrum ลง canvas"]').count() == 1)
+    spectrum_png = cv2.imencode(".png", np.full((100, 200), 60, np.uint8))[1].tobytes()
+    posted = []
+    pg.route("**/static/**", lambda r, q: r.fulfill(body=spectrum_png, content_type="image/png"))
+    pg.route("**/api/frequency/spectrum", lambda r, q: (posted.append(q.post_data_json), r.fulfill(json={"tool": "FourierSpectrum", "image_url": "/static/spec.png", "width": 200, "height": 100, "json_url": "/static/spec.json", "json_path": "spec.json"})))
+    seed = {"version": 1, "edges": [{"id": "if", "source": "i", "sourceHandle": "img", "target": "f"}], "nodes": [
+        {"id": "i", "type": "image-input", "position": {"x": 0, "y": 0}, "data": {"label": "Image Input", "payload": {"name": "in.png", "url": "/static/uploads/in.png", "path": "/static/uploads/in.png", "width": 200, "height": 100}}},
+        {"id": "f", "type": "fourier-spectrum", "position": {"x": 400, "y": 0}, "data": {"label": "Fourier Spectrum", "payload": {}}},
+    ]}
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    pg.evaluate("(wf) => { sessionStorage.setItem('answerWf', JSON.stringify(wf)); }", seed)
+    pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first.click(); pg.wait_for_timeout(1500)
+    spec = pg.locator('.react-flow__node[data-id="f"]')
+    run_button = spec.get_by_role("button", name="Run")
+    run_button.click(); pg.wait_for_timeout(1500)
+    ok("C1 รันครั้งแรกส่งค่าเริ่มต้น magnitude", [b.get("view") for b in posted] == ["magnitude"], str(posted))
+    spec.get_by_role("button", name="Open Fourier Spectrum settings").click(); pg.wait_for_timeout(300)
+    spec.locator('select').select_option("phase"); spec.get_by_role("button", name="Save").click(); pg.wait_for_timeout(700)
+    ok("C1 เปลี่ยน view แล้วเตือนว่าภาพยังเป็นของค่าเดิม", "run again" in spec.inner_text() and "View: Phase" in spec.inner_text(), spec.inner_text())
+    run_button.click(); pg.wait_for_timeout(1500)
+    ok("C1 รันใหม่ส่ง phase และคำเตือนหาย", [b.get("view") for b in posted] == ["magnitude", "phase"] and "run again" not in spec.inner_text(), str(posted))
+    text = spec.inner_text()
+    ok("C1 มีแกนบอกพิกัด มี 0 ตรงกลางทั้งสองแกน", "u→ v↓" in text and text.split().count("0") >= 2 and "-40" in text and "40" in text and "Dimensions: 200 x 100" in text, text)
+    def read_at(where, fx, fy):
+        box = where.get_by_role("img", name="Fourier spectrum").bounding_box()
+        pg.mouse.move(box["x"] + box["width"] * fx, box["y"] + box["height"] * fy); pg.wait_for_timeout(150)
+        return where.inner_text()
+    centre, corner = read_at(spec, 0.5025, 0.505), read_at(spec, 0.7525, 0.255)
+    ok("C1 ชี้บนภาพได้ u, v (กลาง = 0,0 ; v ลงเป็นบวก)", "u = 0, v = 0" in centre and "u = 50, v = -25" in corner, corner)
+    spec.get_by_role("button", name="Larger").click(); pg.wait_for_timeout(300)
+    large = pg.get_by_role("dialog", name="Fourier Spectrum")
+    bigger = large.get_by_role("img", name="Fourier spectrum").bounding_box()["width"] > spec.get_by_role("img", name="Fourier spectrum").bounding_box()["width"]
+    text = read_at(large, 0.2525, 0.755)
+    ok("C1 ภาพขยายใหญ่ขึ้นและยังอ่าน u, v ได้", bigger and "u = -50, v = 25" in text, f"bigger={bigger} {text}")
+    # zoom 1x/2x/4x รอบจุดกลาง: กดด้วยคีย์บอร์ดได้ ค่า u, v และขีดบนแกนตามระดับ zoom (ภาพ 200 x 100)
+    picture = large.get_by_role("img", name="Fourier spectrum")
+    def read_box(fx, fy):
+        box = picture.locator("..").bounding_box()  # รูปที่ zoom ใหญ่กว่ากรอบที่มองเห็น จึงวัดจากกรอบ
+        pg.mouse.move(box["x"] + box["width"] * fx, box["y"] + box["height"] * fy); pg.wait_for_timeout(150)
+        return large.inner_text()
+    zoomed = {}
+    for level, fx, fy in ((2, 0.7525, 0.265), (4, 0.765, 0.265), (1, 0.7525, 0.255)):
+        pg.mouse.move(1, 1)
+        button = large.get_by_role("button", name=f"{level}x", exact=True)
+        button.focus(); pg.keyboard.press("Enter"); pg.wait_for_timeout(200)
+        width = picture.bounding_box()["width"] / picture.locator("..").bounding_box()["width"]
+        zoomed[level] = (button.get_attribute("aria-pressed"), round(width), read_box(fx, fy), read_box(0.5025, 0.505), large.locator('[aria-hidden="true"] > span').all_inner_texts())
+    ok("C1 ปุ่ม zoom กดด้วยคีย์บอร์ด ภาพใหญ่ขึ้นตามระดับ", [(zoomed[n][0], zoomed[n][1]) for n in (1, 2, 4)] == [("true", 1), ("true", 2), ("true", 4)], str([(n, z[0], z[1]) for n, z in zoomed.items()]))
+    ok("C1 ค่า u, v ถูกต้องทุกระดับ zoom และจุดกลางคงที่", "u = 25, v = -12" in zoomed[2][2] and "u = 13, v = -6" in zoomed[4][2] and "u = 50, v = -25" in zoomed[1][2] and all("u = 0, v = 0" in z[3] for z in zoomed.values()), str([z[2] for z in zoomed.values()]))
+    labels = {n: sorted({int(w) for w in z[4]}) for n, z in zoomed.items()}
+    ok("C1 ขีดบนแกนละเอียดขึ้นเมื่อ zoom", max(labels[1]) > max(labels[2]) > max(labels[4]) > 0, str(labels))
+    large.get_by_role("button", name="4x", exact=True).focus(); pg.keyboard.press("Enter"); pg.keyboard.press("Delete"); pg.wait_for_timeout(300)
+    ok("C1 กด Delete ในภาพขยายไม่ลบโหนดข้างหลัง", pg.locator('.react-flow__node').count() == 2, str(pg.locator('.react-flow__node').count()))
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    ok("C1 Escape ปิดภาพขยาย", large.count() == 0)
+    pg.get_by_role("button", name="เก็บเฉลย").click(); pg.wait_for_timeout(500)
+    pg.get_by_role("button", name="เก็บและใช้เลย").click(); pg.wait_for_timeout(500)
+    kept = pg.evaluate("window.__savedAnswer.nodes.find((n) => n.id === 'f').data.payload.params")
+    ok("C1 ค่า view ถูกเก็บในเฉลย", kept == {"view": "phase"}, str(kept))
+    ok("C1 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
     b.close()
 print(f"{sum(res)}/{len(res)}")

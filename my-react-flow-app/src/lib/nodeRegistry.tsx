@@ -22,6 +22,7 @@ import HomographyAlignNode from '../components/nodes/HomographyAlignNode';
 import AffineAlignNode from '../components/nodes/AffineAlignNode';
 import OtsuNode from '../components/nodes/OtsuNode';
 import SnakeNode from '../components/nodes/SnakeNode';
+import FrequencyNode from '../components/nodes/FrequencyNode';
 import SaveImageNode from '../components/nodes/SaveImageNode';
 import SaveJsonNode from '../components/nodes/SaveJsonNode';
 import { YoloTrainNode, YoloDetectNode, YoloGradCAMNode } from '../components/nodes/YoloNodes';
@@ -44,6 +45,7 @@ import { runQuality } from './runners/quality';
 import { runMatcher } from './runners/matching';
 import { runAlignment } from './runners/alignment';
 import { runOtsu, runSnakeRunner } from './runners/classification';
+import { runFrequency } from './runners/frequency';
 import { runSaveImage, runSaveJson } from './runners/saver';
 import { runEnhancement } from './runners/enhancement';
 import { runRestoration } from './runners/restoration';
@@ -76,6 +78,8 @@ const IMPLEMENTATIONS: Record<NodeType, NodeImpl> = {
   deeplab: { component: DeepLabNode, run: runSegmentation },
   maskrcnn: { component: MaskRCNNNode, run: runSegmentation },
   unet: { component: UNetNode, run: runSegmentation },
+
+  'fourier-spectrum': { component: FrequencyNode, run: runFrequency },
 
   sift: { component: SiftNode, run: runFeature },
   surf: { component: SurfNode, run: runFeature },

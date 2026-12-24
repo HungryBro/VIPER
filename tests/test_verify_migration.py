@@ -330,11 +330,11 @@ def test_parse_node_catalog_keeps_only_enabled_groups():
     assert catalog["disabled_types"] == ["zeroDce"]
 
 
-def test_real_node_catalog_has_23_enabled_nodes_in_the_lab_library():  # Q203: + Model Input
+def test_real_node_catalog_has_24_enabled_nodes_in_the_lab_library():  # Q203: + Model Input, C1: + Fourier Spectrum
     result = vm.check_lab_nodes(ROOT / "my-react-flow-app")
 
     assert result.status == "PASS", result.summary
-    assert len(result.details["enabled_types"]) == 23
+    assert len(result.details["enabled_types"]) == 24
 
 
 SEED = [

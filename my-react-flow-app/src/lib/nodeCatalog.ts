@@ -34,6 +34,7 @@ export const NODE_GROUPS = [
   { name: 'Enhancement', headerColor: 'text-indigo-500', color: 'bg-indigo-500', enabled: false },
   { name: 'Restoration', headerColor: 'text-red-500', color: 'bg-red-500', enabled: false },
   { name: 'Segmentation', headerColor: 'text-yellow-500', color: 'bg-yellow-500', enabled: false },
+  { name: 'Frequency Domain', headerColor: 'text-lime-400', color: 'bg-lime-700', enabled: true },
   { name: 'Feature Extraction', headerColor: 'text-green-500', color: 'bg-green-500', enabled: true },
   { name: 'Matching', headerColor: 'text-orange-500', color: 'bg-orange-500', enabled: true },
   { name: 'Object Alignment', headerColor: 'text-purple-500', color: 'bg-purple-500', enabled: true },
@@ -90,6 +91,10 @@ export const NODE_CATALOG = [
   { type: 'deeplab', aliases: ['deep'], label: 'DeepLab v3+', group: 'Segmentation', inputs: ['image'], output: 'image', order: 35, settleMs: 500 },
   { type: 'maskrcnn', aliases: ['mask'], label: 'Mask R-CNN', group: 'Segmentation', inputs: ['image'], output: 'image', order: 35, settleMs: 500 },
   { type: 'unet', label: 'U-Net', group: 'Segmentation', inputs: ['image'], output: 'image', order: 35, settleMs: 500 },
+
+  // --- Frequency Domain ---
+  // order: after whatever feeds them a picture (10-20), so a spectrum can look at a filtered one.
+  { type: 'fourier-spectrum', label: 'Fourier Spectrum', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 22 },
 
   // --- Feature Extraction ---
   { type: 'sift', label: 'SIFT', group: 'Feature Extraction', inputs: ['image'], output: 'feature', order: 40 },

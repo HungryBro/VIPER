@@ -6,6 +6,7 @@ fails when the two differ.
 
 _GROUPS: dict[str, tuple[str, ...]] = {
     "Input": ("image-input", "multi-image-input", "model-input"),
+    "Frequency Domain": ("fourier-spectrum",),
     "Feature Extraction": ("sift", "surf", "orb"),
     "Matching": ("bfmatcher", "flannmatcher"),
     "Object Alignment": ("homography-align", "affine-align"),
@@ -32,6 +33,7 @@ REQUIRED_HANDLES: dict[str, tuple[str, ...]] = {
 # Q194: the names nodeCatalog.ts gives the lesson's node types, which is all a learner is told of a node.
 NODE_LABELS: dict[str, str] = {
     "image-input": "Image Input", "multi-image-input": "Multi Image Input", "model-input": "Model Input",
+    "fourier-spectrum": "Fourier Spectrum",
     "sift": "SIFT", "surf": "SURF", "orb": "ORB",
     "bfmatcher": "BFMatcher", "flannmatcher": "FLANN Matcher",
     "homography-align": "Homography Align", "affine-align": "Affine Align",

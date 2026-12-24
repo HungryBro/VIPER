@@ -43,10 +43,10 @@
 
 แต่ละงานครบเส้น: ตัวคำนวณ → API → รันบน server → โหนดในเว็บ → เกณฑ์ตรวจ ไฟล์ทะเบียนโหนดแก้ตัวละ 1–3 บรรทัด
 
-### [ ] C1 Fourier Spectrum (L: วางท่อของหมวดใหม่)
-- [ ] วางโหนด ต่อภาพ กดรัน เห็น magnitude หรือ phase พร้อมแกนพิกัด
-- [ ] ผลจากปุ่มรันกับผลที่ server ใช้ตรวจเท่ากันทุกพิกเซล
-- [ ] ภาพเกิน 16 ล้านพิกเซลหรือไฟล์เสีย ได้ข้อความไทย ไม่ใช่ 500
+### [x] C1 Fourier Spectrum (L: วางท่อของหมวดใหม่)
+- [x] วางโหนด ต่อภาพ กดรัน เห็น magnitude หรือ phase พร้อมแกนพิกัด
+- [x] ผลจากปุ่มรันกับผลที่ server ใช้ตรวจเท่ากันทุกพิกเซล
+- [x] ภาพเกิน 16 ล้านพิกเซลหรือไฟล์เสีย ได้ข้อความไทย ไม่ใช่ 500
 - ตรวจ: `tests/test_frequency.py` (ภาพลายคลื่นความถี่ที่รู้ ต้องเห็นจุดสว่างตรงพิกัด), `test_node_catalog.py`, check.sh · ขึ้นกับ: ไม่มี
 - ไฟล์ใหม่: `server/algos/frequency/`, `server/routers/frequency.py`, `FrequencyNode.tsx`, `runners/frequency.ts` · ทะเบียน: `main.py`, `node_catalog.py`, `workflow_runner.py`, `schemas.py`, `nodeCatalog.ts`, `nodeRegistry.tsx`, `nodeDefaults.json`, `criteria.ts`
 

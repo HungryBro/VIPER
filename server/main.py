@@ -22,7 +22,7 @@ from .utils_io import checked_upload_extension, UploadRejected, static_url, ensu
 from .routers import (
     admin, auth, courses, me, templates, trash,
     features, matching, alignment, quality, 
-    classification, detection, evaluation, lesson_activities, lesson_assets, submissions,
+    classification, detection, evaluation, frequency, lesson_activities, lesson_assets, submissions,
     # enhancement, restoration, segmentation
 )
 
@@ -315,6 +315,7 @@ app.include_router(quality.router,        prefix="/api/quality", dependencies=pr
 app.include_router(classification.router, prefix="/api/classify", dependencies=processing_input_required)
 app.include_router(detection.router,      prefix="/api/detection", dependencies=processing_input_required)
 app.include_router(evaluation.router,     prefix="/api/evaluation", dependencies=processing_input_required)
+app.include_router(frequency.router,      prefix="/api/frequency", dependencies=processing_input_required)
 # app.include_router(enhancement.router,    prefix="/api/enhancement")
 # app.include_router(restoration.router,    prefix="/api/restoration")
 # app.include_router(segmentation.router,   prefix="/api/segmentation")

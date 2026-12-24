@@ -29,11 +29,12 @@ from .algos.Classification import otsu_adapter, snake_adapter
 from .algos.detection import dataset_builder, yolo_adapter
 from .algos.evaluation import detection_evaluator, evaluate_classification, yolo_classification_evaluator
 from .algos.feature import orb_adapter, sift_adapter
+from .algos.frequency import spectrum_adapter
 from .algos.ObjectAlignment import AffineTransformEstimation, homography_alignment_adapter
 from .algos.quality import brisque_adapter, psnr_adapter, ssim_adapter
 from .models import LessonAsset, TrainingJob, User
 from .node_catalog import MAY_RUN_UNCONNECTED, NODE_LABELS, REQUIRED_HANDLES
-from .routers import alignment, classification, detection, evaluation, matching, quality
+from .routers import alignment, classification, detection, evaluation, frequency, matching, quality
 from .routers.lesson_assets import _asset_id_in, can_read_asset
 
 # The web fills a node's missing settings from this file before it runs (FlowCanvas.tsx).
@@ -389,6 +390,13 @@ def _alignment(run: _Run, node: dict) -> NodeOutput:
     return NodeOutput(node["type"], image, image, result["json_path"], metrics=metrics)
 
 
+def _fourier_spectrum(run: _Run, node: dict) -> NodeOutput:
+    image = run.input_image(node["id"])
+    req = frequency.SpectrumReq(**{**_params(node), "image_path": image})
+    json_path, picture = spectrum_adapter.run(image, run.out_root, view=req.view)
+    return NodeOutput(node["type"], picture, picture, json_path)
+
+
 def _otsu(run: _Run, node: dict) -> NodeOutput:
     image = run.input_image(node["id"])
     req = classification.OtsuReq(**{**_params(node), "image_path": image})
@@ -726,6 +734,7 @@ _ADAPTERS: dict[str, Callable[[_Run, dict], NodeOutput]] = {
     "flannmatcher": _matcher,
     "homography-align": _alignment,
     "affine-align": _alignment,
+    "fourier-spectrum": _fourier_spectrum,
     "otsu": _otsu,
     "snake": _snake,
     "brisque": _brisque,

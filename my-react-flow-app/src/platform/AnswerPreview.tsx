@@ -20,6 +20,7 @@ const STATUS_TONE: Record<NodeState, BadgeTone> = { hidden: 'neutral', locked: '
 // สีของกลุ่มโหนด (ตรงกับ GROUP_PALETTE ของคลังใน Lab: fill = สีเส้นขอบ/หัว dark = สีชื่อบนหัวมืด) ไม่ใช้ component ของโหนดจริง
 const GROUP_COLORS: Record<string, { border: string; title: string }> = {
   'Input': { border: '#0d9488', title: '#2dd4bf' },
+  'Frequency Domain': { border: '#4d7c0f', title: '#a3e635' },
   'Feature Extraction': { border: '#16a34a', title: '#4ade80' },
   'Matching': { border: '#ea580c', title: '#fb923c' },
   'Object Alignment': { border: '#9333ea', title: '#c084fc' },
