@@ -51,6 +51,18 @@ class AlgorithmResult(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
+class UserGroup(Base):
+    """A set of accounts, normally one student year (Q303, Q306). A user is in at most one."""
+
+    __tablename__ = "user_groups"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(80), nullable=False)
+    # name_login.name_key(name): names that differ only in case, width or spaces are one name.
+    name_key = Column(String(255), nullable=False, unique=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (
@@ -73,6 +85,8 @@ class User(Base):
     # Teaching permission is separate from role: an admin grants it to a user.
     # Existing databases receive it through _ensure_user_columns in main.py.
     can_teach = Column(Boolean, nullable=False, default=False, server_default=false())
+    # NULL = no group. Existing databases receive it through _ensure_user_columns in main.py.
+    group_id = Column(Integer, ForeignKey("user_groups.id", ondelete="SET NULL"), nullable=True, index=True)
     last_login_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at = Column(

@@ -491,3 +491,71 @@ def test_lenient_flann_is_40_percent_and_the_others_stay():
 
 def test_percent_numbers_left_on_a_criterion_change_nothing_while_off():
     assert count_run(85, full_pct=0.0, zero_pct=100.0) == count_run(85) == 50
+
+
+# ---- which picture went in (Frequency Domain labs) ----
+
+
+def fed(*nodes, edges=()):
+    """nodes: (id, type) or (id, "image-input", asset id); edges: (source, target[, handle])."""
+    made = []
+    for node in nodes:
+        data = {}
+        if len(node) == 3:
+            url = f"/api/lesson-assets/{node[2]}/file"
+            data = {"payload": {"url": url, "path": url}}
+        made.append({"id": node[0], "type": node[1], "data": data})
+    return {"nodes": made, "edges": [
+        {"source": e[0], "target": e[1], **({"targetHandle": e[2]} if len(e) == 3 else {})} for e in edges
+    ]}
+
+
+INPUTS = (("noisy", "image-input", 1), ("clean", "image-input", 2))
+
+
+def measured(learner_nodes, learner_edges, scored="p", chain="notch-filter"):
+    """One PSNR criterion of the answer clean + notch(noisy) -> PSNR, against the learner's graph."""
+    answer = fed(*INPUTS, ("f", chain), ("p", "psnr"),
+                 edges=[("noisy", "f"), ("clean", "p", "input1"), ("f", "p", "input2")])
+    result = grade(
+        criteria=[criterion("higher", "ratio", "psnr")], score_bands=None, max_score=None,
+        answer_workflow=answer, learner_workflow=fed(*INPUTS, *learner_nodes, edges=learner_edges),
+        outputs={scored: NodeOutput("psnr", metrics={"psnr": 40.0})},
+        reference=kept("psnr", {"psnr": 40.0}, node_id="p"), open_target=lambda asset_id: None,
+    )
+    return only(result)["pct"], only(result)["reason"]
+
+
+def test_the_pictures_must_go_in_as_the_answer_has_them():
+    one = [("f", "notch-filter"), ("p", "psnr")]
+    right = [("noisy", "f"), ("clean", "p", "input1"), ("f", "p", "input2")]
+    wrong = (0, grading.WRONG_SOURCE)
+    assert measured(one, right) == (100, None)
+    # the handles of PSNR may be swapped
+    assert measured(one, [("noisy", "f"), ("f", "p", "input1"), ("clean", "p", "input2")]) == (100, None)
+    # a second notch after the first is the same work
+    assert measured([*one, ("g", "notch-filter")], [("noisy", "f"), ("f", "g"), ("clean", "p", "input1"), ("g", "p", "input2")]) == (100, None)
+    # the clean picture into the filter, or twice into PSNR
+    assert measured(one, [("clean", "f"), ("clean", "p", "input1"), ("f", "p", "input2")]) == wrong
+    assert measured(one, [("clean", "p", "input1"), ("clean", "p", "input2")]) == wrong
+    # the clean picture through two notches is still the clean picture
+    assert measured([*one, ("g", "notch-filter")], [("clean", "f"), ("f", "g"), ("clean", "p", "input1"), ("g", "p", "input2")]) == wrong
+    # another kind of step before the filter
+    assert measured([*one, ("g", "gaussian-convolution")],
+                    [("noisy", "g"), ("g", "f"), ("clean", "p", "input1"), ("f", "p", "input2")]) == wrong
+    # of two wires into one input the runner takes the first, so does this
+    assert measured(one, [*right, ("clean", "f")]) == (100, None)
+    assert measured(one, [("clean", "f"), *right]) == wrong
+    # an Image Input whose url and path name different files
+    mixed = fed(*INPUTS)["nodes"][0]
+    mixed["data"]["payload"]["url"] = "/api/lesson-assets/2/file"
+    assert grading._files(mixed) == {1, 2}
+    # the runner reads result.image before path and url
+    hidden = fed(*INPUTS)["nodes"][0]
+    hidden["data"]["payload"]["result"] = {"image": "/api/lesson-assets/2/file"}
+    assert grading._files(hidden) == {1, 2}
+
+
+def test_a_lab_without_frequency_nodes_does_not_care_which_picture_went_in():
+    swapped = [("clean", "f"), ("clean", "p", "input1"), ("f", "p", "input2")]
+    assert measured([("f", "clahe"), ("p", "psnr")], swapped, chain="clahe") == (100, None)

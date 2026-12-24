@@ -82,7 +82,7 @@ FRONTEND_DIR = PROJECT_ROOT / "my-react-flow-app"
 OFFICIAL_SEED = PROJECT_ROOT / "server" / "official_templates.json"
 
 # The numbers tasks/plan.md fixes for this migration.
-EXPECTED_ENABLED_NODES = 23  # Q203: + Model Input
+EXPECTED_ENABLED_NODES = 28  # Q203: + Model Input, C1-C5: + the Frequency Domain nodes
 EXPECTED_ENABLED_OFFICIAL = 9
 
 AUDIT_PAGE_SIZE = 500  # the API maximum (server/routers/admin.py)

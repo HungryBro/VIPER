@@ -45,6 +45,7 @@ The web app is in Thai, with the main menu in English. The screenshots use sampl
 | Object Detection & XAI | YOLO Dataset Builder, YOLO Train, YOLO Detect / Test, YOLO Grad-CAM |
 | Evaluation | Classification Evaluation, Detection Evaluation |
 | Quality Assessment | BRISQUE, PSNR, SSIM |
+| Frequency Domain | Fourier Spectrum, Frequency Filter, Notch Filter, Fourier Combine, Gaussian Convolution |
 | Saver | Save Image, Save JSON |
 
 The Enhancement, Restoration and Segmentation groups are in the code but turned off.

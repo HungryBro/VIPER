@@ -72,7 +72,7 @@ const EXPECTED_BY_PREFIX = {
   auth: 'login', template: 'template', comment: 'comment', ban: 'ban', permission: 'permission',
   processing: 'processing', course: 'course', lesson: 'course', enrollment: 'course',
   lesson_asset: 'course', activity: 'course', submission: 'course', draft: 'course', answer_template: 'course',
-  settings: 'system', trash: 'system', user: 'permission',
+  settings: 'system', trash: 'system', user: 'permission', group: 'permission',
 };
 
 test('categoryOfAction ครอบทุก action ที่มีป้ายชื่อ', () => {

@@ -125,6 +125,44 @@ def test_user_columns_helper_is_idempotent_and_default_applies_to_new_rows():
     assert read_rows(engine, "users", "id, can_teach") == [(1, 0), (2, 1), (3, 0), (4, 0), (5, 0)]
 
 
+def test_user_columns_add_group_id_to_old_table_once_the_groups_table_exists():
+    from server.database import Base
+    from server.models import User  # noqa: F401  (registers the models on Base)
+
+    engine = make_old_engine()
+    users_before = read_rows(engine, "users", "*")
+    with engine.connect() as connection:
+        connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+
+    Base.metadata.create_all(engine)  # as in lifespan: creates user_groups, leaves the old users table alone
+    _ensure_user_columns(engine)
+    _ensure_user_columns(engine)
+
+    assert read_rows(engine, "users", "group_id") == [(None,)] * 4
+    assert read_rows(engine, "users", "id, provider, provider_subject, email, display_name, avatar_url, "
+                     "role, status, banned_until, last_login_at, created_at, updated_at") == users_before
+    assert "ix_users_group_id" in {index["name"] for index in inspect(engine).get_indexes("users")}
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO user_groups (id, name, name_key) VALUES (1, 'A', 'a')"))
+        connection.execute(text("UPDATE users SET group_id = 1 WHERE id = 2"))
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM user_groups WHERE id = 1"))
+    assert read_rows(engine, "users", "id, group_id") == [(1, None), (2, None), (3, None), (4, None)]
+
+
+def test_user_columns_helper_does_nothing_harmful_on_a_new_database():
+    from server.database import Base
+    from server.models import User  # noqa: F401
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+
+    _ensure_user_columns(engine)
+
+    assert "group_id" in column_names(engine, "users")
+    assert [index["name"] for index in inspect(engine).get_indexes("users")].count("ix_users_group_id") == 1
+
+
 def test_template_columns_add_official_fields_to_old_table_and_keep_other_data():
     engine = make_old_engine()
     templates_before = read_rows(engine, "templates", "*")
@@ -262,7 +300,7 @@ def test_alter_sql_types_match_the_postgresql_ddl_of_the_models():
 
     dialect = postgresql.dialect()
     alters = {**_captured_alters(_ensure_user_columns), **_captured_alters(_ensure_template_columns)}
-    model_columns = {name: User.__table__.c[name] for name in ("can_teach", "password_hash")}
+    model_columns = {name: User.__table__.c[name] for name in ("can_teach", "password_hash", "group_id")}
     model_columns.update({name: Template.__table__.c[name] for name in ("cover_url", "is_official", "official_key", "deleted_at", "cover_key", "kind", "lesson_id")})
 
     assert set(alters) == set(model_columns)

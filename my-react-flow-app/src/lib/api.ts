@@ -112,6 +112,8 @@ export const runSnake = (req: any, signal?: AbortSignal) => postJson('/api/class
 export const runOtsuClassification = (image_path: string, params?: any, signal?: AbortSignal) =>
   postJson('/api/classify/otsu', { image_path, ...params }, signal);
 
+export const runFrequencyNode = (endpoint: string, body: Params, signal?: AbortSignal) => postJson(`/api/frequency/${endpoint}`, body, signal);
+
 // ---------- 6. Evaluation ----------
 export const runClassificationEvaluation = (request: Params, signal?: AbortSignal) => postJson('/api/evaluation/classification', request, signal);
 export const runYOLOClassificationEvaluation = (request: Params, signal?: AbortSignal) => postJson('/api/evaluation/classification/yolo', request, signal);

@@ -397,6 +397,17 @@
 /* ผู้สอน: คอร์สเป็นแถบฟิล์ม งานส่งล่าสุดอยู่ข้าง */
 .viper-platform .teach-dashboard-grid { grid-template-columns: minmax(0, 1fr) 380px; align-items: start; }
 .viper-platform .course-lesson-list .text-btn { color: var(--on-rebate); }
+/* Dashboard ผู้สอน: ใช้พื้นแผงแบบการ์ดข้างๆ ไม่ใช้แถบฟิล์มสีเข้ม (ผู้ใช้สั่ง 24 ธ.ค.) หน้าคอร์สยังเป็นแถบฟิล์ม */
+.viper-platform .teach-dashboard-grid .course-lesson-list {
+  --rebate: var(--panel);
+  --on-rebate: var(--ink);
+  --rebate-muted: var(--muted);
+  --edge: var(--blue-ink);
+  border-color: var(--line);
+}
+.viper-platform .teach-dashboard-grid .course-lesson-list .management-row { background: var(--subtle); }
+.viper-platform .teach-dashboard-grid .course-lesson-list .management-row .course-icon { background: var(--panel); }
+.viper-platform .teach-dashboard-grid .course-lesson-list .text-btn { color: var(--blue-ink); }
 .viper-platform .recent-submission-list { list-style: none; margin: 0; padding: 0; }
 .viper-platform .recent-submission-list li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
 .viper-platform .recent-submission-list li > div { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
@@ -438,3 +449,101 @@
 /* Q293: แบนกับลบบัญชีในหน้า Users อยู่บรรทัดเดียวกัน และรายการในกล่องยืนยัน */
 .viper-platform .user-actions { display: flex; align-items: center; gap: 8px; }
 .viper-platform .delete-user-list { margin: 8px 0 12px; padding-left: 20px; list-style: disc; }
+
+/* ---- B1: เลือกหลายคนในหน้า Users ---- */
+.viper-platform .page table.users-table th:first-child,
+.viper-platform .page table.users-table td:first-child { width: 1%; padding-right: 0; }
+.viper-platform .users-pick { display: inline-flex; margin: -10px; padding: 10px; cursor: pointer; }
+.viper-platform .users-table input[type="checkbox"],
+.viper-platform .users-select-all input { width: 18px; height: 18px; cursor: pointer; scroll-margin-block: 96px; }
+.viper-platform .users-select-all { display: none; }
+/* ติดขอบล่างของจอขณะเลื่อนตารางยาว */
+.viper-platform .users-bulk-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  box-shadow: 0 6px 24px rgb(0 0 0 / .18);
+}
+.viper-platform .users-bulk-bar strong { margin-right: auto; }
+/* ช่องเลือกคำสั่งมีกรอบเดียวกับปุ่มข้าง ๆ ให้เห็นว่ากดได้ */
+.viper-platform .users-bulk-bar select { width: auto; min-height: 40px; padding: 0 10px; border: 1px solid var(--ink); border-radius: 4px; }
+.viper-platform .bulk-names {
+  max-height: 24dvh;
+  overflow-y: auto;
+  margin: 6px 0 14px;
+  padding: 8px 12px 8px 30px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  list-style: disc;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.viper-platform .users-bulk-divider { align-self: stretch; width: 1px; margin: 0 8px; background: var(--line); }
+/* B3: กลุ่มของผู้ใช้ ชื่อยาวได้ถึง 80 ตัว จึงต้องตัดบรรทัดได้ */
+.viper-platform .users-heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.viper-platform .users-group { min-width: 140px; max-width: 220px; white-space: normal; overflow-wrap: anywhere; }
+.viper-platform .group-form { display: flex; flex-wrap: wrap; gap: 8px; }
+.viper-platform .group-form input { flex: 1 1 200px; min-width: 0; min-height: 40px; padding: 0 10px; border: 1px solid var(--ink); border-radius: 4px; }
+.viper-platform .group-list { max-height: 40dvh; overflow-y: auto; margin-top: 14px; border-top: 1px solid var(--line); }
+.viper-platform .group-list li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.viper-platform .group-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.viper-platform .group-name { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; line-height: 1.7; }
+/* ยืนยันลบ: ข้อความเต็มบรรทัด ปุ่มอยู่บรรทัดถัดไปชิดขวา */
+.viper-platform .group-row.confirm { justify-content: flex-end; }
+.viper-platform .group-row.confirm .group-name { flex-basis: 100%; }
+/* B4: ตัวกรองอยู่แถวเดียวกับช่องค้นหา ชื่อกลุ่มยาวต้องไม่ดันแถว */
+.viper-platform .filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 22px; }
+.viper-platform .filter-row select { max-width: 220px; min-height: 41px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; }
+/* กล่องย้ายกลุ่ม: เลื่อนเฉพาะเนื้อหา ปุ่มยืนยันอยู่ในจอเสมอ */
+.viper-platform .modal:has(.move-body) { display: flex; flex-direction: column; overflow: hidden; }
+.viper-platform .modal:has(.move-body) > header,
+.viper-platform .modal:has(.move-body) > .modal-actions { flex-shrink: 0; }
+.viper-platform .move-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.viper-platform .move-body .group-list { max-height: 28dvh; margin-bottom: 12px; }
+.viper-platform .move-body .group-list li { padding: 0; }
+.viper-platform .group-choice { flex-wrap: nowrap; gap: 12px; min-height: 44px; padding: 8px 6px; cursor: pointer; }
+.viper-platform .group-choice input { flex-shrink: 0; width: 18px; height: 18px; }
+.viper-platform .group-choice:has(input:checked) { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.viper-platform .bulk-confirm { display: grid; gap: 6px; font-size: var(--text-ui); font-weight: 600; }
+.viper-platform .bulk-confirm input { width: 100%; max-width: 160px; min-height: 40px; padding: 0 10px; border: 1px solid var(--ink); border-radius: 4px; }
+@media (max-width: 699px) {
+  .viper-platform .users-select-all { display: flex; align-items: center; gap: 10px; min-height: 36px; margin: 0 0 8px 13px; }
+  .viper-platform .users-table thead input { display: none; }
+  /* ช่องเลือกอยู่มุมขวาบนของการ์ด */
+  .viper-platform .page table.stack-table.users-table tr { position: relative; }
+  .viper-platform .page table.stack-table.users-table td:first-child {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    z-index: 1;
+  }
+  .viper-platform .page table.stack-table.users-table td:nth-child(2) { padding-right: 40px; }
+  .viper-platform .users-bulk-bar { display: grid; grid-template-columns: repeat(6, 1fr); bottom: 8px; padding: 10px; }
+  .viper-platform .users-bulk-bar select,
+  .viper-platform .users-bulk-bar .btn { grid-column: span 3; width: 100%; min-width: 0; }
+  /* จอแคบ: จำนวนที่เลือก ล้างการเลือก และปุ่มลบอยู่แถวบนสุด คำสั่งอื่นแถวละสอง */
+  .viper-platform .users-bulk-bar strong { grid-area: 1 / 1 / auto / span 2; align-self: center; }
+  .viper-platform .users-bulk-bar .btn.users-bulk-clear { grid-area: 1 / 3 / auto / span 2; }
+  .viper-platform .users-bulk-divider { display: none; }
+  .viper-platform .users-bulk-bar .btn.users-bulk-delete { grid-area: 1 / 5 / auto / span 2; width: auto; justify-self: end; }
+  .viper-platform .users-group { min-width: 0; max-width: none; }
+  /* จอแคบสองแถว: ค้นหา (กับปุ่มล้างเมื่อกรองอยู่) แล้วตัวกรองสามช่อง */
+  .viper-platform .users-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 14px; }
+  .viper-platform .users-filters .users-search { grid-column: 1 / -1; }
+  .viper-platform .users-filters:has(.filter-clear) .users-search { grid-column: 1 / span 2; }
+  .viper-platform .users-filters .filter-clear { grid-area: 1 / 3; }
+  .viper-platform .users-filters select { width: 100%; max-width: none; min-width: 0; padding: 0 4px; }
+}

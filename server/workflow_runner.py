@@ -29,11 +29,14 @@ from .algos.Classification import otsu_adapter, snake_adapter
 from .algos.detection import dataset_builder, yolo_adapter
 from .algos.evaluation import detection_evaluator, evaluate_classification, yolo_classification_evaluator
 from .algos.feature import orb_adapter, sift_adapter
+from .algos.frequency import (
+    combine_adapter, convolution_adapter, filter_adapter, notch_adapter, spectrum_adapter,
+)
 from .algos.ObjectAlignment import AffineTransformEstimation, homography_alignment_adapter
 from .algos.quality import brisque_adapter, psnr_adapter, ssim_adapter
 from .models import LessonAsset, TrainingJob, User
 from .node_catalog import MAY_RUN_UNCONNECTED, NODE_LABELS, REQUIRED_HANDLES
-from .routers import alignment, classification, detection, evaluation, matching, quality
+from .routers import alignment, classification, detection, evaluation, frequency, matching, quality
 from .routers.lesson_assets import _asset_id_in, can_read_asset
 
 # The web fills a node's missing settings from this file before it runs (FlowCanvas.tsx).
@@ -389,6 +392,31 @@ def _alignment(run: _Run, node: dict) -> NodeOutput:
     return NodeOutput(node["type"], image, image, result["json_path"], metrics=metrics)
 
 
+def _frequency(adapter, request) -> Callable[[_Run, dict], NodeOutput]:
+    """A Frequency Domain node of one picture: `request` is the route's model of its settings."""
+
+    def run_node(run: _Run, node: dict) -> NodeOutput:
+        image = run.input_image(node["id"])
+        req = request(**{**_params(node), "image_path": image})
+        json_path, picture = adapter.run(image, run.out_root, **req.model_dump(exclude={"image_path"}))
+        return NodeOutput(node["type"], picture, picture, json_path)
+
+    return run_node
+
+
+def _fourier_combine(run: _Run, node: dict) -> NodeOutput:
+    """runners/frequency.tsx: the picture of the parent on each handle, not edge order."""
+    paths = []
+    for parent in run.by_handle(node["id"], "input1", "input2"):
+        _require_image_source(parent)
+        path = run.results[parent["id"]].image_path
+        if not path:
+            raise NodeError("ไม่มีภาพจากโหนดก่อนหน้า")
+        paths.append(path)
+    json_path, picture = combine_adapter.run(*paths, run.out_root)
+    return NodeOutput(node["type"], picture, picture, json_path)
+
+
 def _otsu(run: _Run, node: dict) -> NodeOutput:
     image = run.input_image(node["id"])
     req = classification.OtsuReq(**{**_params(node), "image_path": image})
@@ -726,6 +754,11 @@ _ADAPTERS: dict[str, Callable[[_Run, dict], NodeOutput]] = {
     "flannmatcher": _matcher,
     "homography-align": _alignment,
     "affine-align": _alignment,
+    "fourier-spectrum": _frequency(spectrum_adapter, frequency.SpectrumReq),
+    "frequency-filter": _frequency(filter_adapter, frequency.FilterReq),
+    "notch-filter": _frequency(notch_adapter, frequency.NotchReq),
+    "fourier-combine": _fourier_combine,
+    "gaussian-convolution": _frequency(convolution_adapter, frequency.ConvolveReq),
     "otsu": _otsu,
     "snake": _snake,
     "brisque": _brisque,

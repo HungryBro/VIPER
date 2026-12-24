@@ -394,6 +394,8 @@ export type SubmissionSummary = {
   lastSubmittedAt: string;
   /** สถานะของครั้งล่าสุด */
   status: SubmissionStatus;
+  /** กลุ่มของผู้เรียน (B5) ฝั่งตรวจงานเท่านั้น null = ไม่มีกลุ่ม ; ฝั่งผู้เรียน server ไม่ส่งมาเลย */
+  group?: { id: string; name: string } | null;
 };
 
 export type ManagedSubmission = {

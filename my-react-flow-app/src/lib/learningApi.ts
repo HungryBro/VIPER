@@ -989,6 +989,7 @@ export async function listSubmissionSummaries(scope: LearningScope): Promise<Sub
     userId: String(row.user_id), userName: row.user_name,
     bestScore: row.best_score, maxScore: row.max_score, attempts: row.attempts,
     lastSubmittedAt: row.last_submitted_at, status: row.status,
+    group: row.group ? { id: String(row.group.id), name: row.group.name } : null,
   }));
 }
 

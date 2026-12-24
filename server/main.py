@@ -22,7 +22,7 @@ from .utils_io import checked_upload_extension, UploadRejected, static_url, ensu
 from .routers import (
     admin, auth, courses, me, templates, trash,
     features, matching, alignment, quality, 
-    classification, detection, evaluation, lesson_activities, lesson_assets, submissions,
+    classification, detection, evaluation, frequency, lesson_activities, lesson_assets, submissions,
     # enhancement, restoration, segmentation
 )
 
@@ -50,6 +50,12 @@ def _ensure_user_columns(bind: Engine | None = None) -> None:
             connection.execute(text("ALTER TABLE users ADD COLUMN can_teach BOOLEAN NOT NULL DEFAULT FALSE"))
         if "password_hash" not in columns:
             connection.execute(text("ALTER TABLE users ADD COLUMN password_hash VARCHAR(255)"))
+        if "group_id" not in columns:
+            # user_groups itself is a new table: lifespan runs create_all before this helper.
+            connection.execute(text(
+                "ALTER TABLE users ADD COLUMN group_id INTEGER REFERENCES user_groups (id) ON DELETE SET NULL"
+            ))
+        connection.execute(text("CREATE INDEX IF NOT EXISTS ix_users_group_id ON users (group_id)"))
 
 
 def _ensure_template_columns(bind: Engine | None = None) -> None:
@@ -309,6 +315,7 @@ app.include_router(quality.router,        prefix="/api/quality", dependencies=pr
 app.include_router(classification.router, prefix="/api/classify", dependencies=processing_input_required)
 app.include_router(detection.router,      prefix="/api/detection", dependencies=processing_input_required)
 app.include_router(evaluation.router,     prefix="/api/evaluation", dependencies=processing_input_required)
+app.include_router(frequency.router,      prefix="/api/frequency", dependencies=processing_input_required)
 # app.include_router(enhancement.router,    prefix="/api/enhancement")
 # app.include_router(restoration.router,    prefix="/api/restoration")
 # app.include_router(segmentation.router,   prefix="/api/segmentation")

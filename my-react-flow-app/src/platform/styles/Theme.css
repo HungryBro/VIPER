@@ -97,6 +97,7 @@
 .viper-platform .badge.blue, .viper-platform .course-icon.blue { color: var(--blue-ink); background: var(--blue-soft); }
 .viper-platform .badge.teal, .viper-platform .course-icon.teal { color: var(--teal); background: var(--teal-soft); }
 .viper-platform .badge.amber { color: var(--amber); background: var(--amber-soft); }
+.viper-platform .badge.red { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, var(--panel)); }
 .viper-platform .badge.violet, .viper-platform .course-icon.violet { color: var(--blue-ink); background: var(--blue-soft); }
 .viper-platform .danger { color: var(--danger); }
 .viper-platform .field input, .viper-platform .field textarea, .viper-platform .field select, .viper-platform .search-field, .viper-platform .review-course-filter select {

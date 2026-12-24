@@ -327,7 +327,7 @@ with sync_playwright() as p:
     ok("R3 teacher /submissions = teacher side", pg.locator('h1').first.inner_text()=="Submissions" and 'teaching' in pg.inner_text('main'))
     table = pg.locator('main table')
     heads = table.locator('thead th').all_inner_texts()
-    ok("T10b ตารางผู้สอนครบคอลัมน์", [h.strip().lower() for h in heads] == ['คอร์ส','บทเรียน','ผู้เรียน','คะแนนดีที่สุด','จำนวนครั้งที่ส่ง','ส่งล่าสุด','สถานะ'], str(heads))
+    ok("T10b ตารางผู้สอนครบคอลัมน์", [h.strip().lower() for h in heads] == ['คอร์ส','บทเรียน','ผู้เรียน','กลุ่ม','คะแนนดีที่สุด','จำนวนครั้งที่ส่ง','ส่งล่าสุด','สถานะ'], str(heads))
     first, second = table.locator('tbody tr').all_inner_texts()
     ok("T10b แถวผู้สอนมีคะแนน สถานะ และ – เมื่อยังไม่มีคะแนน", "ผู้เรียน ก" in first and "8/10" in first and "ตรวจแล้ว" in first and "–" in second and "ตรวจไม่สำเร็จ" in second, first + " / " + second)
     ok("R3 nav active only Submissions", active(pg)==["Submissions"], str(active(pg)))
@@ -904,6 +904,71 @@ with sync_playwright() as p:
     confirm.get_by_role("button", name="ใช้รุ่นนี้", exact=True).click(); pg.wait_for_timeout(400)
     ok("Q130 ไฟล์ถูกลบแสดงข้อความจาก server", "ไฟล์ถูกลบไปแล้ว: a.png" in pg.inner_text('body'))
     ok("Q128 no errors", not errs, str(errs[:2]))
+
+    # ---- B5: กรองงานที่ส่งตามกลุ่ม (learningApi ตัวจริง, API จำลอง) ----
+    def submissions_page(rows, teach=True, width=1440):
+        pg = b.new_page(viewport={"width": width, "height": 900}); errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        def api(route, request):
+            path = request.url.split('?')[0]
+            if path.endswith('/api/auth/me'):
+                return route.fulfill(json=user("user", teach))
+            if path.endswith('/api/submissions'):
+                return route.fulfill(json={"rows": rows})
+            return route.fulfill(json=[])
+        pg.route("**/api/**", api)
+        pg.goto(BASE+"/submissions"); pg.locator('main tbody tr').first.wait_for()
+        return pg, errs
+    handed = lambda uid, name, **group: {"course_id": 1, "course_title": "C", "lesson_id": 2, "lesson_title": "L", "user_id": uid,
+        "user_name": name, "best_score": 8, "max_score": 10, "attempts": 1, "last_submitted_at": "2026-12-04T08:00:00Z", "status": "done", **group}
+    long_name = "นักศึกษาชั้นปีที่หนึ่งสาขาวิศวกรรมคอมพิวเตอร์และปัญญาประดิษฐ์รหัสหกแปด"
+    g68, g69 = {"id": 1, "name": long_name}, {"id": 2, "name": "รุ่น 69"}
+    mixed = [handed(5, "ก", group=g68), handed(6, "ข", group=g69), handed(7, "ค", group=None)]
+    pg, errs = submissions_page(mixed)
+    pick = pg.get_by_label("กรองตามกลุ่ม")
+    people = lambda: [t.strip() for t in pg.locator('main tbody tr td:nth-child(3)').all_inner_texts()]
+    heads = lambda: [t.strip() for t in pg.locator('main thead th').all_inner_texts()]
+    badge = lambda: pg.locator('main .page-heading .badge').inner_text().strip()
+    clear = pg.get_by_role("button", name="ล้างตัวกรอง")
+    options = [t.strip() for t in pick.locator('option').all_inner_texts()]
+    ok("B5 ตัวกรองมีกลุ่มที่อยู่ในแถว และไม่มีกลุ่ม ; คอลัมน์กลุ่มอยู่ข้างผู้เรียน",
+       options == ["ทุกกลุ่ม", long_name, "รุ่น 69", "ไม่มีกลุ่ม"] and heads()[2:4] == ["ผู้เรียน", "กลุ่ม"]
+       and [t.strip() for t in pg.locator('main tbody td.users-group').all_inner_texts()] == [long_name, "รุ่น 69", "ไม่มีกลุ่ม"],
+       f"{options} {heads()}")
+    ok("B5 ยังไม่กรอง: จำนวนทั้งหมด ไม่มีปุ่มล้าง", badge() == "3 รายการ" and clear.count() == 0, badge())
+    pick.select_option("2")
+    one = (people(), badge())
+    pick.select_option("none")
+    none = people()
+    ok("B5 กรองตามกลุ่มและไม่มีกลุ่ม บอกจำนวนที่แสดง", one == (["ข"], "แสดง 1 จาก 3 รายการ") and none == ["ค"], f"{one} {none}")
+    clear.click()
+    ok("B5 ล้างตัวกรองกลับมาครบ", people() == ["ก", "ข", "ค"] and pick.input_value() == "" and clear.count() == 0)
+    pg.set_viewport_size({"width": 375, "height": 812}); pg.wait_for_timeout(300)
+    pick.select_option("1")
+    box, button = pick.bounding_box(), clear.bounding_box()
+    ok("B5 375px: ตัวกรองกับปุ่มล้างอยู่บรรทัดเดียว ชื่อยาวไม่ล้นจอ",
+       abs(box["y"] - button["y"]) < 10 and button["x"] + button["width"] <= 375
+       and pg.evaluate("() => [...document.querySelectorAll('main *')].every(e => e.closest('thead') || e.tagName === 'OPTION' || e.getBoundingClientRect().right <= innerWidth + 1)"),
+       f"{box} {button}")
+    ok("B5 ไม่มี error", not errs, str(errs[:2])); pg.close()
+    pg, errs = submissions_page([handed(5, "ก", group=g68), handed(6, "ข", group=g68)])
+    options = [t.strip() for t in pg.get_by_label("กรองตามกลุ่ม").locator('option').all_inner_texts()]
+    ok("B5 ทุกคนมีกลุ่ม: ไม่มีตัวเลือกไม่มีกลุ่ม", options == ["ทุกกลุ่ม", long_name], str(options)); pg.close()
+    pg, errs = submissions_page([handed(5, "ก", group=None)])
+    options = [t.strip() for t in pg.get_by_label("กรองตามกลุ่ม").locator('option').all_inner_texts()]
+    cells = [t.strip() for t in pg.locator('main tbody td.users-group').all_inner_texts()]
+    ok("B5 Q308 ยังไม่มีใครมีกลุ่ม: ตัวกรองและคอลัมน์ยังแสดง",
+       options == ["ทุกกลุ่ม", "ไม่มีกลุ่ม"] and pg.get_by_role("columnheader", name="กลุ่ม").count() == 1
+       and cells == ["ไม่มีกลุ่ม"], f"{options} {cells}"); pg.close()
+    pg, errs = submissions_page([handed(4, "U")], False)
+    ok("B5 ฝั่งผู้เรียน: ไม่มีตัวกรอง คอลัมน์ หรือจำนวน",
+       pg.get_by_label("กรองตามกลุ่ม").count() == 0 and pg.get_by_role("columnheader", name="กลุ่ม").count() == 0
+       and pg.locator('main .page-heading .badge').count() == 0, pg.inner_text('main')[:120]); pg.close()
+    pg = b.new_page()
+    pg.route("**/api/**", lambda r, q: r.fulfill(json=user("user", True) if q.url.split('?')[0].endswith('/api/auth/me')
+                                                  else {"rows": []} if q.url.split('?')[0].endswith('/api/submissions') else []))
+    pg.goto(BASE+"/submissions"); pg.get_by_text("ยังไม่มีงานให้ตรวจ").wait_for()
+    ok("B5 ไม่มีงานส่งเลย: หน้าว่างเดิม ไม่มีตัวกรอง", pg.get_by_label("กรองตามกลุ่ม").count() == 0); pg.close()
 
     # ---- T10b: หน้างานที่ส่งของผู้สอน ----
     pg, errs = page_for(user("user", True))
@@ -1819,10 +1884,12 @@ with sync_playwright() as p:
     inputs = form.locator('input[type=number]')
     values = lambda: [inputs.nth(i).input_value() for i in range(inputs.count())]
     ranges = [(inputs.nth(i).get_attribute("min"), inputs.nth(i).get_attribute("max")) for i in range(inputs.count())]
-    ok("T11 3 ช่องแรก (กลุ่มทั่วไป) พร้อมค่าจาก server และช่วงค่า", values()[:3] == ["30","5","4"] and ranges[:3] == [("7","30"),("1","30"),("1","8")], f"{values()} {ranges}")
+    ok("T11 3 ช่องแรก (ทั่วไป และการตรวจงาน) พร้อมค่าจาก server และช่วงค่า", values()[:3] == ["30","5","4"] and ranges[:3] == [("7","30"),("1","30"),("1","8")], f"{values()} {ranges}")
     ok("D2 ช่องที่เพิ่ม 9 ช่องพร้อมค่าเริ่มต้นและช่วงค่า", values()[3:] == ["1","1","300","1280","128","200","20","200","5"]
        and ranges[3:] == [("1","4"),("1","4"),("1","1000"),("32","2560"),("1","512"),("1","1024"),("1","1024"),("1","1024"),("1","1024")], f"{values()} {ranges}")
-    ok("D2 แบ่ง 3 กลุ่ม ทั่วไป / การรันและเทรน / อัปโหลด", [form.locator('legend').nth(i).inner_text() for i in range(form.locator('legend').count())] == ["ทั่วไป","การรันและเทรน","อัปโหลด"])
+    groups = form.locator('fieldset')
+    ok("A1 แบ่ง 4 หมวด ค่าการตรวจงานไม่ปนกับทั่วไปและการเทรน", [form.locator('legend').nth(i).inner_text() for i in range(form.locator('legend').count())] == ["ทั่วไป","การตรวจงาน","การเทรนและรันโมเดล","การอัปโหลดไฟล์"]
+       and [[i.get_attribute("name") for i in groups.nth(g).locator("input").all()] for g in range(3)] == [["trash_retention_days"], ["grading_timeout_minutes","grading_concurrency","reference_concurrency"], ["yolo_train_concurrency","train_epochs_max","train_image_size_max","train_batch_max"]])
     ok("D2 ทุกช่องบอกช่วงใต้ช่อง", form.locator('small').count() == 12 and "1–1024" in form.inner_text())
     ok("T11 บอกว่าถังขยะใช้เมื่อ T12", "ใช้เมื่อเปิดการลบอัตโนมัติ" in form.inner_text())
     inputs.nth(2).fill("9"); form.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(400)
@@ -1830,7 +1897,7 @@ with sync_playwright() as p:
     inputs.nth(2).fill("2"); inputs.nth(1).fill("12"); form.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(500)
     ok("T11 บันทึกส่งค่าใหม่", patches == [{**stored_settings, "grading_timeout_minutes": 12, "grading_concurrency": 2}] and patches[0]["trash_retention_days"] == 30, str(patches))
     ok("T11 แจ้ง toast และแสดงค่าใหม่", pg.get_by_text("บันทึกการตั้งค่าระบบแล้ว").count() == 1 and values()[:3] == ["30","12","2"], str(values()))
-    inputs.nth(11).fill("10"); inputs.nth(4).fill("3"); form.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(500)
+    inputs.nth(11).fill("10"); inputs.nth(3).fill("3"); form.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(500)
     ok("D2 แก้ช่องใหม่แล้วบันทึกปุ่มเดียวส่งครบทุกค่า", len(patches) == 2 and patches[1]["template_cover_mb"] == 10 and patches[1]["reference_concurrency"] == 3 and len(patches[1]) == 12, str(patches[-1]))
     inputs.nth(11).fill("1025"); form.get_by_role("button", name="บันทึก").click(); pg.wait_for_timeout(400)
     ok("D2 ค่านอกช่วงของช่องอัปโหลดไม่ถูกส่ง", len(patches) == 2, str(len(patches)))
@@ -1949,5 +2016,276 @@ with sync_playwright() as p:
     ok("Q92 ปุ่มจัดการยังไปหน้าคอร์ส", pg.url.endswith('/teach/c6'), pg.url)
     ok("Q92 no errors", not errs, str(errs[:2]))
 
+    # หน้าต่างตั้งค่าของโหนด Frequency Domain อยู่ในตัวโหนด ตำแหน่งจึงตามการจัดมุมมองครั้งแรก ซึ่งได้ต่างกันระหว่างรอบ
+    # (ภาพใน Image Input โหลดเสร็จก่อนหรือหลังแอปวัดโหนด) จึงลาก canvas แบบที่ผู้ใช้ทำ ให้หน้าต่างมาอยู่ที่ว่างก่อนกดในนั้น
+    EMPTY_SPOT = """([dx, dy]) => { const r = document.querySelector('.react-flow__pane').getBoundingClientRect();
+      for (let y = r.top + 40; y < r.bottom - 10; y += 20) for (let x = r.right - 40; x > r.left + 80; x -= 20)
+        if (x + dx > 0 && x + dx < innerWidth && y + dy > 0 && y + dy < innerHeight
+          && document.elementFromPoint(x, y)?.classList.contains('react-flow__pane')) return [x, y];
+      return null; }"""
+    UNCOVERED = """(b) => [[10, 10], [b.width - 10, 10], [10, b.height - 10], [b.width - 10, b.height - 10]]
+      .every(([x, y]) => document.elementFromPoint(b.x + x, b.y + y)?.closest('.max-w-md'))"""
+
+    panned = {}
+
+    def drag_canvas(pg, dx, dy):
+        x, y = pg.evaluate(EMPTY_SPOT, [dx, dy])
+        pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x + dx, y + dy, steps=8); pg.mouse.up(); pg.wait_for_timeout(200)
+
+    def open_settings(pg, node, label):
+        node.get_by_role("button", name=f"Open {label} settings").click(); pg.wait_for_timeout(300)
+        dialog = node.locator(".max-w-md")
+        box, free = dialog.bounding_box(), pg.locator(".react-flow__pane").bounding_box()
+        dx = free["x"] + free["width"] * 0.4 - box["x"] - box["width"] / 2
+        dy = free["y"] + free["height"] / 2 - box["y"] - box["height"] / 2
+        panned[pg] = (dx, dy); drag_canvas(pg, dx, dy)
+        box = dialog.bounding_box()
+        ok(f"C หน้าต่างตั้งค่า {label} ไม่มีอะไรบัง", pg.evaluate(UNCOVERED, box), str(box))
+
+    def save_settings(pg, node):
+        node.get_by_role("button", name="Save").click(); pg.wait_for_timeout(700)
+        dx, dy = panned.pop(pg); drag_canvas(pg, -dx, -dy)  # กลับที่เดิม: ปุ่ม Run บนหัวโหนดที่สูงต้องยังอยู่บนจอ
+
+    # C1: โหนด Fourier Spectrum อยู่ในคลัง ค่า view ถูกเก็บ และรันแล้วเห็นแกน u, v
+    import cv2, numpy as np
+    pg, errs = page_for(user("user", True))
+    pg.goto(BASE+"/lab"); pg.wait_for_timeout(900)
+    pg.get_by_role("button", name="Open all").click(); pg.wait_for_timeout(200)
+    ok("C1 คลังมีหมวด Frequency Domain และโหนด Fourier Spectrum", pg.get_by_role("button", name="Frequency Domain").count() == 1 and pg.locator('[aria-label="เพิ่ม Fourier Spectrum ลง canvas"]').count() == 1)
+    spectrum_png = cv2.imencode(".png", np.full((100, 200), 60, np.uint8))[1].tobytes()
+    posted = []
+    pg.route("**/static/**", lambda r, q: r.fulfill(body=spectrum_png, content_type="image/png"))
+    pg.route("**/api/frequency/spectrum", lambda r, q: (posted.append(q.post_data_json), r.fulfill(json={"tool": "FourierSpectrum", "image_url": "/static/spec.png", "width": 200, "height": 100, "json_url": "/static/spec.json", "json_path": "spec.json"})))
+    seed = {"version": 1, "edges": [{"id": "if", "source": "i", "sourceHandle": "img", "target": "f"}], "nodes": [
+        {"id": "i", "type": "image-input", "position": {"x": 0, "y": 0}, "data": {"label": "Image Input", "payload": {"name": "in.png", "url": "/static/uploads/in.png", "path": "/static/uploads/in.png", "width": 200, "height": 100}}},
+        {"id": "f", "type": "fourier-spectrum", "position": {"x": 400, "y": 0}, "data": {"label": "Fourier Spectrum", "payload": {}}},
+    ]}
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    pg.evaluate("(wf) => { sessionStorage.setItem('answerWf', JSON.stringify(wf)); }", seed)
+    pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first.click(); pg.wait_for_timeout(1500)
+    spec = pg.locator('.react-flow__node[data-id="f"]')
+    run_button = spec.get_by_role("button", name="Run")
+    run_button.click(); pg.wait_for_timeout(1500)
+    ok("C1 รันครั้งแรกส่งค่าเริ่มต้น magnitude", [b.get("view") for b in posted] == ["magnitude"], str(posted))
+    open_settings(pg, spec, "Fourier Spectrum")
+    spec.locator('select').select_option("phase"); save_settings(pg, spec)
+    ok("C1 เปลี่ยน view แล้วเตือนว่าภาพยังเป็นของค่าเดิม", "run again" in spec.inner_text() and "View: Phase" in spec.inner_text(), spec.inner_text())
+    run_button.click(); pg.wait_for_timeout(1500)
+    ok("C1 รันใหม่ส่ง phase และคำเตือนหาย", [b.get("view") for b in posted] == ["magnitude", "phase"] and "run again" not in spec.inner_text(), str(posted))
+    text = spec.inner_text()
+    ok("C1 มีแกนบอกพิกัด มี 0 ตรงกลางทั้งสองแกน", "u→ v↓" in text and text.split().count("0") >= 2 and "-40" in text and "40" in text and "Dimensions: 200 x 100" in text, text)
+    def read_at(where, fx, fy):
+        box = where.get_by_role("img", name="Fourier spectrum").bounding_box()
+        pg.mouse.move(box["x"] + box["width"] * fx, box["y"] + box["height"] * fy); pg.wait_for_timeout(150)
+        return where.inner_text()
+    centre, corner = read_at(spec, 0.5025, 0.505), read_at(spec, 0.7525, 0.255)
+    ok("C1 ชี้บนภาพได้ u, v (กลาง = 0,0 ; v ลงเป็นบวก)", "u = 0, v = 0" in centre and "u = 50, v = -25" in corner, corner)
+    spec.get_by_role("button", name="Larger").click(); pg.wait_for_timeout(300)
+    large = pg.get_by_role("dialog", name="Fourier Spectrum")
+    bigger = large.get_by_role("img", name="Fourier spectrum").bounding_box()["width"] > spec.get_by_role("img", name="Fourier spectrum").bounding_box()["width"]
+    text = read_at(large, 0.2525, 0.755)
+    ok("C1 ภาพขยายใหญ่ขึ้นและยังอ่าน u, v ได้", bigger and "u = -50, v = 25" in text, f"bigger={bigger} {text}")
+    # zoom 1x/2x/4x รอบจุดกลาง: กดด้วยคีย์บอร์ดได้ ค่า u, v และขีดบนแกนตามระดับ zoom (ภาพ 200 x 100)
+    picture = large.get_by_role("img", name="Fourier spectrum")
+    def read_box(fx, fy):
+        box = picture.locator("..").bounding_box()  # รูปที่ zoom ใหญ่กว่ากรอบที่มองเห็น จึงวัดจากกรอบ
+        pg.mouse.move(box["x"] + box["width"] * fx, box["y"] + box["height"] * fy); pg.wait_for_timeout(150)
+        return large.inner_text()
+    zoomed = {}
+    for level, fx, fy in ((2, 0.7525, 0.265), (4, 0.765, 0.265), (1, 0.7525, 0.255)):
+        pg.mouse.move(1, 1)
+        button = large.get_by_role("button", name=f"{level}x", exact=True)
+        button.focus(); pg.keyboard.press("Enter"); pg.wait_for_timeout(200)
+        width = picture.bounding_box()["width"] / picture.locator("..").bounding_box()["width"]
+        zoomed[level] = (button.get_attribute("aria-pressed"), round(width), read_box(fx, fy), read_box(0.5025, 0.505), large.locator('[aria-hidden="true"] > span').all_inner_texts())
+    ok("C1 ปุ่ม zoom กดด้วยคีย์บอร์ด ภาพใหญ่ขึ้นตามระดับ", [(zoomed[n][0], zoomed[n][1]) for n in (1, 2, 4)] == [("true", 1), ("true", 2), ("true", 4)], str([(n, z[0], z[1]) for n, z in zoomed.items()]))
+    ok("C1 ค่า u, v ถูกต้องทุกระดับ zoom และจุดกลางคงที่", "u = 25, v = -12" in zoomed[2][2] and "u = 13, v = -6" in zoomed[4][2] and "u = 50, v = -25" in zoomed[1][2] and all("u = 0, v = 0" in z[3] for z in zoomed.values()), str([z[2] for z in zoomed.values()]))
+    labels = {n: sorted({int(w) for w in z[4]}) for n, z in zoomed.items()}
+    ok("C1 ขีดบนแกนละเอียดขึ้นเมื่อ zoom", max(labels[1]) > max(labels[2]) > max(labels[4]) > 0, str(labels))
+    large.get_by_role("button", name="4x", exact=True).focus(); pg.keyboard.press("Enter"); pg.keyboard.press("Delete"); pg.wait_for_timeout(300)
+    ok("C1 กด Delete ในภาพขยายไม่ลบโหนดข้างหลัง", pg.locator('.react-flow__node').count() == 2, str(pg.locator('.react-flow__node').count()))
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    ok("C1 Escape ปิดภาพขยาย", large.count() == 0)
+    pg.get_by_role("button", name="เก็บเฉลย").click(); pg.wait_for_timeout(500)
+    pg.get_by_role("button", name="เก็บและใช้เลย").click(); pg.wait_for_timeout(500)
+    kept = pg.evaluate("window.__savedAnswer.nodes.find((n) => n.id === 'f').data.payload.params")
+    ok("C1 ค่า view ถูกเก็บในเฉลย", kept == {"view": "phase"}, str(kept))
+    ok("C1 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
+
+    # C2-C5: โหนดของ Frequency Domain อื่น ค่าที่ตั้งถูกส่งและถูกเก็บ
+    def frequency_lab(kind, label, endpoint, reply=None, sources=(("i", None),)):
+        """เฉลยที่มี Image Input ต่อเข้าโหนด f ใน Lab พร้อมรายการ body ที่โหนดส่ง"""
+        pg, errs = page_for(user("user", True))
+        pg.set_viewport_size({"width": 1440, "height": 900})  # สูง 720 เมื่อแผง log เปิด ช่องตั้งค่าทั้งห้าของตัวกรองไม่พอ
+        posted = []
+        pg.route("**/static/**", lambda r, q: r.fulfill(body=spectrum_png, content_type="image/png"))
+        pg.route(f"**/api/frequency/{endpoint}", lambda r, q: (posted.append(q.post_data_json), r.fulfill(json={"tool": kind, "image_url": "/static/out.png", "width": 200, "height": 100, "json_url": "/static/out.json", "json_path": "out.json", **(reply or {})})))
+        nodes = [{"id": nid, "type": "image-input", "position": {"x": 0, "y": 260 * n}, "data": {"label": "Image Input", "payload": {"name": f"{nid}.png", "url": f"/static/uploads/{nid}.png", "path": f"/static/uploads/{nid}.png", "width": 200, "height": 100}}} for n, (nid, _) in enumerate(sources)]
+        nodes.append({"id": "f", "type": kind, "position": {"x": 400, "y": 0}, "data": {"label": label, "payload": {}}})
+        edges = [{"id": f"{nid}f", "source": nid, "sourceHandle": "img", "target": "f", **({"targetHandle": handle} if handle else {})} for nid, handle in sources if handle != "none"]
+        pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+        pg.evaluate("(wf) => { sessionStorage.setItem('answerWf', JSON.stringify(wf)); }", {"version": 1, "nodes": nodes, "edges": edges})
+        pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first.click(); pg.wait_for_timeout(1500)
+        return pg, errs, pg.locator('.react-flow__node[data-id="f"]'), posted
+
+    def press_run(pg, node):
+        node.get_by_role("button", name="Run").click(); pg.wait_for_timeout(1500)
+
+    def control(node, label):
+        return node.locator("label", has_text=label).locator("input, select")
+
+    def saved_params(pg):
+        pg.get_by_role("button", name="เก็บเฉลย").click(); pg.wait_for_timeout(500)
+        pg.get_by_role("button", name="เก็บและใช้เลย").click(); pg.wait_for_timeout(500)
+        return pg.evaluate("window.__savedAnswer.nodes.find((n) => n.id === 'f').data.payload.params")
+
+    def without_image(posted):
+        return [{k: v for k, v in body.items() if k != "image_path"} for body in posted]
+
+    # C2: Frequency Filter
+    pg, errs, filt, posted = frequency_lab("frequency-filter", "Frequency Filter", "filter")
+    pg.get_by_role("button", name="Open all").click(); pg.wait_for_timeout(200)
+    ok("C2 คลังมีโหนด Frequency Filter", pg.locator('[aria-label="เพิ่ม Frequency Filter ลง canvas"]').count() == 1)
+    press_run(pg, filt)
+    start = {"mode": "low", "shape": "gaussian", "d0": 30, "d1": 60, "order": 2}
+    ok("C2 รันครั้งแรกส่งค่าเริ่มต้น", without_image(posted) == [start], str(posted))
+    open_settings(pg, filt, "Frequency Filter")
+    hidden_at_first = (control(filt, "D1 (pixels)").count(), control(filt, "Order").count())
+    control(filt, "Mode").select_option("band"); control(filt, "Shape").select_option("butterworth")
+    control(filt, "D0 (pixels)").fill("10"); control(filt, "D1 (pixels)").fill("45"); control(filt, "Order").fill("3")
+    ok("C2 ช่อง D1 กับ Order แสดงเฉพาะเมื่อใช้", hidden_at_first == (0, 0) and control(filt, "D1 (pixels)").count() == 1 and control(filt, "Order").count() == 1, str(hidden_at_first))
+    control(filt, "Mode").select_option("low"); control(filt, "Mode").select_option("band")
+    ok("C2 ค่าที่พิมพ์ไว้ไม่หายเมื่อช่องถูกซ่อน", control(filt, "D1 (pixels)").input_value() == "45")
+    save_settings(pg, filt)
+    text = filt.inner_text()
+    ok("C2 โหนดบอกค่าที่ใช้และเตือนให้รันใหม่", "Mode: Band pass" in text and "D1 (pixels): 45" in text and "Order: 3" in text and "run again" in text, text)
+    press_run(pg, filt)
+    band = {"mode": "band", "shape": "butterworth", "d0": 10, "d1": 45, "order": 3}
+    ok("C2 รันใหม่ส่งค่าที่ตั้งเป็นตัวเลข", without_image(posted)[-1:] == [band] and "run again" not in filt.inner_text(), str(posted[-1:]))
+    kept = saved_params(pg)
+    ok("C2 ค่าถูกเก็บในเฉลย", kept == band, str(kept))
+    ok("C2 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
+
+    # C3: Notch Filter รายการจุด
+    pg, errs, notch, posted = frequency_lab("notch-filter", "Notch Filter", "notch")
+    open_settings(pg, notch, "Notch Filter")
+    add = notch.get_by_role("button", name="+ Add point")
+    add.click(); add.click(); add.click()
+    for row, (u, v) in enumerate((("40", "-25"), ("1", "1"), ("-10", "5")), start=1):
+        for axis, value in (("u", u), ("v", v)):
+            field = notch.get_by_label(f"{axis} of point {row}")
+            field.click(); pg.keyboard.type(value)  # พิมพ์ทีละตัว: เครื่องหมายลบต้องไม่หาย
+    ok("C3 พิมพ์เลขติดลบได้", [notch.get_by_label(f"v of point 1").input_value(), notch.get_by_label("u of point 3").input_value()] == ["-25", "-10"])
+    notch.get_by_role("button", name="Remove point 2").click()
+    ok("C3 ลบจุดกลางรายการได้ จุดอื่นคงค่า", notch.get_by_label("u of point 2").input_value() == "-10" and notch.get_by_label("u of point 3").count() == 0)
+    save_settings(pg, notch)
+    press_run(pg, notch)
+    ok("C3 โหนดแสดงรายการจุด", "(40, -25) (-10, 5)" in notch.inner_text(), notch.inner_text())
+    wanted = {"points": [[40, -25], [-10, 5]], "r": 3}
+    ok("C3 ส่งจุดเป็นตัวเลข", without_image(posted) == [wanted], str(posted))
+    notch.get_by_text("Notch Filter", exact=True).click(); pg.keyboard.press("Backspace"); pg.wait_for_timeout(600)
+    gone = notch.count()
+    pg.keyboard.press("Control+z"); pg.wait_for_timeout(800)
+    back = notch.count()
+    press_run(pg, notch)
+    ok("C3 ลบโหนดแล้ว undo ได้รายการจุดคืน", (gone, back) == (0, 1) and without_image(posted)[-1:] == [wanted], f"{gone} {back} {posted[-1:]}")
+    kept = saved_params(pg)
+    ok("C3 รายการจุดถูกเก็บในเฉลย", kept == wanted, str(kept))
+    # เปิดเฉลยที่เก็บไว้อีกครั้ง: รายการจุดกลับมาครบ
+    saved = pg.evaluate("window.__savedAnswer")
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    pg.evaluate("(wf) => { sessionStorage.setItem('answerWf', JSON.stringify(wf)); }", saved)
+    pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first.click(); pg.wait_for_timeout(1500)
+    notch = pg.locator('.react-flow__node[data-id="f"]')
+    open_settings(pg, notch, "Notch Filter")
+    again = [notch.get_by_label(f"{axis} of point {row}").input_value() for row in (1, 2) for axis in "uv"]
+    ok("C3 เปิดเฉลยใหม่แล้วจุดยังอยู่", again == ["40", "-25", "-10", "5"], str(again))
+    ok("C3 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
+
+    # C4: Fourier Combine สองช่อง: ลากเส้นเข้าแต่ละช่อง ส่งตามช่อง และบอกเมื่อภาพถูกปรับขนาด
+    pg, errs, combine, posted = frequency_lab("fourier-combine", "Fourier Combine", "combine", {"resized_from": [100, 50]}, sources=(("a", "none"), ("b", "none")))
+    pg.get_by_role("button", name="Open all").click(); pg.wait_for_timeout(200)
+    ok("C4 คลังมีโหนด Fourier Combine", pg.locator('[aria-label="เพิ่ม Fourier Combine ลง canvas"]').count() == 1)
+    text = combine.inner_text()
+    ok("C4 สองช่องมีป้าย และไม่มีปุ่มตั้งค่า", "Input 1: Magnitude" in text and "Input 2: Phase" in text and combine.locator('.react-flow__handle.target').count() == 2 and combine.get_by_role("button", name="Open Fourier Combine settings").count() == 0, text)
+    def wire(source, handle):
+        start = pg.locator(f'.react-flow__node[data-id="{source}"] .react-flow__handle.source').bounding_box()
+        end = combine.locator(f'.react-flow__handle[data-handleid="{handle}"]').bounding_box()
+        pg.mouse.move(start["x"] + start["width"] / 2, start["y"] + start["height"] / 2); pg.mouse.down()
+        pg.mouse.move(end["x"] + end["width"] / 2, end["y"] + end["height"] / 2, steps=12); pg.mouse.up(); pg.wait_for_timeout(300)
+    wire("b", "input2")
+    press_run(pg, combine)
+    ok("C4 ต่อช่องเดียวแล้วรันได้ข้อความบอก ไม่ส่ง request", posted == [] and "Requires 2 inputs (Magnitude & Phase)" in pg.locator("body").inner_text(), str(posted))
+    wire("a", "input1")
+    press_run(pg, combine)
+    ok("C4 ส่งภาพตามช่อง ไม่ใช่ลำดับเส้น", posted == [{"magnitude_path": "/static/uploads/a.png", "phase_path": "/static/uploads/b.png"}], str(posted))
+    ok("C4 โหนดบอกว่าภาพที่สองถูกปรับขนาด", "Input 2 was resized from 100 x 50 to 200 x 100" in combine.inner_text(), combine.inner_text())
+    ok("C4 no errors", not [e for e in errs if "Failed to load resource" not in e and "Requires 2 inputs" not in e], str(errs[:3]))
+
+    # C5: Gaussian Convolution
+    pg, errs, conv, posted = frequency_lab("gaussian-convolution", "Gaussian Convolution", "convolve")
+    pg.get_by_role("button", name="Open all").click(); pg.wait_for_timeout(200)
+    ok("C5 คลังมีโหนด Gaussian Convolution", pg.locator('[aria-label="เพิ่ม Gaussian Convolution ลง canvas"]').count() == 1)
+    press_run(pg, conv)
+    open_settings(pg, conv, "Gaussian Convolution")
+    control(conv, "Sigma (pixels)").fill("4.5")
+    save_settings(pg, conv)
+    press_run(pg, conv)
+    ok("C5 ส่งค่าเริ่มต้นแล้วค่าที่ตั้ง", without_image(posted) == [{"sigma": 2}, {"sigma": 4.5}], str(posted))
+    kept = saved_params(pg)
+    ok("C5 ค่า sigma ถูกเก็บในเฉลย", kept == {"sigma": 4.5}, str(kept))
+    ok("C5 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
+
+    # run all ของลูกโซ่ Combine -> Filter -> Notch (โหนดในเฉลยเรียงสลับกับลำดับที่ต้องรัน)
+    pg, errs = page_for(user("user", True))
+    ran = []
+    def answer_for(route, request):
+        endpoint = request.url.rsplit("/", 1)[-1]
+        ran.append((endpoint, {k: v.rsplit("/", 1)[-1] for k, v in request.post_data_json.items() if k.endswith("_path")}))
+        route.fulfill(json={"tool": endpoint, "image_url": f"/static/{endpoint}.png", "width": 200, "height": 100, "json_url": "/static/out.json", "json_path": "out.json"})
+    pg.route("**/static/**", lambda r, q: r.fulfill(body=spectrum_png, content_type="image/png"))
+    pg.route("**/api/frequency/*", answer_for)
+    def chain_node(nid, kind, x, payload):
+        return {"id": nid, "type": kind, "position": {"x": x, "y": 0}, "data": {"label": kind, "payload": payload}}
+    chain = {"version": 1, "nodes": [
+        chain_node("n", "notch-filter", 900, {"params": {"points": [[5, 0]], "r": 2}}),
+        chain_node("f", "frequency-filter", 600, {}),
+        chain_node("c", "fourier-combine", 300, {}),
+        chain_node("i", "image-input", 0, {"name": "in.png", "url": "/static/uploads/in.png", "path": "/static/uploads/in.png", "width": 200, "height": 100}),
+    ], "edges": [
+        {"id": "fn", "source": "f", "target": "n"}, {"id": "cf", "source": "c", "target": "f"},
+        {"id": "i1", "source": "i", "sourceHandle": "img", "target": "c", "targetHandle": "input1"},
+        {"id": "i2", "source": "i", "sourceHandle": "img", "target": "c", "targetHandle": "input2"},
+    ]}
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    pg.evaluate("(wf) => { sessionStorage.setItem('answerWf', JSON.stringify(wf)); }", chain)
+    pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first.click(); pg.wait_for_timeout(1500)
+    pg.get_by_role("button", name="Start", exact=True).click(); pg.wait_for_timeout(3500)
+    ok("C run all รัน Combine -> Filter -> Notch ตามลำดับ แต่ละโหนดรับภาพของโหนดก่อนหน้า", ran == [("combine", {"magnitude_path": "in.png", "phase_path": "in.png"}), ("filter", {"image_path": "combine.png"}), ("notch", {"image_path": "filter.png"})], str(ran))
+    ok("C run all no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
+
+    # C6: ปุ่ม Start ตามเส้น ไม่ใช่เลขของชนิดโหนด: Image Input -> Notch -> Filter -> Spectrum
+    pg, errs = page_for(user("user", True))
+    ran.clear()
+    pg.route("**/static/**", lambda r, q: r.fulfill(body=spectrum_png, content_type="image/png"))
+    pg.route("**/api/frequency/*", answer_for)
+    chain = {"version": 1, "nodes": [
+        chain_node("s", "fourier-spectrum", 900, {}),
+        chain_node("f", "frequency-filter", 600, {}),
+        chain_node("n", "notch-filter", 300, {"params": {"points": [[5, 0]], "r": 2}}),
+        chain_node("i", "image-input", 0, {"name": "in.png", "url": "/static/uploads/in.png", "path": "/static/uploads/in.png", "width": 200, "height": 100}),
+    ], "edges": [
+        {"id": "in", "source": "i", "sourceHandle": "img", "target": "n"},
+        {"id": "nf", "source": "n", "target": "f"}, {"id": "fs", "source": "f", "target": "s"},
+    ]}
+    pg.goto(BASE+"/teach/c3"); pg.wait_for_timeout(700)
+    pg.evaluate("(wf) => { sessionStorage.setItem('answerWf', JSON.stringify(wf)); }", chain)
+    pg.locator('[aria-label^="เฉลยใน Lab ของ"]').first.click(); pg.wait_for_timeout(1500)
+    pg.get_by_role("button", name="Start", exact=True).click(); pg.wait_for_timeout(3500)
+    ok("C6 Start รัน Notch -> Filter -> Spectrum ตามเส้น", ran == [("notch", {"image_path": "in.png"}), ("filter", {"image_path": "notch.png"}), ("spectrum", {"image_path": "filter.png"})], str(ran))
+    lit = {nid: pg.locator(f'.react-flow__node[data-id="{nid}"] .bg-green-500').count() for nid in "infs"}
+    text = pg.locator("body").inner_text()
+    ok("C6 ทุกโหนดจบด้วย success และ pipeline จบ", lit == {"i": 1, "n": 1, "f": 1, "s": 1} and "Pipeline Finished" in text and text.count("✅ Completed") == 4, f"{lit} {text.count('✅ Completed')}")
+    ok("C6 no errors", not [e for e in errs if "Failed to load resource" not in e], str(errs[:3]))
     b.close()
 print(f"{sum(res)}/{len(res)}")

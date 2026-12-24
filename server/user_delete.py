@@ -53,14 +53,14 @@ def blockers(db: Session, target: User, admin: User) -> list[str]:
     return found
 
 
-def counts(db: Session, user_id: int) -> dict[str, int]:
-    """What goes with the account, the rows in the trash included."""
+def counts(db: Session, *user_ids: int) -> dict[str, int]:
+    """What goes with the account (or with all of them), the rows in the trash included."""
     return {
-        "submissions": _count(db, Submission, Submission.user_id == user_id),
-        "templates": _count(db, Template, Template.owner_id == user_id, Template.kind != "lesson_answer"),
-        "comments": _count(db, Comment, Comment.author_id == user_id),
-        "enrollments": _count(db, Enrollment, Enrollment.user_id == user_id),
-        "drafts": _count(db, LessonDraft, LessonDraft.user_id == user_id),
+        "submissions": _count(db, Submission, Submission.user_id.in_(user_ids)),
+        "templates": _count(db, Template, Template.owner_id.in_(user_ids), Template.kind != "lesson_answer"),
+        "comments": _count(db, Comment, Comment.author_id.in_(user_ids)),
+        "enrollments": _count(db, Enrollment, Enrollment.user_id.in_(user_ids)),
+        "drafts": _count(db, LessonDraft, LessonDraft.user_id.in_(user_ids)),
     }
 
 

@@ -35,7 +35,9 @@
         "tests/yoloModel.test.cjs",
         "tests/safeNext.test.cjs",
         "tests/weights.test.cjs",
-        "tests/compactPositions.test.cjs"
+        "tests/compactPositions.test.cjs",
+        "tests/draftSync.test.cjs",
+        "tests/runOrder.test.cjs"
       ],
       "min_passed": 9
     }

@@ -34,6 +34,7 @@ export const NODE_GROUPS = [
   { name: 'Enhancement', headerColor: 'text-indigo-500', color: 'bg-indigo-500', enabled: false },
   { name: 'Restoration', headerColor: 'text-red-500', color: 'bg-red-500', enabled: false },
   { name: 'Segmentation', headerColor: 'text-yellow-500', color: 'bg-yellow-500', enabled: false },
+  { name: 'Frequency Domain', headerColor: 'text-lime-400', color: 'bg-lime-700', enabled: true },
   { name: 'Feature Extraction', headerColor: 'text-green-500', color: 'bg-green-500', enabled: true },
   { name: 'Matching', headerColor: 'text-orange-500', color: 'bg-orange-500', enabled: true },
   { name: 'Object Alignment', headerColor: 'text-purple-500', color: 'bg-purple-500', enabled: true },
@@ -56,7 +57,7 @@ export type NodeSpec = {
   group: NodeGroupName;
   inputs: readonly DataKind[];
   output: DataKind;
-  /** Position in "run all": lower runs first. */
+  /** "run all" follows the wires (runOrder.ts); of the nodes ready to run, the lower goes first. */
   order: number;
   /** Pause after this node during "run all", in ms. Heavy models need longer to settle. */
   settleMs?: number;
@@ -90,6 +91,15 @@ export const NODE_CATALOG = [
   { type: 'deeplab', aliases: ['deep'], label: 'DeepLab v3+', group: 'Segmentation', inputs: ['image'], output: 'image', order: 35, settleMs: 500 },
   { type: 'maskrcnn', aliases: ['mask'], label: 'Mask R-CNN', group: 'Segmentation', inputs: ['image'], output: 'image', order: 35, settleMs: 500 },
   { type: 'unet', label: 'U-Net', group: 'Segmentation', inputs: ['image'], output: 'image', order: 35, settleMs: 500 },
+
+  // --- Frequency Domain ---
+  // order: "run all" follows the wires, so these chain in any sequence. The number only decides
+  // between nodes that are ready at the same time.
+  { type: 'frequency-filter', label: 'Frequency Filter', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 21.2 },
+  { type: 'notch-filter', label: 'Notch Filter', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 21.3 },
+  { type: 'fourier-combine', label: 'Fourier Combine', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 21.1 },
+  { type: 'gaussian-convolution', label: 'Gaussian Convolution', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 21 },
+  { type: 'fourier-spectrum', label: 'Fourier Spectrum', group: 'Frequency Domain', inputs: ['image'], output: 'image', order: 22 },
 
   // --- Feature Extraction ---
   { type: 'sift', label: 'SIFT', group: 'Feature Extraction', inputs: ['image'], output: 'feature', order: 40 },
@@ -169,6 +179,7 @@ export const REQUIRED_HANDLES: Record<string, readonly string[]> = {
   flannmatcher: ['file1', 'file2'],
   psnr: ['input1', 'input2'],
   ssim: ['input1', 'input2'],
+  'fourier-combine': ['input1', 'input2'],
 };
 
 /** Q184, Q187: nodes that need no edge at all (a Classification Evaluation in file mode needs none either). */

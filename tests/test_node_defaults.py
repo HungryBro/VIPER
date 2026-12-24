@@ -17,6 +17,7 @@ from server.routers.alignment import AffineReq, HomographyReq
 from server.routers.classification import OtsuReq, SnakeReq
 from server.routers.detection import YOLODetectReq, YOLOGradCAMReq, YOLOTrainReq
 from server.routers.evaluation import DetectionEvaluationReq, YOLOClassificationEvaluationReq
+from server.routers.frequency import ConvolveReq, FilterReq, NotchReq, SpectrumReq
 from server.routers.matching import MatchReq
 
 DEFAULTS_FILE = Path(__file__).resolve().parents[1] / "my-react-flow-app" / "src" / "lib" / "nodeDefaults.json"
@@ -42,6 +43,10 @@ BACKEND = {
     "sift": lambda: sift_adapter.DEFAULTS,
     "orb": lambda: orb_adapter.DEFAULTS,
     "surf": lambda: surf_adapter.DEFAULTS,
+    "fourier-spectrum": lambda: _model_defaults(SpectrumReq),
+    "frequency-filter": lambda: _model_defaults(FilterReq),
+    "notch-filter": lambda: _model_defaults(NotchReq),
+    "gaussian-convolution": lambda: _model_defaults(ConvolveReq),
     "otsu": lambda: _model_defaults(OtsuReq),
     "snake": lambda: {**_signature_defaults(snake_adapter.run), **_model_defaults(SnakeReq)},
     "homography-align": lambda: _model_defaults(HomographyReq),

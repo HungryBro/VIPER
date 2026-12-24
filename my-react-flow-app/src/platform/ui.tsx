@@ -33,6 +33,18 @@ export type ButtonKind = 'primary' | 'secondary' | 'ghost' | 'danger' | (string 
 export const initialsOf = (name: string, count = 2): string =>
   [...new Intl.Segmenter('th', { granularity: 'grapheme' }).segment(name.trim())].slice(0, count).map((part) => part.segment).join('').toUpperCase();
 
+// ข้อความจำนวนแถวเมื่อกรองอยู่ ใช้ร่วมกันระหว่างหน้า Users และ Submissions
+// eslint-disable-next-line react-refresh/only-export-components
+export const shownOf = (shown: number, total: number, unit: string): string => `แสดง ${shown} จาก ${total} ${unit}`;
+
+export function ClearFilters({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className="btn ghost filter-clear" onClick={onClick}>
+      ล้างตัวกรอง
+    </button>
+  );
+}
+
 export function Button({
   children,
   kind = 'primary',

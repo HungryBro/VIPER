@@ -12,6 +12,7 @@ import type {
 // ต้องตรงกับ NODE_RESULT_KIND ใน server/schemas.py (ui_checks_phase3.py เทียบให้)
 export const NODE_RESULT_KIND: Record<string, CriterionKind> = {
   clahe: 'image', msrcr: 'image', zeroDce: 'image', dncnn: 'image', realesrgan: 'image', swinir: 'image',
+  'fourier-spectrum': 'image', 'frequency-filter': 'image', 'notch-filter': 'image', 'fourier-combine': 'image', 'gaussian-convolution': 'image',
   otsu: 'mask', snake: 'mask',
   'yolo-train': 'higher', 'classification-evaluation': 'higher', 'detection-evaluation': 'higher', psnr: 'higher', ssim: 'higher',
   brisque: 'lower',

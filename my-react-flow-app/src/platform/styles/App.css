@@ -2715,8 +2715,7 @@
   margin-top:4px
 }
 .viper-platform .users-search {
-  max-width:330px;
-  margin-bottom:22px
+  flex:0 1 330px
 }
 .viper-platform .admin-note {
   margin-top:18px

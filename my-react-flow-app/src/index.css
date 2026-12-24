@@ -505,6 +505,16 @@ input[type="number"] {
 .viper-app [data-lab-theme='light'][data-lab-canvas='theme'][data-lab-nodes='light'] .react-flow__node .border-purple-400,
 .viper-app [data-lab-theme='light'][data-lab-canvas='theme'][data-lab-nodes='light'] .react-flow__node .\!border-purple-300,
 .viper-app [data-lab-theme='light'][data-lab-canvas='theme'][data-lab-nodes='light'] .react-flow__node .\!border-purple-400 { border-color: #a855f7; }
+.viper-app [data-lab-theme='light'][data-lab-canvas='theme'][data-lab-nodes='light'] .react-flow__node .text-lime-200,
+.viper-app [data-lab-theme='light'][data-lab-canvas='theme'][data-lab-nodes='light'] .react-flow__node .text-lime-300,
+.viper-app [data-lab-theme='light'][data-lab-canvas='theme'][data-lab-nodes='light'] .react-flow__node .text-lime-400,
+.viper-app [data-lab-theme='light'][data-lab-canvas='theme'][data-lab-nodes='light'] .react-flow__node .text-lime-500,
+.viper-app [data-lab-theme='light'][data-lab-canvas='theme'][data-lab-nodes='light'] .react-flow__node .text-lime-600,
+.viper-app [data-lab-theme='light'][data-lab-canvas='theme'][data-lab-nodes='light'] .react-flow__node .text-lime-500\/90 { color: #4d7c0f; }
+.viper-app [data-lab-theme='light'][data-lab-canvas='theme'][data-lab-nodes='light'] .react-flow__node .border-lime-300,
+.viper-app [data-lab-theme='light'][data-lab-canvas='theme'][data-lab-nodes='light'] .react-flow__node .border-lime-400,
+.viper-app [data-lab-theme='light'][data-lab-canvas='theme'][data-lab-nodes='light'] .react-flow__node .\!border-lime-300,
+.viper-app [data-lab-theme='light'][data-lab-canvas='theme'][data-lab-nodes='light'] .react-flow__node .\!border-lime-400 { border-color: #84cc16; }
 .viper-app [data-lab-theme='light'][data-lab-canvas='theme'][data-lab-nodes='light'] .react-flow__node .text-pink-200,
 .viper-app [data-lab-theme='light'][data-lab-canvas='theme'][data-lab-nodes='light'] .react-flow__node .text-pink-300,
 .viper-app [data-lab-theme='light'][data-lab-canvas='theme'][data-lab-nodes='light'] .react-flow__node .text-pink-400,

@@ -131,9 +131,10 @@ def make_handler(me):
             return send(ASSETS if "/lessons/12/" in path else [])
         if path == "/api/submissions":
             if "teaching" in request.url:
-                return send({"rows": [summary(1, "พื้นฐานการประมวลผลภาพ", 12, "แปลงภาพเป็นขาวดำด้วย Otsu", 21, "สมชาย ใจดี", 8, "done", 40),
-                                      summary(1, "พื้นฐานการประมวลผลภาพ", 12, "แปลงภาพเป็นขาวดำด้วย Otsu", 24, "มานี มีนา", None, "failed", 90),
-                                      summary(1, "พื้นฐานการประมวลผลภาพ", 13, "หาขอบภาพ", 25, "ปิติ พอใจ", None, "queued", 5)]})
+                group = lambda gid: {"group": {"id": gid, "name": f"นักศึกษาปี {67 + gid}"} if gid else None}
+                return send({"rows": [{**summary(1, "พื้นฐานการประมวลผลภาพ", 12, "แปลงภาพเป็นขาวดำด้วย Otsu", 21, "สมชาย ใจดี", 8, "done", 40), **group(1)},
+                                      {**summary(1, "พื้นฐานการประมวลผลภาพ", 12, "แปลงภาพเป็นขาวดำด้วย Otsu", 24, "มานี มีนา", None, "failed", 90), **group(2)},
+                                      {**summary(1, "พื้นฐานการประมวลผลภาพ", 13, "หาขอบภาพ", 25, "ปิติ พอใจ", None, "queued", 5), **group(None)}]})
             return send({"rows": [summary(1, "พื้นฐานการประมวลผลภาพ", 12, "แปลงภาพเป็นขาวดำด้วย Otsu", 21, "สมชาย ใจดี", 8, "done", 40),
                                   summary(1, "พื้นฐานการประมวลผลภาพ", 13, "หาขอบภาพ", 21, "สมชาย ใจดี", None, "failed", 10)]})
         if path == "/api/templates/official":
@@ -148,7 +149,20 @@ def make_handler(me):
                           "request_path": "/x", "status_code": 200, "created_at": iso(i * 30)} for i in range(1, 7)],
                         headers={"X-Total-Count": "6"})
         if path == "/api/admin/users":
-            return send([LEARNER, TEACHER, ADMIN])
+            return send([{**LEARNER, "group_id": 1}, {**TEACHER, "group_id": None}, {**ADMIN, "group_id": None}])
+        if path == "/api/admin/groups":
+            return send([{"id": 1, "name": "นักศึกษาปี 68", "members": 1}, {"id": 2, "name": "นักศึกษาปี 69", "members": 0}])
+        if path == "/api/admin/users/bulk":
+            moving = "group_id" in (request.post_data or "")
+            if moving:  # a group order skips neither the admin's own account nor other admins
+                return send({"updated": [LEARNER, TEACHER, ADMIN], "skipped": [],
+                             "leaving": {str(LEARNER["id"]): "นักศึกษาปี 68"}})
+            return send({"updated": [LEARNER, TEACHER],
+                         "skipped": [{"id": ADMIN["id"], "display_name": ADMIN["display_name"], "reason": "บัญชีของคุณเอง"}]})
+        if path == "/api/admin/users/bulk-delete":
+            return send({"deleted": [{k: who[k] for k in ("id", "display_name", "email")} for who in (LEARNER, TEACHER)],
+                         "skipped": [{"id": ADMIN["id"], "display_name": ADMIN["display_name"], "reason": "ลบบัญชีของตัวเองไม่ได้"}],
+                         "counts": {"submissions": 14, "templates": 3, "comments": 5, "enrollments": 2, "drafts": 4}})
         if path == "/api/admin/audit-logs/actions":
             return send([{"action": "auth.login", "count": 300}, {"action": "submission.create", "count": 40}])
         if path == "/api/admin/audit-logs":
@@ -213,7 +227,7 @@ PAGES = [
     ("guest", None, ["/", "/login", "/courses", "/courses/1", "/templates"]),
     ("learner", LEARNER, ["/", "/courses", "/courses/1", "/lessons/12", "/submissions", "/profile", "/templates", "/lab"]),
     ("teacher", TEACHER, ["/", "/teach", "/teach/1", "/submissions"]),
-    ("admin", ADMIN, ["/", "/users", "/logs", "/admin/trash"]),
+    ("admin", ADMIN, ["/", "/users", "/users#bulk", "/logs", "/admin/trash"]),  # #bulk: B1/B2 เลือกทุกคน แล้วเปิดกล่องยืนยัน
     ("labempty", LEARNER, ["/lab"]),
     ("lessonlab", LEARNER, ["/lessons/12#lab"]),  # R17: เปิด Lab จากหน้าบท (กดปุ่ม "เปิด Lab ของบทนี้")
 ]
@@ -241,6 +255,8 @@ with sync_playwright() as p:
                 if path.endswith("#lab"):
                     pg.get_by_role("button", name="เปิด Lab ของบทนี้").click()
                     pg.wait_for_timeout(2500)
+                if path.endswith("#bulk"):
+                    pg.get_by_role("checkbox", name="เลือกทุกคนที่แสดง").check()
                 if CSS:
                     pg.add_style_tag(content=CSS)
                     pg.wait_for_timeout(1200)
@@ -248,7 +264,7 @@ with sync_playwright() as p:
                 if args.audit:
                     for line in pg.evaluate(AUDIT_JS):
                         print("LOW", name, line)
-                tall = w == 1440 and path != "/lab" and not path.endswith("#lab")
+                tall = w == 1440 and path != "/lab" and not path.endswith(("#lab", "#bulk"))
                 if tall:  # the platform scrolls inside its own container, so grow the viewport to the content
                     need = pg.evaluate("Math.max(...[...document.querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 4 && getComputedStyle(e).overflowY !== 'visible').map(e => e.scrollHeight - e.clientHeight), 0)")
                     pg.set_viewport_size({"width": w, "height": min(h + need, 4000)})
@@ -256,6 +272,38 @@ with sync_playwright() as p:
                 pg.screenshot(path=os.path.join(OUT, name), full_page=tall)
                 if tall:
                     pg.set_viewport_size({"width": w, "height": h})
+                if role == "teacher" and path == "/submissions":
+                    pg.get_by_label("กรองตามกลุ่ม").select_option(label="นักศึกษาปี 68")
+                    pg.wait_for_timeout(500)
+                    pg.screenshot(path=os.path.join(OUT, name.replace(".png", "-filter.png")))
+                if path.endswith("#bulk"):
+                    pg.get_by_role("button", name="เปิดสิทธิ์ผู้สอน").click()
+                    pg.wait_for_timeout(500)
+                    pg.screenshot(path=os.path.join(OUT, name.replace(".png", "-confirm.png")))
+                    pg.keyboard.press("Escape")
+                    pg.get_by_role("button", name="ลบบัญชี", exact=True).click()
+                    pg.wait_for_timeout(500)
+                    pg.screenshot(path=os.path.join(OUT, name.replace(".png", "-delete.png")))
+                    pg.keyboard.press("Escape")
+                    pg.get_by_label("กรองตามกลุ่ม").select_option(label="นักศึกษาปี 68")
+                    pg.wait_for_timeout(500)
+                    pg.screenshot(path=os.path.join(OUT, name.replace(".png", "-filter.png")))
+                    pg.locator(".users-filters").get_by_role("button", name="ล้างตัวกรอง").click()
+                    pg.get_by_role("checkbox", name="เลือกทุกคนที่แสดง").first.check()
+                    pg.get_by_role("button", name="ย้ายกลุ่ม").click()
+                    pg.wait_for_timeout(500)
+                    pg.screenshot(path=os.path.join(OUT, name.replace(".png", "-move.png")))
+                    pg.locator("label.group-choice", has_text="นักศึกษาปี 69").click()
+                    pg.wait_for_timeout(500)
+                    pg.screenshot(path=os.path.join(OUT, name.replace(".png", "-move-chosen.png")))
+                    pg.keyboard.press("Escape")
+                    pg.get_by_role("button", name="จัดการกลุ่ม").click()
+                    pg.wait_for_timeout(500)
+                    pg.screenshot(path=os.path.join(OUT, name.replace(".png", "-groups.png")))
+                    pg.get_by_role("button", name="ลบกลุ่ม นักศึกษาปี 68").click()
+                    pg.wait_for_timeout(300)
+                    pg.screenshot(path=os.path.join(OUT, name.replace(".png", "-groups-delete.png")))
+                    pg.keyboard.press("Escape")
             if errs:
                 print(role, w, "errors:", errs[:3])
             if backend:

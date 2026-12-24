@@ -2,9 +2,13 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, field_validator, model_validator
+from pydantic import (
+    AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints, field_validator,
+    model_validator,
+)
 
 from .html_sanitize import MAX_HTML_LENGTH, sanitize_html
+from .name_login import name_key
 from .node_catalog import LESSON_NODE_TYPES
 from .platform_settings import SETTINGS
 
@@ -48,6 +52,27 @@ class AdminUserPublic(UserPublic):
     provider: str
     last_login_at: datetime | None
     created_at: datetime
+    group_id: int | None = None  # admins only: never add this to UserPublic
+
+
+def _group_name(value: str) -> str:
+    value = " ".join(value.split())
+    # NFKC can make the comparison key far longer than the name, so the key is checked too.
+    if not value.isprintable() or not 1 <= len(value) <= 80 or len(name_key(value)) > 255:
+        raise ValueError("name must be 1 to 80 characters that can be shown")
+    return value
+
+
+class AdminGroupName(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str, AfterValidator(_group_name)]
+
+
+class AdminGroup(BaseModel):
+    id: int
+    name: str
+    members: int
 
 
 class AdminUserDeletion(BaseModel):
@@ -64,6 +89,75 @@ class AdminUserUpdate(BaseModel):
     status: Literal["active", "banned"] | None = None
     banned_until: datetime | None = None
     can_teach: StrictBool | None = None
+
+
+def _unique_ids(value: list[int]) -> list[int]:
+    if len(set(value)) != len(value):
+        raise ValueError("user_ids must be unique")
+    return value
+
+
+# The accounts one bulk request may name.
+UserPicks = Annotated[list[int], Field(min_length=1, max_length=500), AfterValidator(_unique_ids)]
+
+
+class AdminUserBulk(AdminUserUpdate):
+    """One order for several accounts (B1). dry_run answers the same and writes nothing."""
+
+    user_ids: UserPicks
+    dry_run: StrictBool = False
+    # Moving to a group (B3) is an order here only, not on PATCH. null means "no group".
+    group_id: StrictInt | None = None
+
+    @model_validator(mode="after")
+    def one_order(self):
+        orders = self.model_fields_set & {"role", "status", "can_teach", "group_id"}
+        # Only group_id means something when it is sent as null.
+        if len(orders) != 1 or any(name != "group_id" and getattr(self, name) is None for name in orders):
+            raise ValueError("send exactly one of role, status, can_teach or group_id")
+        if "banned_until" in self.model_fields_set and self.status != "banned":
+            raise ValueError("banned_until requires status='banned'")
+        return self
+
+
+class AdminUserSkipped(BaseModel):
+    id: int
+    display_name: str
+    reason: str
+
+
+class AdminUserBulkResult(BaseModel):
+    updated: list[AdminUserPublic]
+    skipped: list[AdminUserSkipped]
+    leaving: dict[int, str] = {}  # a group order only: the group each updated account leaves
+
+
+class AdminUserBulkDelete(BaseModel):
+    """Delete several accounts (B2). expected: how many the admin confirmed after a dry_run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_ids: UserPicks
+    dry_run: StrictBool = False
+    expected: StrictInt | None = None
+
+    @model_validator(mode="after")
+    def confirmed(self):
+        if not self.dry_run and self.expected is None:
+            raise ValueError("expected is required unless dry_run")
+        return self
+
+
+class AdminUserDoomed(BaseModel):
+    id: int
+    display_name: str
+    email: str
+
+
+class AdminUserBulkDeleteResult(BaseModel):
+    deleted: list[AdminUserDoomed]  # with dry_run: who would be
+    skipped: list[AdminUserSkipped]
+    counts: dict[str, int]  # the total of what goes with them
 
 
 class AdminSettings(BaseModel):
@@ -625,6 +719,9 @@ KIND_METRICS: dict[str, set[str]] = {
 # The spec table "อะไรตรวจด้วยอะไร". A node type not listed here is never scored.
 NODE_RESULT_KIND: dict[str, str] = {
     **dict.fromkeys(("clahe", "msrcr", "zeroDce", "dncnn", "realesrgan", "swinir"), "image"),  # groups still off
+    **dict.fromkeys((
+        "fourier-spectrum", "frequency-filter", "notch-filter", "fourier-combine", "gaussian-convolution",
+    ), "image"),
     **dict.fromkeys(("otsu", "snake"), "mask"),
     **dict.fromkeys(("yolo-train", "classification-evaluation", "detection-evaluation", "psnr", "ssim"), "higher"),
     "brisque": "lower",
@@ -1033,6 +1130,11 @@ class SubmissionList(BaseModel):
     learners: list[SubmissionLearner]
 
 
+class SubmissionGroup(BaseModel):
+    id: int
+    name: str
+
+
 class SubmissionSummary(BaseModel):
     """One learner's attempts at one Lab, as numbers and names only (todo T10b, Q225)."""
 
@@ -1047,6 +1149,9 @@ class SubmissionSummary(BaseModel):
     attempts: int
     last_submitted_at: datetime
     status: str  # of the latest attempt
+    # The learner's group (B5, Q307), set on side=teaching only. The route leaves unset fields
+    # out, so on side=mine the key is not in the answer at all.
+    group: SubmissionGroup | None = None
 
 
 class SubmissionOverview(BaseModel):

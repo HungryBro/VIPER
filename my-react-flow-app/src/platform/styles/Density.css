@@ -231,5 +231,10 @@
 @media(max-width:699px){.viper-platform .asset-link-form{grid-template-columns:minmax(0,1fr)}}
 .viper-platform .admin-settings{margin-top:var(--section-gap)}.viper-platform .admin-settings h2{margin-bottom:15px}.viper-platform .admin-settings-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 var(--space-5)}
 @media(max-width:700px){.viper-platform .admin-settings-fields{grid-template-columns:1fr}}
-.viper-platform .admin-settings-group{border:0;padding:0;margin:0 0 var(--space-4)}.viper-platform .admin-settings-group legend{padding:0;margin-bottom:8px;font-weight:600}
+.viper-platform .admin-settings-group{border:0;border-top:1px solid var(--line);padding:var(--space-5) 0 var(--space-3);margin:0;min-width:0;display:grid;grid-template-columns:200px minmax(0,1fr);gap:4px var(--space-5);align-content:start}
+/* float ทำให้ legend เป็นช่องของ grid ได้ (ปกติ browser วางทับเส้นขอบ) */
+.viper-platform .admin-settings-group legend{float:left;grid-column:1;padding:0;font-size:var(--text-base);font-weight:600;color:var(--ink)}
+.viper-platform .admin-settings-group>p{grid-column:1;margin:0}
+.viper-platform .admin-settings-group .admin-settings-fields{grid-column:2;grid-row:1/span 3}
+@media(max-width:979px){.viper-platform .admin-settings-group{grid-template-columns:minmax(0,1fr)}.viper-platform .admin-settings-group .admin-settings-fields{grid-column:1;grid-row:auto;margin-top:var(--space-3)}}
 .viper-platform .global-nav a>.badge{margin-left:6px}
