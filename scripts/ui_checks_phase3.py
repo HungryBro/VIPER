@@ -327,7 +327,7 @@ with sync_playwright() as p:
     ok("R3 teacher /submissions = teacher side", pg.locator('h1').first.inner_text()=="Submissions" and 'teaching' in pg.inner_text('main'))
     table = pg.locator('main table')
     heads = table.locator('thead th').all_inner_texts()
-    ok("T10b ตารางผู้สอนครบคอลัมน์", [h.strip().lower() for h in heads] == ['คอร์ส','บทเรียน','ผู้เรียน','คะแนนดีที่สุด','จำนวนครั้งที่ส่ง','ส่งล่าสุด','สถานะ'], str(heads))
+    ok("T10b ตารางผู้สอนครบคอลัมน์", [h.strip().lower() for h in heads] == ['คอร์ส','บทเรียน','ผู้เรียน','กลุ่ม','คะแนนดีที่สุด','จำนวนครั้งที่ส่ง','ส่งล่าสุด','สถานะ'], str(heads))
     first, second = table.locator('tbody tr').all_inner_texts()
     ok("T10b แถวผู้สอนมีคะแนน สถานะ และ – เมื่อยังไม่มีคะแนน", "ผู้เรียน ก" in first and "8/10" in first and "ตรวจแล้ว" in first and "–" in second and "ตรวจไม่สำเร็จ" in second, first + " / " + second)
     ok("R3 nav active only Submissions", active(pg)==["Submissions"], str(active(pg)))
